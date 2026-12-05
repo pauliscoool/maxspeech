@@ -47,6 +47,7 @@ shared/dictation/        Prompts, rules, keyterms shared by desktop AND Android 
 website/                 Static marketing site + downloads/ + updates/latest.json
 docs/                    Smoke / Linux notes
 scripts/                 build-installer.ps1, bump-patch-version.mjs, …
+src-tauri/icons/logo.svg Logo master ("Orbit"; options in docs/logo-concepts.html). Regenerate: `npx tauri icon src-tauri/icons/logo.svg -o <tmp>`, copy 32x32/128x128/128x128@2x/icon.png/icon.ico, plus 128 and 256 PNGs to public/logo.png, logo@2x.png. Animated in-app version: src/components/BrandMark.tsx. `logo-small.svg` (bold mic, no orbit) is for anything ≤40 px: website/logo*.png. `logo-android-foreground.svg` feeds the Android adaptive launcher icon (android-newest worktree mipmaps; legacy square = logo.svg, round = circle crop)
 ```
 
 ## Commands

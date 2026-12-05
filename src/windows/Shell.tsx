@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -15,6 +15,7 @@ const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 const UsagePage = lazy(() => import("./pages/UsagePage"));
 import PlanModal from "../components/PlanModal";
+import BrandMark from "../components/BrandMark";
 import ThemeWipe from "../components/ThemeWipe";
 import AppToast from "../components/AppToast";
 import AppleSpinner from "../components/AppleSpinner";
@@ -111,10 +112,52 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
     setAccountMenu(true);
   }
 
+  const [brandHover, setBrandHover] = useState(false);
+  // Sidebar selection updates at once; the page itself renders in a transition (Insights takes ~0.4 s).
+  const [navSel, setNavSel] = useState<PageId>(page);
+  const navRef = useRef<HTMLElement>(null);
+  const navPillRef = useRef<HTMLDivElement>(null);
+  const navPillTop = useRef<number | null>(null);
+
+  // One pill glides between nav rows, stretching toward where it's headed (down or up).
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    const pill = navPillRef.current;
+    if (!nav || !pill) return;
+    const row = nav.querySelector<HTMLElement>(`[data-nav="${navSel}"]`);
+    if (!row) {
+      pill.style.opacity = "0";
+      navPillTop.current = null;
+      return;
+    }
+    const to = row.offsetTop;
+    const h = row.offsetHeight;
+    const running = pill.getAnimations();
+    // Mid-glide click: start from where the pill is right now, not where it was headed.
+    const from = navPillTop.current == null ? null : running.length ? pill.offsetTop : navPillTop.current;
+    running.forEach((a) => a.cancel());
+    navPillTop.current = to;
+    pill.style.top = `${to}px`;
+    pill.style.height = `${h}px`;
+    pill.style.opacity = "1";
+    if (from == null || from === to || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const d = Math.abs(to - from);
+    const midTop = to > from ? from + d * 0.3 : from - d * 0.8;
+    pill.animate(
+      [
+        { top: `${from}px`, height: `${h}px` },
+        { top: `${midTop}px`, height: `${h + d * 0.5}px`, offset: 0.45 },
+        { top: `${to}px`, height: `${h}px` },
+      ],
+      { duration: 420, easing: "cubic-bezier(0.22, 0.9, 0.24, 1)" },
+    );
+  }, [navSel]);
+
   function goToPage(next: PageId) {
     if (next !== "home") setSelectDeleteMode(false);
     closeAccountMenu();
-    setPage(next);
+    setNavSel(next);
+    startTransition(() => setPage(next));
   }
 
   function openPlans() {
@@ -365,20 +408,22 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
         style={{ borderRight: "1px solid var(--ms-hairline)" }}
       >
         <div className="px-3 pt-4 pb-3">
-          <div className="flex items-center gap-2">
-            <div className="ms-logo">
-              <img
-                src="/logo.png"
-                srcSet="/logo.png 1x, /logo@2x.png 2x"
-                alt="MaxSpeech"
-                width={32}
-                height={32}
-                draggable={false}
-              />
-            </div>
+          <div
+            className={`brand flex items-center gap-2${brandHover ? " is-hover" : ""}`}
+            onMouseEnter={() => setBrandHover(true)}
+            onMouseLeave={() => setBrandHover(false)}
+          >
+            <BrandMark size={40} compact playing={brandHover} />
             <div className="min-w-0">
-              <div className="text-sm font-semibold tracking-tight leading-tight truncate">
-                MaxSpeech
+              <div
+                className="brand-word text-sm font-semibold tracking-tight leading-tight truncate"
+                aria-label="MaxSpeech"
+              >
+                {[..."MaxSpeech"].map((ch, i) => (
+                  <span key={i} aria-hidden style={{ transitionDelay: `${i * 28}ms`, animationDelay: `${i * 45}ms` }}>
+                    {ch}
+                  </span>
+                ))}
               </div>
               <div className="text-[10px] text-[var(--ms-text-dim)] flex items-center gap-1">
                 {isOwnerAccount(authUser?.email) ? (
@@ -393,16 +438,18 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
           </div>
         </div>
 
-        <nav className="flex-1 px-2 space-y-0.5 overflow-y-auto pb-[76px]">
+        <nav ref={navRef} className="relative flex-1 px-2 space-y-0.5 overflow-y-auto pb-[76px]">
           {NAV.map((item) => {
-            const active = page === item.id;
+            const active = navSel === item.id;
             return (
               <button
                 key={item.id}
+                data-nav={item.id}
                 onClick={() => goToPage(item.id)}
-                className={`nav-item w-full flex items-center gap-2.5 px-2.5 py-2 rounded-full text-[13px] transition-all duration-200 ${
+                aria-current={active ? "page" : undefined}
+                className={`nav-item relative z-[1] w-full flex items-center gap-2.5 px-2.5 py-2 rounded-full text-[13px] transition-colors duration-200 ${
                   active
-                    ? "nav-active"
+                    ? "nav-current"
                     : "text-[var(--ms-text-dim)] hover:text-[var(--ms-hover-fg)] hover:bg-[var(--ms-surface)]"
                 }`}
               >
@@ -413,6 +460,7 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
               </button>
             );
           })}
+          <div ref={navPillRef} className="nav-pill" aria-hidden />
         </nav>
 
         <div
@@ -691,6 +739,7 @@ export function formatHotkey(raw: string) {
 function IconGear() {
   return (
     <svg
+      className="ico ico-user"
       width="15"
       height="15"
       viewBox="0 0 24 24"
@@ -710,6 +759,7 @@ function IconGear() {
 function IconUser() {
   return (
     <svg
+      className="ico ico-gear"
       width="15"
       height="15"
       viewBox="0 0 24 24"
@@ -721,7 +771,7 @@ function IconUser() {
       aria-hidden
     >
       <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-      <circle cx="12" cy="7" r="4" />
+      <circle className="ico-user-head" cx="12" cy="7" r="4" />
     </svg>
   );
 }
@@ -741,65 +791,73 @@ function iconProps() {
 
 function IconHome({ active: _a }: { active: boolean }) {
   return (
-    <svg {...iconProps()}>
-      <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-      <polyline points="9 22 9 12 15 12 15 22" />
+    <svg {...iconProps()} className="ico ico-home">
+      <path className="ico-home-roof" d="M3 10.5 12 3l9 7.5" />
+      <path d="M5 9v11a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9" />
+      <path className="ico-home-door" d="M9.5 22v-6.5h5V22" />
     </svg>
   );
 }
 
 function IconChart({ active: _a }: { active: boolean }) {
   return (
-    <svg {...iconProps()}>
-      <line x1="18" x2="18" y1="20" y2="10" />
-      <line x1="12" x2="12" y1="20" y2="4" />
-      <line x1="6" x2="6" y1="20" y2="14" />
+    <svg {...iconProps()} className="ico ico-chart">
+      <line className="ico-bar ico-bar-1" x1="6" x2="6" y1="20" y2="14" />
+      <line className="ico-bar ico-bar-2" x1="12" x2="12" y1="20" y2="4" />
+      <line className="ico-bar ico-bar-3" x1="18" x2="18" y1="20" y2="10" />
     </svg>
   );
 }
 
 function IconBook({ active: _a }: { active: boolean }) {
   return (
-    <svg {...iconProps()}>
-      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-      <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+    <svg {...iconProps()} className="ico ico-book">
+      <g className="ico-book-body">
+        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+      </g>
+      <path className="ico-book-mark" d="M15 2v6l-1.75-1.25L11.5 8V2" />
     </svg>
   );
 }
 
 function IconAutocorrect({ active: _a }: { active: boolean }) {
   return (
-    <svg {...iconProps()}>
-      <path d="M4 7h16M4 12h9M4 17h6" />
-      <path d="m15 17 2.5 2.5L22 14" />
+    <svg {...iconProps()} className="ico ico-autocorrect">
+      <path className="ico-ac-line ico-ac-1" d="M4 7h16" />
+      <path className="ico-ac-line ico-ac-2" d="M4 12h9" />
+      <path className="ico-ac-line ico-ac-3" d="M4 17h6" />
+      <path className="ico-ac-check" pathLength={1} d="m15 17 2.5 2.5L22 14" />
     </svg>
   );
 }
 
 function IconSnippets({ active: _a }: { active: boolean }) {
   return (
-    <svg {...iconProps()}>
-      <path d="M8 6h13" />
-      <path d="M8 12h13" />
-      <path d="M8 18h13" />
-      <path d="M3 6h.01" />
-      <path d="M3 12h.01" />
-      <path d="M3 18h.01" />
+    <svg {...iconProps()} className="ico ico-snippets">
+      <path className="ico-snip-line ico-snip-1" d="M8 6h13" />
+      <path className="ico-snip-line ico-snip-2" d="M8 12h13" />
+      <path className="ico-snip-line ico-snip-3" d="M8 18h13" />
+      <path className="ico-snip-dot ico-snip-1" d="M3 6h.01" />
+      <path className="ico-snip-dot ico-snip-2" d="M3 12h.01" />
+      <path className="ico-snip-dot ico-snip-3" d="M3 18h.01" />
     </svg>
   );
 }
 
 function IconSpark({ active: _a }: { active: boolean }) {
   return (
-    <svg {...iconProps()}>
-      <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3z" />
+    <svg {...iconProps()} className="ico ico-spark">
+      <path className="ico-spark-star" d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3z" />
+      <path className="ico-spark-mini ico-spark-mini-1" d="M20 2.5v3M18.5 4h3" />
+      <path className="ico-spark-mini ico-spark-mini-2" d="M4 18.5v2.5M2.75 19.75h2.5" />
     </svg>
   );
 }
 
 function IconRefresh({ active: _a }: { active: boolean }) {
   return (
-    <svg {...iconProps()}>
+    <svg {...iconProps()} className="ico ico-refresh">
       <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
       <path d="M21 3v5h-5" />
       <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
@@ -810,24 +868,24 @@ function IconRefresh({ active: _a }: { active: boolean }) {
 
 function IconPen({ active: _a }: { active: boolean }) {
   return (
-    <svg {...iconProps()}>
+    <svg {...iconProps()} className="ico ico-pad">
       <path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3z" />
-      <polyline points="14 3 14 8 19 8" />
-      <line x1="8" x2="16" y1="13" y2="13" />
-      <line x1="8" x2="12" y1="17" y2="17" />
+      <polyline className="ico-pad-fold" points="14 3 14 8 19 8" />
+      <line className="ico-pad-line ico-pad-1" pathLength={1} x1="8" x2="16" y1="13" y2="13" />
+      <line className="ico-pad-line ico-pad-2" pathLength={1} x1="8" x2="12" y1="17" y2="17" />
     </svg>
   );
 }
 
 function IconWave({ active: _a }: { active: boolean }) {
   return (
-    <svg {...iconProps()}>
-      <path d="M2 10v4" />
-      <path d="M6 6v12" />
-      <path d="M10 3v18" />
-      <path d="M14 8v8" />
-      <path d="M18 5v14" />
-      <path d="M22 10v4" />
+    <svg {...iconProps()} className="ico ico-wave">
+      <path className="ico-eq ico-eq-1" d="M2 10v4" />
+      <path className="ico-eq ico-eq-2" d="M6 6v12" />
+      <path className="ico-eq ico-eq-3" d="M10 3v18" />
+      <path className="ico-eq ico-eq-4" d="M14 8v8" />
+      <path className="ico-eq ico-eq-5" d="M18 5v14" />
+      <path className="ico-eq ico-eq-6" d="M22 10v4" />
     </svg>
   );
 }

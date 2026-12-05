@@ -613,6 +613,253 @@ html[data-window="shell"] aside > div:first-child {
   box-shadow: 0 0 0 2px var(--ms-turquoise-glow);
 }
 
+/* Sidebar: one pill glides between rows (Shell animates top/height). */
+.nav-pill {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 0;
+  height: 0;
+  z-index: 0;
+  opacity: 0;
+  border-radius: 999px;
+  background: var(--ms-nav-active-bg);
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.nav-current {
+  color: var(--ms-turquoise);
+}
+
+/* Chromium's dark-mode focus ring is a bright white outline that lingers after a click. */
+.nav-item:focus,
+.account-pop-item:focus,
+aside button:focus {
+  outline: none;
+}
+.nav-item:focus-visible,
+.account-pop-item:focus-visible {
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ms-turquoise) 45%, transparent);
+}
+
+/* Brand: the mark glows and its letters orbit on hover; the wordmark ripples. */
+.brand {
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.brand-mark {
+  flex-shrink: 0;
+  display: block;
+  overflow: visible;
+  border-radius: 22%;
+  transition: box-shadow 0.45s ease;
+}
+.brand-mark-glow {
+  opacity: 0.45;
+  transition: opacity 0.5s ease;
+}
+/* Glow only: scaling/rotating a 40 px SVG resamples it and reads blurry. */
+.brand.is-hover .brand-mark {
+  box-shadow: 0 0 14px rgba(34, 211, 238, 0.22);
+}
+.brand-mark--compact .brand-orbit {
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+.brand.is-hover .brand-mark--compact .brand-orbit {
+  opacity: 1;
+}
+.brand.is-hover .brand-mark-glow {
+  opacity: 0.95;
+}
+.brand-word span {
+  display: inline-block;
+  transition: color 0.35s ease;
+}
+.brand.is-hover .brand-word span {
+  color: var(--ms-turquoise);
+  animation: brandWave 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+@keyframes brandWave {
+  0% { transform: translateY(0); }
+  40% { transform: translateY(-2.5px); }
+  100% { transform: translateY(0); }
+}
+
+/* Nav icons: each plays its own short animation on hover and once when it becomes active. */
+.ico,
+.ico * {
+  transform-box: fill-box;
+}
+.nav-icon .ico {
+  overflow: visible;
+}
+@keyframes icoRoof {
+  0% { transform: translateY(0); }
+  35% { transform: translateY(-2.5px); }
+  65% { transform: translateY(0.6px); }
+  100% { transform: translateY(0); }
+}
+@keyframes icoGrowUp {
+  0% { transform: scaleY(0.15); }
+  70% { transform: scaleY(1.08); }
+  100% { transform: scaleY(1); }
+}
+@keyframes icoBook {
+  0% { transform: rotate(0); }
+  35% { transform: rotate(-9deg); }
+  70% { transform: rotate(3deg); }
+  100% { transform: rotate(0); }
+}
+@keyframes icoRibbon {
+  0% { transform: scaleY(0.2); }
+  60% { transform: scaleY(1.15); }
+  100% { transform: scaleY(1); }
+}
+@keyframes icoDraw {
+  0% { stroke-dashoffset: 1; }
+  100% { stroke-dashoffset: 0; }
+}
+@keyframes icoWipe {
+  0% { transform: scaleX(0.2); }
+  100% { transform: scaleX(1); }
+}
+@keyframes icoSlide {
+  0% { transform: translateX(-4px); opacity: 0.2; }
+  100% { transform: translateX(0); opacity: 1; }
+}
+@keyframes icoPop {
+  0% { transform: scale(0); }
+  60% { transform: scale(1.8); }
+  100% { transform: scale(1); }
+}
+@keyframes icoStar {
+  0% { transform: rotate(0) scale(1); }
+  50% { transform: rotate(45deg) scale(0.82); }
+  100% { transform: rotate(90deg) scale(1); }
+}
+@keyframes icoTwinkle {
+  0% { transform: scale(1) rotate(0); opacity: 1; }
+  45% { transform: scale(0) rotate(45deg); opacity: 0; }
+  100% { transform: scale(1) rotate(90deg); opacity: 1; }
+}
+@keyframes icoSpin {
+  0% { transform: rotate(0); }
+  100% { transform: rotate(180deg); }
+}
+@keyframes icoEq {
+  0%, 100% { transform: scaleY(1); }
+  25% { transform: scaleY(0.35); }
+  55% { transform: scaleY(1.25); }
+  80% { transform: scaleY(0.75); }
+}
+@keyframes icoNod {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-1.5px); }
+}
+:is(.nav-item:hover, .nav-icon-active) .ico-home-roof {
+  animation: icoRoof 0.55s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.ico-home-door { transform-origin: 50% 100%; }
+:is(.nav-item:hover, .nav-icon-active) .ico-home-door {
+  animation: icoGrowUp 0.45s 0.08s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+
+.ico-bar { transform-origin: 50% 100%; }
+:is(.nav-item:hover, .nav-icon-active, .account-pop-item:hover) .ico-bar {
+  animation: icoGrowUp 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+:is(.nav-item:hover, .nav-icon-active, .account-pop-item:hover) .ico-bar-2 { animation-delay: 0.07s; }
+:is(.nav-item:hover, .nav-icon-active, .account-pop-item:hover) .ico-bar-3 { animation-delay: 0.14s; }
+
+.ico-book-body { transform-origin: 20% 100%; }
+:is(.nav-item:hover, .nav-icon-active) .ico-book-body {
+  animation: icoBook 0.6s cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+.ico-book-mark { transform-origin: 50% 0; }
+:is(.nav-item:hover, .nav-icon-active) .ico-book-mark {
+  animation: icoRibbon 0.5s 0.1s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+
+.ico-ac-line { transform-origin: 0 50%; }
+.ico-ac-check { stroke-dasharray: 1; stroke-dashoffset: 0; }
+:is(.nav-item:hover, .nav-icon-active) .ico-ac-line {
+  animation: icoWipe 0.35s cubic-bezier(0.25, 1, 0.5, 1) both;
+}
+:is(.nav-item:hover, .nav-icon-active) .ico-ac-2 { animation-delay: 0.05s; }
+:is(.nav-item:hover, .nav-icon-active) .ico-ac-3 { animation-delay: 0.1s; }
+:is(.nav-item:hover, .nav-icon-active) .ico-ac-check {
+  animation: icoDraw 0.35s 0.18s ease-out both;
+}
+
+:is(.nav-item:hover, .nav-icon-active) .ico-snip-line {
+  animation: icoSlide 0.4s cubic-bezier(0.25, 1, 0.5, 1) both;
+}
+:is(.nav-item:hover, .nav-icon-active) .ico-snip-dot {
+  animation: icoPop 0.4s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+:is(.nav-item:hover, .nav-icon-active) .ico-snip-2 { animation-delay: 0.06s; }
+:is(.nav-item:hover, .nav-icon-active) .ico-snip-3 { animation-delay: 0.12s; }
+
+.ico-spark-star,
+.ico-spark-mini { transform-origin: 50% 50%; }
+:is(.nav-item:hover, .nav-icon-active) .ico-spark-star {
+  animation: icoStar 0.7s cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+:is(.nav-item:hover, .nav-icon-active) .ico-spark-mini {
+  animation: icoTwinkle 0.6s ease-in-out;
+}
+:is(.nav-item:hover, .nav-icon-active) .ico-spark-mini-2 { animation-delay: 0.12s; }
+
+.ico-refresh { transform-origin: 50% 50%; }
+:is(.nav-item:hover, .nav-icon-active) .ico-refresh {
+  animation: icoSpin 0.65s cubic-bezier(0.3, 1.25, 0.5, 1);
+}
+
+.ico-pad-line { stroke-dasharray: 1; stroke-dashoffset: 0; }
+:is(.nav-item:hover, .nav-icon-active) .ico-pad-line {
+  animation: icoDraw 0.35s ease-out both;
+}
+:is(.nav-item:hover, .nav-icon-active) .ico-pad-2 { animation-delay: 0.15s; }
+:is(.nav-item:hover, .nav-icon-active) .ico-pad-fold {
+  animation: icoNod 0.45s ease-in-out;
+}
+
+.ico-eq { transform-origin: 50% 50%; }
+:is(.nav-item:hover, .nav-icon-active) .ico-eq {
+  animation: icoEq 0.8s ease-in-out;
+}
+:is(.nav-item:hover, .nav-icon-active) .ico-eq-2 { animation-delay: 0.08s; }
+:is(.nav-item:hover, .nav-icon-active) .ico-eq-3 { animation-delay: 0.16s; }
+:is(.nav-item:hover, .nav-icon-active) .ico-eq-4 { animation-delay: 0.04s; }
+:is(.nav-item:hover, .nav-icon-active) .ico-eq-5 { animation-delay: 0.12s; }
+:is(.nav-item:hover, .nav-icon-active) .ico-eq-6 { animation-delay: 0.2s; }
+
+.ico-gear,
+.profile-gear {
+  transform-origin: 50% 50%;
+  transition: transform 0.6s cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+.account-pop-item:hover .ico-gear,
+.nav-item:hover .profile-gear {
+  transform: rotate(90deg);
+}
+.account-pop-item:hover .ico-user-head {
+  animation: icoNod 0.45s ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ico *,
+  .ico,
+  .brand-word span,
+  .nav-pill {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
 .nav-active {
   background: var(--ms-nav-active-bg);
   color: var(--ms-turquoise);
