@@ -28,6 +28,7 @@ import {
 } from "../lib/updater";
 import {
   formatWeeklyUsage,
+  usageTone,
   usageMeterTitle,
   weeklyUsagePct,
   type PlanStatus,
@@ -605,7 +606,7 @@ function AccountMenu({
         >
           <div className="flex items-baseline justify-between gap-2">
             <span className="truncate">{usageMeterTitle(plan)}</span>
-            <span className="tabular-nums shrink-0 text-[var(--ms-turquoise)]">
+            <span className="tabular-nums shrink-0" style={{ color: usageTone(pct, plan.can_dictate) }}>
               {formatWeeklyUsage(plan)}
             </span>
           </div>
@@ -615,7 +616,7 @@ function AccountMenu({
           >
             <div
               className="account-pop-fill"
-              style={{ width: `${pct ?? 0}%` }}
+              style={{ width: `${pct ?? 0}%`, background: usageTone(pct, plan.can_dictate) }}
             />
           </div>
         </button>

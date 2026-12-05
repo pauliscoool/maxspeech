@@ -63,6 +63,15 @@ export function usageResetHint(status: PlanStatus): string {
   return "Resets Monday (UTC)";
 }
 
+/** Bar/number color by how much of the allowance is used: calm, then yellow, orange, red. */
+export function usageTone(pct: number | null, canDictate = true): string {
+  const p = pct ?? 0;
+  if (!canDictate || p >= 90) return "var(--ms-error)";
+  if (p >= 80) return "var(--ms-warning)";
+  if (p >= 60) return "var(--ms-caution)";
+  return "var(--ms-turquoise)";
+}
+
 export function usageMeterTitle(status: PlanStatus): string {
   return status.daily_seconds_limit != null
     ? `${planLabel(status.tier)} today`

@@ -6,6 +6,7 @@ import {
   planLabel,
   usageMeterTitle,
   usageResetHint,
+  usageTone,
   weeklyUsagePct,
   type PlanStatus,
   type PlanTier,
@@ -283,7 +284,7 @@ export default function UsageTab({
                       : ""}
                   </div>
                 </div>
-                <div className="text-xl font-semibold tabular-nums text-[var(--ms-turquoise)]">
+                <div className="text-xl font-semibold tabular-nums" style={{ color: usageTone(pct, plan.can_dictate) }}>
                   {formatWeeklyUsage(plan)}
                 </div>
               </div>
@@ -292,8 +293,8 @@ export default function UsageTab({
                 style={{ background: "var(--ms-fill-track)" }}
               >
                 <div
-                  className="h-full rounded-full bg-[var(--ms-turquoise)]"
-                  style={{ width: `${pct ?? 0}%` }}
+                  className="h-full rounded-full"
+                  style={{ width: `${pct ?? 0}%`, background: usageTone(pct, plan.can_dictate) }}
                 />
               </div>
             </>
