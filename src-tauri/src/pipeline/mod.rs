@@ -18,8 +18,8 @@ use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
 use tokio::sync::mpsc;
 
-/// Hard cap for a single push-to-talk session.
-const MAX_RECORDING: Duration = Duration::from_secs(120);
+/// Heads-up this long before the cap so a long take isn't cut off mid-sentence.
+const CAP_WARNING: Duration = Duration::from_secs(60);
 /// Shorter dictations are pasted with local cleanup only; the model adds nothing there.
 const AI_MIN_WORDS: usize = 3;
 
@@ -359,12 +359,6 @@ pub fn start_dictation(app: &tauri::AppHandle) {
     *state.session_fg.lock().unwrap() = context::get_foreground_app();
     *state.session_hwnd.lock().unwrap() = context::foreground_hwnd();
     state.heard_text.store(false, Ordering::SeqCst);
-    let remaining_cap = plan_status
-        .as_ref()
-        .and_then(|s| s.seconds_remaining)
-        .map(|s| Duration::from_secs(s.max(1)))
-        .unwrap_or(MAX_RECORDING)
-        .min(MAX_RECORDING);
     let free_time_cap = plan_status
         .as_ref()
         .and_then(|s| s.daily_seconds_limit)
@@ -374,10 +368,6 @@ pub fn start_dictation(app: &tauri::AppHandle) {
         .map(|s| s.tier)
         .unwrap_or(crate::plan::PlanTier::Free);
 
-    log::info!(
-        "Dictation started session={session_id} paste={paste_token} (max {}s wall-clock)",
-        remaining_cap.as_secs()
-    );
 
     let keywords: Vec<String> = app
         .try_state::<Store>()
@@ -435,16 +425,49 @@ pub fn start_dictation(app: &tauri::AppHandle) {
         })
         .unwrap_or_else(|| (false, vec!["en".to_string()]));
     let language = deepgram::resolve_language(multilingual, &languages);
-    log::info!("STT language={language} multilingual={multilingual} selected={languages:?}");
+    let language_hints = deepgram::language_hints(&language, &languages);
+    log::info!("STT language={language} hints={language_hints:?} multilingual={multilingual} selected={languages:?}");
     let language_for_pipeline = language.clone();
+    // On-device speech: the user's switch, or the automatic fallback when the cloud is unreachable.
+    let local_ok = crate::local_stt::usable(&languages);
+    let local_first = local_ok
+        && app
+            .try_state::<Store>()
+            .and_then(|s| s.get_setting("use_local_model").ok().flatten())
+            .as_deref()
+            == Some("true");
+    if local_ok {
+        crate::local_stt::prewarm();
+    }
+    log::info!("Local speech: available={local_ok} preferred={local_first}");
 
-    let cleanup_prompt = prepare_cleanup_prompt(app, &keywords, language_for_pipeline == "multi");
+    // Per-take cap by plan and engine; Free also stops when its daily seconds run out.
+    let max_take = Duration::from_secs(plan_tier.max_take_secs(local_first));
+    let remaining_cap = plan_status
+        .as_ref()
+        .and_then(|s| s.seconds_remaining)
+        .map(|s| Duration::from_secs(s.max(1)))
+        .unwrap_or(max_take)
+        .min(max_take);
+    let quota_stop = free_time_cap && remaining_cap < max_take;
+    log::info!(
+        "Dictation started session={session_id} paste={paste_token} (max {}s wall-clock)",
+        remaining_cap.as_secs()
+    );
+
+    // On-device takes stay on the device: built-in cleanup only, no cloud AI pass.
+    let cleanup_prompt = if local_first {
+        None
+    } else {
+        prepare_cleanup_prompt(app, &keywords, language_for_pipeline == "multi")
+    };
 
     // Empty api_key → stream_audio tries cached / user / app fallback keys.
     let config = DeepgramConfig {
         api_key: String::new(),
         keywords: deepgram::merge_keyterms(keywords.clone()),
         language,
+        language_hints: language_hints.clone(),
         ..Default::default()
     };
 
@@ -479,6 +502,41 @@ pub fn start_dictation(app: &tauri::AppHandle) {
     // so the first seconds are not dropped.
     let stt_error_writer = stt_error.clone();
     let stream_complete_writer = stream_complete.clone();
+    if local_first {
+        // No cloud stream: pieces are decoded on-device while the user talks, so release
+        // only waits for the last few seconds. Any failure re-decodes the whole take after.
+        let pcm_src = session_pcm.clone();
+        let complete = stream_complete.clone();
+        let mut audio_rx = audio_rx;
+        let mut stop_rx = stop_rx;
+        tauri::async_runtime::spawn(async move {
+            let mut done = 0usize;
+            let mut failed = false;
+            loop {
+                tokio::select! {
+                    chunk = audio_rx.recv() => if chunk.is_none() { break },
+                    _ = stop_rx.recv() => break,
+                }
+                if failed {
+                    continue;
+                }
+                let piece = pcm_src.lock().ok().and_then(|buf| {
+                    crate::local_stt::next_cut(&buf, done).map(|cut| (cut, buf[done..cut].to_vec()))
+                });
+                if let Some((cut, piece)) = piece {
+                    failed = !send_local_piece(&transcript_tx, piece).await;
+                    done = cut;
+                }
+            }
+            // Let the mic's last queued chunks land in the recording before it is read.
+            tokio::time::sleep(Duration::from_millis(60)).await;
+            let tail = pcm_src.lock().map(|b| b.get(done..).unwrap_or_default().to_vec()).unwrap_or_default();
+            if failed || !send_local_piece(&transcript_tx, tail).await {
+                complete.store(false, std::sync::atomic::Ordering::SeqCst);
+            }
+            drop(transcript_tx);
+        });
+    } else {
     tauri::async_runtime::spawn(async move {
         match deepgram::stream_audio(config, audio_rx, transcript_tx, stop_rx).await {
             Ok(true) => {}
@@ -497,6 +555,7 @@ pub fn start_dictation(app: &tauri::AppHandle) {
             }
         }
     });
+    }
 
     let mic_pref = app
         .try_state::<Store>()
@@ -513,6 +572,20 @@ pub fn start_dictation(app: &tauri::AppHandle) {
     let _ = app.emit("dictation-controls", controls);
     let _ = app.emit("dictation-state", "listening");
     show_overlay_with(app, controls);
+    crate::hotkey::arm_escape(app);
+
+    // Long takes: warn a minute before the cap (not when Free's daily quota is what stops it).
+    if !quota_stop && remaining_cap > CAP_WARNING * 2 {
+        let app_warn = app.clone();
+        let warn_at = remaining_cap - CAP_WARNING;
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(warn_at).await;
+            let state = app_warn.state::<PipelineState>();
+            if *state.session_gen.lock().unwrap() == session_id && *state.active.lock().unwrap() {
+                let _ = app_warn.emit("dictation-error", "1 minute left in this recording");
+            }
+        });
+    }
 
     // Auto-stop after remaining Free time (or 2 min max). Bound to session_id so a
     // previous session's sleep cannot kill a newer recording (common in toggle mode).
@@ -544,10 +617,10 @@ pub fn start_dictation(app: &tauri::AppHandle) {
             "Max recording length reached after {:.1}s (session={session_id}) — stopping",
             elapsed.as_secs_f64()
         );
-        let msg = if free_time_cap {
-            "Free limit: 2 minutes every 24 hours — stopping"
+        let msg = if quota_stop {
+            "Free limit: 2 minutes every 24 hours — stopping".to_string()
         } else {
-            "Max length: 2 minutes — stopping"
+            format!("Max length: {} minutes — stopping and transcribing", max_take.as_secs() / 60)
         };
         let _ = app_timeout.emit("dictation-error", msg);
         stop_dictation(&app_timeout);
@@ -617,6 +690,7 @@ pub fn start_dictation(app: &tauri::AppHandle) {
             .unwrap_or_else(|| "Unknown".to_string());
 
         let mut text = text;
+        let mut recover_full = false;
         // Newer dictation already owns the mic — drop agent + skip expensive recovery.
         if !paste_still_current(&app_handle, paste_token) {
             log::info!(
@@ -647,9 +721,27 @@ pub fn start_dictation(app: &tauri::AppHandle) {
                 return;
             }
 
-            log::warn!("Live transcript empty or incomplete — retrying from recording");
-            let retried =
-                recovery::retry_transcribe(&pcm, &language_for_pipeline, &retry_keyterms).await;
+            if !local_first {
+                log::warn!("Live transcript empty or incomplete — retrying from recording");
+            }
+            let retry = recovery::transcribe_cloud_or_local(
+                &pcm,
+                &language_for_pipeline,
+                &language_hints,
+                &retry_keyterms,
+                local_first,
+                local_ok,
+                stt_error.lock().map(|g| g.is_some()).unwrap_or(false),
+            );
+            // With partial text in hand, don't hold the paste for a slow upload:
+            // paste what we have and finish the full transcript in the background.
+            let retried = if text.is_empty() {
+                retry.await
+            } else {
+                tokio::time::timeout(PARTIAL_RETRY_WAIT, retry)
+                    .await
+                    .unwrap_or_else(|_| Err("Transcription timed out".into()))
+            };
             // ✗ pressed while the batch retry ran: no failed entry, toast, or auto-paste.
             if *app_handle.state::<PipelineState>().discarded_paste.lock().unwrap() == paste_token {
                 clear_session_pcm_if_current(&app_handle, paste_token);
@@ -662,6 +754,7 @@ pub fn start_dictation(app: &tauri::AppHandle) {
                 }
                 Err(reason) if !text.is_empty() => {
                     log::warn!("Batch retry failed, using partial live transcript: {reason}");
+                    recover_full = true;
                 }
                 Err(reason) if reason == recovery::NO_SPEECH => {
                     // Noise (cough, keyboard) with no words: treat as silence, not a failure.
@@ -699,6 +792,19 @@ pub fn start_dictation(app: &tauri::AppHandle) {
                     }
                     return;
                 }
+            }
+        }
+
+        if !local_first && language_for_pipeline == "multi" && deepgram::off_language(&text, &language_hints) {
+            // Multi guessed a language the user never picked: redo it in their main language.
+            let primary = language_hints.first().cloned().unwrap_or_else(|| "en".into());
+            let pcm: Vec<i16> = session_pcm_task.lock().map(|g| g.clone()).unwrap_or_default();
+            match recovery::retry_transcribe(&pcm, &primary, &[], &retry_keyterms).await {
+                Ok(redo) => {
+                    log::warn!("Off-language transcript redone as {primary} ({} chars)", redo.len());
+                    text = redo;
+                }
+                Err(e) => log::warn!("Off-language redo failed, keeping transcript: {e}"),
             }
         }
 
@@ -972,6 +1078,7 @@ pub fn start_dictation(app: &tauri::AppHandle) {
                 history_text,
                 app_name,
                 session_pcm_task.clone(),
+                recover_full,
             );
             return;
         }
@@ -980,6 +1087,8 @@ pub fn start_dictation(app: &tauri::AppHandle) {
         emit_state_if_current(&app_handle, paste_token, "idle");
     });
 }
+
+const PARTIAL_RETRY_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// Backspace-based undo/rewrite is only safe while the cursor is still right after our paste;
 /// after this long the user has likely clicked or typed elsewhere.
@@ -997,6 +1106,7 @@ fn spawn_persist_history(
     history_text: String,
     app_name: String,
     session_pcm: Arc<Mutex<Vec<i16>>>,
+    recover_full: bool,
 ) {
     tauri::async_runtime::spawn(async move {
         let Some(store) = app.try_state::<Store>() else {
@@ -1018,6 +1128,9 @@ fn spawn_persist_history(
                 let _ = store.set_history_recording_path(hid, Some(&path_str));
                 if let Err(e) = store.prune_recordings(MAX_REMAKE_RECORDINGS) {
                     log::warn!("prune_recordings: {e}");
+                }
+                if recover_full {
+                    recovery::spawn_full_recovery(app.clone(), hid);
                 }
             }
         }
@@ -1114,6 +1227,13 @@ pub fn stop_dictation(app: &tauri::AppHandle) {
     drop(active);
     *state.released_at.lock().unwrap() = Some(Instant::now());
     play_sound_cue(app, crate::sound::CueKind::Stop);
+    let app_esc = app.clone();
+    // Off the caller thread (unregister hops to the main thread); a newer take keeps its Esc.
+    std::thread::spawn(move || {
+        if !*app_esc.state::<PipelineState>().active.lock().unwrap() {
+            crate::hotkey::disarm_escape(&app_esc);
+        }
+    });
 
     let elapsed_secs = state
         .started_at
@@ -1181,6 +1301,13 @@ pub fn stop_dictation(app: &tauri::AppHandle) {
     emit_state_if_current(app, paste_token, "processing");
 }
 
+/// Double-tap in hold mode: keep recording with no key held; the pill gets ✗ / ✓.
+pub fn enter_hands_free(app: &tauri::AppHandle) {
+    log::info!("Double-tap — hands-free until the next tap");
+    let _ = app.emit("dictation-controls", true);
+    show_overlay_with(app, true);
+}
+
 /// Overlay ✗ (toggle mode): stop recording and throw the take away.
 pub fn cancel_dictation(app: &tauri::AppHandle) {
     let paste_token = *app.state::<PipelineState>().paste_epoch.lock().unwrap();
@@ -1221,6 +1348,23 @@ fn invalidate_session(state: &PipelineState) {
 /// When Deepgram finalizes a *prefix* of the current interim (common ~3s
 /// windows), keep the leftover tail so a dropped follow-up message cannot
 /// wipe the rest of the utterance.
+/// Decode one piece on-device and pass its text on as a final transcript chunk.
+async fn send_local_piece(tx: &mpsc::UnboundedSender<TranscriptChunk>, pcm: Vec<i16>) -> bool {
+    if pcm.len() < 1_600 {
+        return true;
+    }
+    match crate::local_stt::transcribe(pcm).await {
+        Ok(text) => {
+            let _ = tx.send(TranscriptChunk { text, is_final: true });
+            true
+        }
+        Err(e) => {
+            log::warn!("Local speech piece failed: {e}");
+            false
+        }
+    }
+}
+
 fn apply_transcript_chunk(
     final_text: &mut String,
     last_interim: &mut String,

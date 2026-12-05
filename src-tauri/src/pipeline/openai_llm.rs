@@ -47,7 +47,7 @@ pub async fn polish(system: &str, user: &str, timeout: Duration) -> Result<Strin
         .timeout(timeout)
         .build()?;
 
-    let body = serde_json::json!({
+    let mut body = serde_json::json!({
         "model": endpoint.model,
         "reasoning_effort": "none",
         "messages": [
@@ -55,6 +55,10 @@ pub async fn polish(system: &str, user: &str, timeout: Duration) -> Result<Strin
             { "role": "user", "content": user }
         ]
     });
+    // Without a cap OpenRouter reserves the model's full 65k-token output and
+    // rejects the call (402) on a low balance. OpenAI names the field differently.
+    let cap_field = if endpoint.url == OPENROUTER_URL { "max_tokens" } else { "max_completion_tokens" };
+    body[cap_field] = output_token_cap(user).into();
 
     let started = Instant::now();
     let resp = client
@@ -91,6 +95,11 @@ pub async fn polish(system: &str, user: &str, timeout: Duration) -> Result<Strin
         text.len()
     );
     Ok(text)
+}
+
+/// Replies are at most ~2x the input (`edit_size_ok`); ~4 chars per token, plus headroom.
+fn output_token_cap(user: &str) -> u32 {
+    (user.len() as u32 / 2 + 256).min(8_192)
 }
 
 fn edit_size_ok(input: &str, reply: &str) -> bool {
@@ -150,6 +159,13 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn output_cap_is_small_and_bounded() {
+        assert_eq!(output_token_cap(""), 256);
+        assert_eq!(output_token_cap(&"a".repeat(2_000)), 1_256);
+        assert_eq!(output_token_cap(&"a".repeat(100_000)), 8_192);
+    }
 
     /// Live smoke: cargo test --bin maxspeech polish_live -- --ignored --nocapture
     #[tokio::test]

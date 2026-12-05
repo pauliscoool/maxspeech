@@ -63,6 +63,7 @@ pub const NO_SPEECH: &str = "No speech recognized";
 pub async fn retry_transcribe(
     pcm: &[i16],
     language: &str,
+    language_hints: &[String],
     keyterms: &[String],
 ) -> Result<String, String> {
     let path = recording::recordings_dir().join("retry_tmp.wav");
@@ -74,7 +75,7 @@ pub async fn retry_transcribe(
     let attempt_timeout = batch::request_timeout(pcm.len() * 2) * 2 + Duration::from_secs(5);
     let mut last = String::from(NO_SPEECH);
     for attempt in 0..ATTEMPTS {
-        let call = batch::transcribe_with_language_and_keyterms(&path_str, language, keyterms);
+        let call = batch::transcribe_with_language_and_keyterms(&path_str, language, language_hints, keyterms);
         match tokio::time::timeout(attempt_timeout, call).await {
             Ok(Ok(result)) => {
                 let text = result.text.trim().to_string();
@@ -95,6 +96,35 @@ pub async fn retry_transcribe(
     }
     recording::delete_recording_file(&path_str);
     Err(last)
+}
+
+/// On-device mode goes straight to the local model. Otherwise cloud first, and when the cloud
+/// can't be reached (offline, airplane mode) the local model takes over if it covers the language.
+/// `cloud_down`: the live stream never connected, so skip the cloud retries (5-40 s of waiting
+/// on a dead network) and go local at once.
+pub async fn transcribe_cloud_or_local(
+    pcm: &[i16],
+    language: &str,
+    language_hints: &[String],
+    keyterms: &[String],
+    local_first: bool,
+    local_ok: bool,
+    cloud_down: bool,
+) -> Result<String, String> {
+    if local_ok && cloud_down && !local_first {
+        log::warn!("Cloud unreachable during the take; using the on-device model");
+    } else if !local_first {
+        match retry_transcribe(pcm, language, language_hints, keyterms).await {
+            Err(e) if local_ok && e != NO_SPEECH => log::warn!("Cloud transcription failed ({e}); using the on-device model"),
+            other => return other,
+        }
+    }
+    let text = crate::local_stt::transcribe(pcm.to_vec()).await?;
+    if text.is_empty() {
+        Err(NO_SPEECH.into())
+    } else {
+        Ok(text)
+    }
 }
 
 /// Save the audio as a failed History entry (shows at the top with a Retry button).
@@ -145,7 +175,7 @@ pub fn spawn_auto_retry(app: tauri::AppHandle, history_id: i64, target_exe: Opti
         for attempt in 1..=AUTO_RETRIES {
             tokio::time::sleep(AUTO_RETRY_DELAY).await;
             let auto = target_exe.as_deref().map(|exe| (exe, epoch));
-            match crate::remake_core(&app, history_id, auto).await {
+            match crate::remake_core(&app, history_id, auto, false).await {
                 Ok((_, pasted)) => {
                     let body = if pasted {
                         "Transcribed and pasted."
@@ -172,6 +202,33 @@ pub fn spawn_auto_retry(app: tauri::AppHandle, history_id: i64, target_exe: Opti
     });
 }
 
+/// The partial live text is already pasted; fetch the full transcript in the
+/// background and copy it, since pasting again would duplicate the partial text.
+pub fn spawn_full_recovery(app: tauri::AppHandle, history_id: i64) {
+    tauri::async_runtime::spawn(async move {
+        for attempt in 1..=AUTO_RETRIES {
+            tokio::time::sleep(AUTO_RETRY_DELAY).await;
+            match crate::remake_core(&app, history_id, None, true).await {
+                Ok(_) => {
+                    notify(
+                        &app,
+                        "Got your full dictation",
+                        "Only part of it was pasted. The full text is copied, press Ctrl+V.",
+                    );
+                    let _ = app.emit("history-updated", history_id);
+                    return;
+                }
+                Err(e) => log::warn!("Full-transcript recovery {attempt}/{AUTO_RETRIES} failed: {e}"),
+            }
+        }
+        notify(
+            &app,
+            "Only part of your dictation was pasted",
+            "The recording is saved in History. Tap Remake to get the full text.",
+        );
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::{has_speech, retry_transcribe};
@@ -193,7 +250,7 @@ mod tests {
             .map(|b| i16::from_le_bytes([b[0], b[1]]))
             .collect();
         assert!(has_speech(&pcm), "saved recording should count as speech");
-        let text = retry_transcribe(&pcm, "en", &[]).await.expect("retry failed");
+        let text = retry_transcribe(&pcm, "en", &[], &[]).await.expect("retry failed");
         println!("RECOVERED {} chars: {}", text.len(), text.chars().take(120).collect::<String>());
         assert!(!text.is_empty());
     }

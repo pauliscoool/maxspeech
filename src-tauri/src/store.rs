@@ -16,6 +16,16 @@ pub struct HistoryEntry {
     pub status: Option<String>,
 }
 
+/// One dictation crossing the cloud: `id` is the local id going up, the Supabase UUID coming down.
+#[derive(Debug, Serialize, serde::Deserialize, Clone)]
+pub struct CloudHistoryRow {
+    pub id: String,
+    pub text: String,
+    pub app_name: String,
+    /// UTC, `YYYY-MM-DD HH:MM:SS` (SQLite datetime format).
+    pub created_at: String,
+}
+
 #[derive(Debug, Serialize, Clone)]
 pub struct DictWord {
     pub id: i64,
@@ -121,6 +131,12 @@ impl Store {
         );
         // NULL = fine; "failed" = transcription produced nothing (nullable, additive).
         let _ = conn.execute("ALTER TABLE history ADD COLUMN status TEXT", []);
+        // Supabase dictation_history id for rows pulled from the phone (nullable, additive).
+        let _ = conn.execute("ALTER TABLE history ADD COLUMN cloud_id TEXT", []);
+        let _ = conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_history_cloud_id ON history(cloud_id)",
+            [],
+        );
         // Append-only usage ledger — deletes must never refund quota.
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS usage_events (
@@ -457,6 +473,42 @@ impl Store {
         }
     }
 
+    /// This PC's own finished dictations (not failed, not pulled from the phone), newest first.
+    pub fn history_for_upload(&self, limit: i64) -> Result<Vec<CloudHistoryRow>, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, text, app_name, created_at FROM history
+             WHERE cloud_id IS NULL AND (status IS NULL OR status != 'failed') AND text != ''
+             ORDER BY id DESC LIMIT ?1",
+        )?;
+        let rows = stmt.query_map(params![limit.clamp(1, 1000)], |row| {
+            Ok(CloudHistoryRow {
+                id: row.get::<_, i64>(0)?.to_string(),
+                text: row.get(1)?,
+                app_name: row.get(2)?,
+                created_at: row.get(3)?,
+            })
+        })?;
+        rows.collect()
+    }
+
+    /// Add dictations made on another device. Not billed: the other device already was.
+    /// Returns how many were new (cloud_id is unique, so repeats are skipped).
+    pub fn import_cloud_history(&self, rows: &[CloudHistoryRow]) -> Result<usize, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        let mut added = 0;
+        for r in rows {
+            if r.text.trim().is_empty() {
+                continue;
+            }
+            added += conn.execute(
+                "INSERT OR IGNORE INTO history (text, app_name, created_at, cloud_id) VALUES (?1, ?2, ?3, ?4)",
+                params![r.text.trim(), r.app_name, r.created_at, r.id],
+            )?;
+        }
+        Ok(added)
+    }
+
     pub fn get_history(
         &self,
         search: &str,
@@ -468,7 +520,7 @@ impl Store {
         let conn = self.conn.lock().unwrap();
         if search.is_empty() {
             let mut stmt = conn.prepare(
-                "SELECT id, text, app_name, created_at, recording_path, status FROM history ORDER BY id DESC LIMIT ?1 OFFSET ?2",
+                "SELECT id, text, app_name, created_at, recording_path, status FROM history ORDER BY created_at DESC, id DESC LIMIT ?1 OFFSET ?2",
             )?;
             let rows = stmt.query_map(params![limit, offset], |row| {
                 Ok(Self::map_history_row(
@@ -483,7 +535,7 @@ impl Store {
             rows.collect()
         } else {
             let mut stmt = conn.prepare(
-                "SELECT id, text, app_name, created_at, recording_path, status FROM history WHERE text LIKE '%' || ?1 || '%' ORDER BY id DESC LIMIT ?2 OFFSET ?3",
+                "SELECT id, text, app_name, created_at, recording_path, status FROM history WHERE text LIKE '%' || ?1 || '%' ORDER BY created_at DESC, id DESC LIMIT ?2 OFFSET ?3",
             )?;
             let rows = stmt.query_map(params![search, limit, offset], |row| {
                 Ok(Self::map_history_row(
@@ -947,5 +999,45 @@ mod stats_tests {
         // Space-count estimate: "one two"=2, "three four five"=3, ""=0
         assert_eq!(stats.total_words, 5);
         assert!(stats.days_active >= 1);
+    }
+}
+
+#[cfg(test)]
+mod cloud_history_tests {
+    use super::*;
+
+    #[test]
+    fn imports_once_and_never_reuploads_phone_rows() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE history (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 text TEXT NOT NULL,
+                 app_name TEXT NOT NULL DEFAULT '',
+                 created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                 recording_path TEXT,
+                 status TEXT
+             );
+             CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
+             CREATE TABLE app_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT, exe_pattern TEXT NOT NULL, title_pattern TEXT NOT NULL DEFAULT '', tone TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1);",
+        )
+        .unwrap();
+        let store = Store { conn: Mutex::new(conn) };
+        store.migrate().unwrap();
+        store.add_history("typed on pc", "Code").unwrap();
+        let phone = CloudHistoryRow {
+            id: "6a0d796c-7baf-4f94-b52d-dcb64ee1cfca".into(),
+            text: "said on phone".into(),
+            app_name: "Messages".into(),
+            created_at: "2020-01-01 10:00:00".into(),
+        };
+        assert_eq!(store.import_cloud_history(&[phone.clone()]).unwrap(), 1);
+        assert_eq!(store.import_cloud_history(&[phone]).unwrap(), 0);
+        let up = store.history_for_upload(100).unwrap();
+        assert_eq!(up.len(), 1);
+        assert_eq!(up[0].text, "typed on pc");
+        let all = store.get_history("", 10, 0).unwrap();
+        assert_eq!(all.len(), 2);
+        assert_eq!(all.last().unwrap().text, "said on phone");
     }
 }

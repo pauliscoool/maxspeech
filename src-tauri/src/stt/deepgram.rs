@@ -79,6 +79,7 @@ pub struct DeepgramConfig {
     pub api_key: String,
     pub model: String,
     pub language: String,
+    pub language_hints: Vec<String>,
     pub keywords: Vec<String>,
 }
 
@@ -147,16 +148,14 @@ impl Default for DeepgramConfig {
             api_key: String::new(),
             model: "nova-3".to_string(),
             language: "en".to_string(),
+            language_hints: Vec::new(),
             keywords: Vec::new(),
         }
     }
 }
 
-/// Languages included in Deepgram Nova-3 `language=multi` code-switching.
-const MULTI_CODES: &[&str] = &[
-    "en", "es", "fr", "de", "hi", "ru", "pt", "ja", "it", "nl",
-];
-
+/// Every code here is also covered by Nova-3 `language=multi` (55 languages since 2026).
+/// Keep in step with Android `SttLanguages.ALL`.
 const ALLOWED_CODES: &[&str] = &[
     "en", "es", "zh", "hi", "ar", "fr", "pt", "ru", "de", "ja", "ko", "it", "tr", "vi",
     "pl", "uk", "nl", "id", "th", "bg",
@@ -209,33 +208,70 @@ pub fn effective_languages(multilingual: bool, languages: &[String]) -> Vec<Stri
 
 /// Resolve Deepgram `language=` from settings (`stt_multilingual`, `stt_languages`).
 ///
-/// When multilingual is on and ≥2 selected languages are in Nova-3's multi set,
-/// returns `"multi"` so code-switching (e.g. Russian↔English) works in one stream.
+/// One language uses its own model (more accurate than multi). Two or more use
+/// `"multi"` so code-switching (e.g. Russian↔English) works in one stream, biased
+/// towards the picks by [language_hints]. Mirrors Android `SttLanguages.resolve`.
 pub fn resolve_language(multilingual: bool, languages: &[String]) -> String {
     let unique = effective_languages(multilingual, languages);
-
-    if !multilingual || unique.len() == 1 {
-        return unique[0].clone();
-    }
-
-    let multi_langs: Vec<&str> = unique
-        .iter()
-        .filter(|c| MULTI_CODES.contains(&c.as_str()))
-        .map(|c| c.as_str())
-        .collect();
-
-    // True code-switching only when ≥2 selected langs are in Deepgram's multi set.
-    // Prefer multi even if extra non-multi langs were also picked (those simply
-    // aren't covered by the multi model; the multi-capable ones still code-switch).
-    if multi_langs.len() >= 2 {
-        "multi".to_string()
+    if unique.len() == 1 {
+        unique[0].clone()
     } else {
-        // Fall back to the first code-switch-capable pick, else the first selected.
-        multi_langs
-            .first()
-            .map(|s| (*s).to_string())
-            .unwrap_or_else(|| unique[0].clone())
+        "multi".to_string()
     }
+}
+
+/// `language_hint`s for a session: the picked languages when `multi`, else none.
+/// Without them multi picks from all 55 languages (German came back as Norwegian,
+/// Spanish as Catalan in scripts/dictation-eval/ml-eval.mjs).
+pub fn language_hints(language: &str, languages: &[String]) -> Vec<String> {
+    if language == "multi" {
+        languages.to_vec()
+    } else {
+        Vec::new()
+    }
+}
+
+/// Scripts a picked language writes in (Latin always passes: names, links and code).
+fn script_ok(c: char, picked: &[String]) -> bool {
+    let u = c as u32;
+    let latin = c.is_ascii_alphabetic() || (0x00C0..=0x024F).contains(&u) || (0x1E00..=0x1EFF).contains(&u);
+    if latin {
+        return true;
+    }
+    picked.iter().any(|code| match code.as_str() {
+        "ru" | "uk" | "bg" => (0x0400..=0x052F).contains(&u),
+        "ar" => (0x0600..=0x06FF).contains(&u) || (0x0750..=0x077F).contains(&u),
+        "hi" => (0x0900..=0x097F).contains(&u),
+        "zh" => (0x4E00..=0x9FFF).contains(&u) || (0x3400..=0x4DBF).contains(&u),
+        "ja" => (0x3040..=0x30FF).contains(&u) || (0x4E00..=0x9FFF).contains(&u),
+        "ko" => (0xAC00..=0xD7AF).contains(&u) || (0x1100..=0x11FF).contains(&u) || (0x3130..=0x318F).contains(&u),
+        "th" => (0x0E00..=0x0E7F).contains(&u),
+        _ => false,
+    })
+}
+
+/// True when `multi` came back mostly (>30% of letters) in a script none of the picked languages
+/// use, e.g. quiet English typed as Persian. language_hint only biases, so this is the hard stop.
+/// Mirrors Android `SttLanguages.offLanguage`.
+pub fn off_language(text: &str, picked: &[String]) -> bool {
+    let (mut letters, mut off) = (0usize, 0usize);
+    for c in text.chars().filter(|c| c.is_alphabetic()) {
+        letters += 1;
+        if !script_ok(c, picked) {
+            off += 1;
+        }
+    }
+    letters > 0 && off * 10 > letters * 3
+}
+
+/// `language=…` plus any `language_hint=…` query params, shared by streaming and batch.
+pub fn language_query(language: &str, hints: &[String]) -> String {
+    let mut q = format!("language={language}");
+    for h in hints {
+        q.push_str("&language_hint=");
+        q.push_str(h);
+    }
+    q
 }
 
 /// Parse `stt_languages` JSON (or comma list) from settings.
@@ -315,8 +351,10 @@ fn build_url(config: &DeepgramConfig) -> String {
     // on a brief pause; hold-to-talk can wait a bit for a complete phrase.
     let endpointing = if config.language == "multi" { 700 } else { 1100 };
     let mut url = format!(
-        "wss://api.deepgram.com/v1/listen?model={}&language={}&punctuate=true&interim_results=true&smart_format=true&numerals=false&endpointing={}&encoding=linear16&sample_rate=16000&channels=1",
-        config.model, config.language, endpointing
+        "wss://api.deepgram.com/v1/listen?model={}&{}&punctuate=true&interim_results=true&smart_format=true&numerals=false&endpointing={}&encoding=linear16&sample_rate=16000&channels=1",
+        config.model,
+        language_query(&config.language, &config.language_hints),
+        endpointing
     );
     // Nova-3 rejects legacy `keywords` (HTTP 400). Use `keyterm` instead.
     // Cap to keep the handshake URL reasonable (Nova-3 allows many; URL length is the limit).
@@ -327,9 +365,10 @@ fn build_url(config: &DeepgramConfig) -> String {
         }
     }
     log::info!(
-        "Deepgram listen URL model={} language={} endpointing={} keyterms={}",
+        "Deepgram listen URL model={} language={} hints={:?} endpointing={} keyterms={}",
         config.model,
         config.language,
+        config.language_hints,
         endpointing,
         config.keywords.len().min(80)
     );
@@ -740,6 +779,46 @@ mod tests {
     }
 
     #[test]
+    fn languages_outside_the_old_multi_list_still_code_switch() {
+        // Was "en": the 10-language list dropped Ukrainian / Bulgarian speech.
+        let langs = vec!["en".into(), "uk".into()];
+        assert_eq!(resolve_language(true, &langs), "multi");
+        let langs = vec!["bg".into(), "ko".into()];
+        assert_eq!(resolve_language(true, &langs), "multi");
+    }
+
+    #[test]
+    fn multi_carries_the_picked_languages_as_hints() {
+        let langs = effective_languages(true, &["ru".into(), "en".into()]);
+        let lang = resolve_language(true, &langs);
+        let hints = language_hints(&lang, &langs);
+        assert_eq!(language_query(&lang, &hints), "language=multi&language_hint=en&language_hint=ru");
+        assert!(language_hints("ru", &["ru".to_string()]).is_empty());
+        assert_eq!(language_query("ru", &[]), "language=ru");
+    }
+
+    #[test]
+    fn persian_for_english_is_off_language() {
+        let en_ru = vec!["en".to_string(), "ru".to_string()];
+        assert!(off_language("یهفیکن در بیناسفی پرآنگوس گجان", &en_ru));
+        assert!(!off_language("Okay let me know", &en_ru));
+        assert!(!off_language("Привет, okay let me know", &en_ru));
+        assert!(off_language("Привет как дела", &["en".to_string(), "es".to_string()]));
+        assert!(!off_language("", &en_ru));
+        assert!(!off_language("Ça va très bien, merci", &["en".to_string(), "fr".to_string()]));
+    }
+
+    #[test]
+    fn stream_url_includes_hints() {
+        let cfg = DeepgramConfig {
+            language: "multi".into(),
+            language_hints: vec!["en".into(), "es".into()],
+            ..Default::default()
+        };
+        assert!(build_url(&cfg).contains("language=multi&language_hint=en&language_hint=es&"));
+    }
+
+    #[test]
     fn monolingual_heals_stale_ru_en_list_to_english() {
         // Bug: multi off + ["ru","en"] used to truncate to "ru" and destroy English dictation.
         let langs = vec!["ru".into(), "en".into()];
@@ -953,6 +1032,7 @@ mod latency_probe {
                 let batch = crate::stt::batch::transcribe_with_language_and_keyterms(
                     path.to_str().unwrap(),
                     "en",
+                    &[],
                     &keyterms,
                 )
                 .await

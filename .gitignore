@@ -7,7 +7,7 @@ src-tauri/keys/
 *.key
 !*.key.pub
 
-# Full Windows installers exceed GitHub's 100MB limit — ship via Vercel / Releases only.
+# Full Windows installers exceed GitHub's 100MB limit � ship via Vercel / Releases only.
 website/downloads/MaxSpeech_*_x64-setup.exe
 website/downloads/MaxSpeech_x64-setup.exe
 website/downloads/*.apk
@@ -16,3 +16,6 @@ android/.gradle/
 android/build/
 android/app/build/
 android/local.properties
+.vercel
+!website/downloads/MaxSpeech_x64-setup.exe
+!website/downloads/MaxSpeech_0.5.3-beta_x64-setup.exe

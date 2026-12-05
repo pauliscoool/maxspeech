@@ -1,6 +1,6 @@
 [package]
 name = "maxspeech"
-version = "0.5.8-beta"
+version = "0.5.24-beta"
 edition = "2021"
 
 [dependencies]
@@ -36,6 +36,9 @@ env_logger = "0.11"
 chrono = { version = "0.4", features = ["serde"] }
 futures-util = "0.3"
 harper-core = "3"
+sha2 = "0.10"
+# On-device speech (Parakeet v3). Shared libs, delay-loaded: see build.rs.
+sherpa-onnx = { version = "=2.0.3", default-features = false, features = ["shared"] }
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.38"
@@ -58,6 +61,7 @@ windows = { version = "0.61", features = [
   "Win32_Media_Audio_Endpoints",
   "Win32_System_Com_StructuredStorage",
   "Win32_System_Variant",
+  "Win32_System_LibraryLoader",
 ] }
 
 [build-dependencies]

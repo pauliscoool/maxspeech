@@ -14,6 +14,7 @@ import {
   isOwnerAccount,
 } from "../lib/planAccess";
 import { updateCloudPlan, type AuthUser } from "../lib/auth";
+import PlanColumns from "./PlanColumns";
 import {
   pullCloudSettings,
   pushCloudSettings,
@@ -128,7 +129,7 @@ export default function PlanModal({
       role="presentation"
     >
       <div
-        className="ms-modal surface-card w-full max-w-md p-5 space-y-4"
+        className="ms-modal surface-card w-full max-w-3xl max-h-[calc(100vh-2rem)] overflow-y-auto p-5 space-y-4"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -149,65 +150,26 @@ export default function PlanModal({
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          {PLAN_OPTIONS.map((opt) => {
-            const active = localPlan?.tier === opt.tier;
-            const busy = settingTier === opt.tier;
-            const allowed = canSelectTierWithoutPayment(authUser?.email, opt.tier);
-            const locked = !active && !allowed && opt.tier === "free";
-            const needsCheckout = !active && !allowed && opt.tier !== "free";
-            return (
-              <button
-                key={opt.tier}
-                type="button"
-                onClick={() => void selectTier(opt.tier)}
-                disabled={!!settingTier || active || locked}
-                className={`text-left p-3 rounded-2xl transition-all disabled:cursor-default ${
-                  active
-                    ? "bg-[var(--ms-turquoise-glow)] ring-1 ring-[var(--ms-turquoise)]/40"
-                    : locked
-                      ? "opacity-55 text-[var(--ms-text-dim)]"
-                      : "text-[var(--ms-text-dim)] hover:text-[var(--ms-hover-fg)]"
-                }`}
-                style={active ? undefined : { background: "var(--ms-fill-muted)" }}
-              >
-                <div className="flex items-baseline justify-between gap-2">
-                  <div
-                    className={`text-sm font-medium ${
-                      active ? "text-[var(--ms-turquoise)]" : ""
-                    }`}
-                  >
-                    {opt.label}
-                  </div>
-                  <div
-                    className={`text-xs font-semibold ${
-                      active ? "text-[var(--ms-turquoise)]" : "text-[var(--ms-orange)]"
-                    }`}
-                  >
-                    {opt.price}
-                    {opt.tier !== "free" ? <span className="opacity-60">/mo</span> : null}
-                  </div>
-                </div>
-                <div className="text-[11px] mt-1 opacity-80 leading-snug">{opt.limit}</div>
-                <div
-                  className={`text-[10px] mt-2 font-medium ${
-                    active ? "text-[var(--ms-turquoise)]" : "opacity-60"
-                  }`}
-                >
-                  {busy
-                    ? "Switching…"
-                    : active
-                      ? "Current plan"
-                      : locked
-                        ? "Locked"
-                        : needsCheckout
-                          ? "Upgrade"
-                          : "Select"}
-                </div>
-              </button>
-            );
-          })}
-        </div>
+        <PlanColumns
+          current={localPlan?.tier}
+          onSelect={(tier) => void selectTier(tier)}
+          actionFor={(tier) => {
+            const active = localPlan?.tier === tier;
+            const allowed = canSelectTierWithoutPayment(authUser?.email, tier);
+            const locked = !active && !allowed && tier === "free";
+            const label =
+              settingTier === tier
+                ? "Switching…"
+                : active
+                  ? "Current plan"
+                  : locked
+                    ? "Locked"
+                    : !allowed
+                      ? "Upgrade"
+                      : "Select";
+            return { label, disabled: !!settingTier || active || locked };
+          }}
+        />
 
         <p className="text-[11px] text-[var(--ms-text-dim)] leading-relaxed">
           {isOwnerAccount(authUser?.email)

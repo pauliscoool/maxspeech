@@ -12,6 +12,7 @@ import {
   type PlanTier,
 } from "../../lib/plan";
 import { canSelectTierWithoutPayment, isOwnerAccount } from "../../lib/planAccess";
+import PlanColumns from "../../components/PlanColumns";
 import { updateCloudPlan, type AuthUser } from "../../lib/auth";
 import {
   pushCloudSettings,
@@ -307,46 +308,18 @@ export default function UsageTab({
       <section className="space-y-2.5">
         <h2 className="settings-section-title">Plan</h2>
         <div className="settings-group p-3">
-          <div className="grid grid-cols-2 gap-2">
-            {PLAN_OPTIONS.map((opt) => {
-              const active = plan?.tier === opt.tier;
-              const allowed = canSelectTierWithoutPayment(authUser?.email, opt.tier);
-              const locked = !active && !allowed;
-              return (
-                <button
-                  key={opt.tier}
-                  type="button"
-                  disabled={busy || active || locked}
-                  onClick={() => void selectTier(opt.tier)}
-                  className={`text-left p-3 rounded-2xl transition-all disabled:cursor-default ${
-                    active
-                      ? "bg-[var(--ms-turquoise-glow)] ring-1 ring-[var(--ms-turquoise)]/40"
-                      : locked
-                        ? "opacity-55 text-[var(--ms-text-dim)]"
-                        : "text-[var(--ms-text-dim)] hover:text-[var(--ms-hover-fg)]"
-                  }`}
-                  style={active ? undefined : { background: "var(--ms-fill-muted)" }}
-                >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <div
-                      className={`text-sm font-medium ${
-                        active ? "text-[var(--ms-turquoise)]" : ""
-                      }`}
-                    >
-                      {opt.label}
-                    </div>
-                    <div className="text-xs font-semibold text-[var(--ms-orange)]">
-                      {opt.price}
-                    </div>
-                  </div>
-                  <div className="text-[11px] mt-1 opacity-80">{opt.limit}</div>
-                  <div className="text-[10px] mt-2 font-medium opacity-70">
-                    {active ? "Current plan" : locked ? "Locked" : "Select"}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+          <PlanColumns
+            current={plan?.tier}
+            onSelect={(tier) => void selectTier(tier)}
+            actionFor={(tier) => {
+              const active = plan?.tier === tier;
+              const locked = !active && !canSelectTierWithoutPayment(authUser?.email, tier);
+              return {
+                label: active ? "Current plan" : locked ? "Locked" : "Select",
+                disabled: busy || active || locked,
+              };
+            }}
+          />
         </div>
       </section>
 

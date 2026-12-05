@@ -26,6 +26,21 @@ export const PLAN_OPTIONS: {
   { tier: "max", label: "Max", price: "$10", limit: "25,000 words / week" },
 ];
 
+export type Perk = { label: string; included: boolean };
+
+/** What each plan gets, as enforced in code (`plan.rs`, pipeline caps, multilingual gate, Max history sync). */
+export function planPerks(tier: PlanTier): Perk[] {
+  const paid = tier !== "free";
+  return [
+    { label: PLAN_OPTIONS.find((o) => o.tier === tier)?.limit ?? "", included: true },
+    { label: `Up to ${maxTakeMinutes(tier)} min per recording`, included: true },
+    { label: "AI cleanup", included: true },
+    { label: "On-device model, works offline", included: true },
+    { label: "Multilingual dictation", included: paid },
+    { label: "Cloud history sync", included: tier === "max" },
+  ];
+}
+
 export function planLabel(tier: PlanTier): string {
   return PLAN_OPTIONS.find((o) => o.tier === tier)?.label ?? "Free";
 }
@@ -79,6 +94,11 @@ export function usageMeterTitle(status: PlanStatus): string {
 }
 
 /** Multilingual / code-switching is Starter+ only. Free = one language. */
+/** Longest single recording in minutes (mirrors `PlanTier::max_take_secs`). */
+export function maxTakeMinutes(tier: PlanTier | null | undefined): number {
+  return tier === "pro" || tier === "max" ? 10 : 5;
+}
+
 export function tierSupportsMultilingual(tier: PlanTier | null | undefined): boolean {
   return !!tier && tier !== "free";
 }

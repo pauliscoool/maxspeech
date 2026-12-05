@@ -68,12 +68,13 @@ pub async fn transcribe_with_language(
     file_path: &str,
     language: &str,
 ) -> Result<TranscriptionResult, Box<dyn std::error::Error + Send + Sync>> {
-    transcribe_with_language_and_keyterms(file_path, language, &[]).await
+    transcribe_with_language_and_keyterms(file_path, language, &[], &[]).await
 }
 
 pub async fn transcribe_with_language_and_keyterms(
     file_path: &str,
     language: &str,
+    language_hints: &[String],
     keyterms: &[String],
 ) -> Result<TranscriptionResult, Box<dyn std::error::Error + Send + Sync>> {
     let data = tokio::fs::read(file_path).await?;
@@ -98,7 +99,8 @@ pub async fn transcribe_with_language_and_keyterms(
         language.trim()
     };
     let mut url = format!(
-        "https://api.deepgram.com/v1/listen?model=nova-3&language={lang}&punctuate=true&diarize=true&smart_format=true&numerals=false"
+        "https://api.deepgram.com/v1/listen?model=nova-3&{}&punctuate=true&diarize=true&smart_format=true&numerals=false",
+        crate::stt::deepgram::language_query(lang, language_hints)
     );
     for term in keyterms.iter().take(80) {
         let t = term.trim();

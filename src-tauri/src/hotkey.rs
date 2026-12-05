@@ -1,4 +1,5 @@
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 
@@ -54,6 +55,8 @@ pub fn register_hotkeys(app: &AppHandle) {
     }
 
     register_enhancer_hotkey(app);
+    #[cfg(windows)]
+    mouse_hook::apply(app);
 }
 
 /// Ctrl+Shift+E opens the enhance-selection widget. Plain RegisterHotKey is
@@ -129,23 +132,8 @@ fn register_shortcut(app: &AppHandle, shortcut_str: &str, mode: &str) -> Result<
                 .unwrap_or_else(|| mode_owned.clone());
 
             match event.state {
-                ShortcutState::Pressed => {
-                    if mode_now == "toggle" {
-                        let active = *handle.state::<pipeline::PipelineState>().active.lock().unwrap();
-                        if active {
-                            pipeline::stop_dictation(&handle);
-                        } else {
-                            pipeline::start_dictation(&handle);
-                        }
-                    } else {
-                        pipeline::start_dictation(&handle);
-                    }
-                }
-                ShortcutState::Released => {
-                    if mode_now != "toggle" {
-                        pipeline::stop_dictation(&handle);
-                    }
-                }
+                ShortcutState::Pressed => on_press(&handle, &mode_now),
+                ShortcutState::Released => on_release(&handle, &mode_now),
             }
         })
         .map_err(|e| e.to_string())?;
@@ -154,6 +142,194 @@ fn register_shortcut(app: &AppHandle, shortcut_str: &str, mode: &str) -> Result<
     *CURRENT_HOTKEY.lock().unwrap() = Some(cleaned.clone());
     log::info!("Hotkey registered: {cleaned} (mode={mode})");
     Ok(())
+}
+
+/// A hold shorter than this is a tap (anything longer is push-to-talk and stops on release).
+const TAP_MAX_HOLD: Duration = Duration::from_millis(250);
+/// After a tap, wait this long for a second tap before stopping.
+const TAP_WINDOW: Duration = Duration::from_millis(300);
+/// A re-press sooner than this after a release is a finger re-grip or key bounce, not a
+/// deliberate second tap: keep holding instead of locking hands-free.
+const REGRIP_GAP: Duration = Duration::from_millis(60);
+
+/// Hold-mode taps: hold = push-to-talk; double-tap = hands-free (tap again to stop).
+#[derive(Default)]
+struct TapState {
+    pressed_at: Option<Instant>,
+    released_at: Option<Instant>,
+    /// A quick tap left the session running while we wait for a possible second tap.
+    pending: bool,
+    locked: bool,
+    gen: u64,
+}
+
+#[derive(Debug, PartialEq)]
+enum TapAction {
+    Start,
+    Stop,
+    Lock,
+    StopAfterWait(u64),
+    Nothing,
+}
+
+impl TapState {
+    fn down(&mut self, now: Instant, active: bool) -> TapAction {
+        if self.locked {
+            self.locked = false;
+            if active {
+                self.pressed_at = None;
+                return TapAction::Stop;
+            }
+        }
+        if active {
+            // Key auto-repeat re-sends Pressed while held; only a second tap locks.
+            if !self.pending {
+                return TapAction::Nothing;
+            }
+            self.pending = false;
+            self.gen += 1;
+            if self.released_at.is_some_and(|r| now.duration_since(r) < REGRIP_GAP) {
+                self.pressed_at = Some(now);
+                return TapAction::Nothing;
+            }
+            self.locked = true;
+            return TapAction::Lock;
+        }
+        self.pending = false;
+        self.pressed_at = Some(now);
+        TapAction::Start
+    }
+
+    fn up(&mut self, now: Instant) -> TapAction {
+        if self.locked {
+            return TapAction::Nothing;
+        }
+        let Some(t) = self.pressed_at.take() else {
+            return TapAction::Nothing;
+        };
+        self.released_at = Some(now);
+        if now.duration_since(t) < TAP_MAX_HOLD {
+            self.pending = true;
+            self.gen += 1;
+            TapAction::StopAfterWait(self.gen)
+        } else {
+            TapAction::Stop
+        }
+    }
+
+    fn wait_over(&mut self, gen: u64) -> bool {
+        let fire = self.pending && self.gen == gen;
+        if fire {
+            self.pending = false;
+        }
+        fire
+    }
+}
+
+static TAPS: Mutex<TapState> = Mutex::new(TapState {
+    pressed_at: None,
+    released_at: None,
+    pending: false,
+    locked: false,
+    gen: 0,
+});
+
+fn is_active(app: &AppHandle) -> bool {
+    *app.state::<pipeline::PipelineState>().active.lock().unwrap()
+}
+
+/// Hotkey down, from the plugin shortcut, the Windows LL hook or a mouse button.
+pub(crate) fn on_press(app: &AppHandle, mode: &str) {
+    if mode == "toggle" {
+        if is_active(app) {
+            pipeline::stop_dictation(app);
+        } else {
+            pipeline::start_dictation(app);
+        }
+        return;
+    }
+    let active = is_active(app);
+    let action = TAPS.lock().unwrap().down(Instant::now(), active);
+    log::info!("Hotkey down (active={active}) -> {action:?}");
+    match action {
+        TapAction::Start => pipeline::start_dictation(app),
+        TapAction::Stop => pipeline::stop_dictation(app),
+        TapAction::Lock => pipeline::enter_hands_free(app),
+        _ => {}
+    }
+}
+
+pub(crate) fn on_release(app: &AppHandle, mode: &str) {
+    if mode == "toggle" {
+        return;
+    }
+    let action = TAPS.lock().unwrap().up(Instant::now());
+    log::info!("Hotkey up -> {action:?}");
+    match action {
+        TapAction::Stop => pipeline::stop_dictation(app),
+        TapAction::StopAfterWait(gen) => {
+            let app = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(TAP_WINDOW);
+                if TAPS.lock().unwrap().wait_over(gen) {
+                    pipeline::stop_dictation(&app);
+                }
+            });
+        }
+        _ => {}
+    }
+}
+
+static ESC_ARMED: Mutex<bool> = Mutex::new(false);
+
+/// While recording, Esc throws the take away (hands-free and toggle have no key to release).
+/// Runs off the caller thread: registering hops to the main thread, which may be the caller.
+pub fn arm_escape(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        arm_escape_now(&app);
+        // The take may have ended while we registered; never leave Esc swallowed when idle.
+        if !is_active(&app) {
+            disarm_escape(&app);
+        }
+    });
+}
+
+fn arm_escape_now(app: &AppHandle) {
+    let mut armed = ESC_ARMED.lock().unwrap();
+    if *armed {
+        return;
+    }
+    let Ok(esc) = "Escape".parse::<Shortcut>() else { return };
+    let result = app.global_shortcut().on_shortcut(esc, |app, _sc, event| {
+        if event.state != ShortcutState::Pressed {
+            return;
+        }
+        let app = app.clone();
+        std::thread::spawn(move || {
+            if is_active(&app) {
+                log::info!("Esc pressed — cancelling dictation");
+                pipeline::cancel_dictation(&app);
+            } else {
+                disarm_escape(&app);
+            }
+        });
+    });
+    match result {
+        Ok(()) => *armed = true,
+        Err(e) => log::warn!("Could not arm Esc cancel: {e}"),
+    }
+}
+
+pub fn disarm_escape(app: &AppHandle) {
+    let mut armed = ESC_ARMED.lock().unwrap();
+    if !*armed {
+        return;
+    }
+    if let Ok(esc) = "Escape".parse::<Shortcut>() {
+        let _ = app.global_shortcut().unregister(esc);
+    }
+    *armed = false;
 }
 
 fn unregister_current(app: &AppHandle) {
@@ -363,7 +539,6 @@ mod win_mod_hook {
         WM_KEYDOWN, WM_KEYUP, WM_QUIT, WM_SYSKEYDOWN, WM_SYSKEYUP,
     };
 
-    use crate::pipeline;
     use crate::store::Store;
 
     /// Dummy VK used to cancel the pending Start-menu action when Win was pressed
@@ -399,6 +574,22 @@ mod win_mod_hook {
     static EDGE_GEN: AtomicU64 = AtomicU64::new(0);
     /// Watchdog thread polls OS modifiers while the LL hook is installed.
     static HEAL_STOP: AtomicBool = AtomicBool::new(false);
+    /// Last swallowed Win/Z keydown (incl. auto-repeat), ms since `clock()` started.
+    static LAST_EATEN_MS: AtomicU64 = AtomicU64::new(0);
+    /// A held key auto-repeats keydown (default ~33 ms after a 250-1000 ms delay). No repeat
+    /// for this long means its key-up never reached us (elevated window, lock screen,
+    /// Ctrl+Alt+Del), so the swallowed key is really up. Before this, Win stayed "held"
+    /// forever and a plain Ctrl press started dictation.
+    const EATEN_STALE_MS: u64 = 1_200;
+
+    fn clock() -> u64 {
+        static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        START.get_or_init(std::time::Instant::now).elapsed().as_millis() as u64
+    }
+
+    fn eaten_key_stale() -> bool {
+        clock().saturating_sub(LAST_EATEN_MS.load(Ordering::SeqCst)) > EATEN_STALE_MS
+    }
 
     pub fn install(app: &AppHandle, combo: &str, mode: &str) -> Result<(), String> {
         uninstall();
@@ -675,7 +866,18 @@ mod win_mod_hook {
             }
             // Critical: do NOT clear COMBO_ACTIVE on a soft physical miss.
             // Clearing it made release a no-op ("press and nothing / stuck").
-            if !combo_physically_ok() {
+            // The key that completed the combo isn't in GetAsyncKeyState until the hook
+            // returns (Win-then-Ctrl): give the OS a moment instead of dropping the press.
+            let mut ok = combo_physically_ok();
+            for _ in 0..8 {
+                if ok || EDGE_GEN.load(Ordering::SeqCst) != gen {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(5));
+                ok = combo_physically_ok();
+            }
+            if !ok || EDGE_GEN.load(Ordering::SeqCst) != gen {
+                log::warn!("Hotkey press dropped: combo not physically down");
                 return;
             }
 
@@ -684,16 +886,7 @@ mod win_mod_hook {
                 .and_then(|s| s.get_setting("hotkey_mode").ok().flatten())
                 .unwrap_or(mode);
 
-            if mode_now == "toggle" {
-                let active = *app.state::<pipeline::PipelineState>().active.lock().unwrap();
-                if active {
-                    pipeline::stop_dictation(&app);
-                } else {
-                    pipeline::start_dictation(&app);
-                }
-            } else {
-                pipeline::start_dictation(&app);
-            }
+            super::on_press(&app, &mode_now);
         });
     }
 
@@ -704,8 +897,8 @@ mod win_mod_hook {
         };
         let mode = MODE.lock().unwrap().clone();
         thread::spawn(move || {
-            // Short debounce: if the combo comes back quickly, don't stop.
-            thread::sleep(Duration::from_millis(8));
+            // Debounce: key bounce / finger re-grip under this never counts as a release.
+            thread::sleep(Duration::from_millis(40));
             if EDGE_GEN.load(Ordering::SeqCst) != gen {
                 return;
             }
@@ -728,9 +921,7 @@ mod win_mod_hook {
                 .try_state::<Store>()
                 .and_then(|s| s.get_setting("hotkey_mode").ok().flatten())
                 .unwrap_or(mode);
-            if mode_now != "toggle" {
-                pipeline::stop_dictation(&app);
-            }
+            super::on_release(&app, &mode_now);
         });
     }
 
@@ -759,6 +950,10 @@ mod win_mod_hook {
             ComboKind::CtrlWin => {
                 // While we ate Win-down, GetAsyncKeyState is wrong (key never
                 // reached the OS). Trust WIN_DOWN from the hook until Win-up.
+                if ATE_WIN_DOWN.load(Ordering::SeqCst) && eaten_key_stale() {
+                    log::warn!("Win key-up was missed; clearing swallowed Win");
+                    ATE_WIN_DOWN.store(false, Ordering::SeqCst);
+                }
                 if !ATE_WIN_DOWN.load(Ordering::SeqCst) {
                     let win_os = win_physically_down();
                     if WIN_DOWN.load(Ordering::SeqCst) != win_os {
@@ -774,6 +969,10 @@ mod win_mod_hook {
                     changed = true;
                 }
                 // Same swallow rule as Win: don't clear Z from OS while eaten.
+                if ATE_Z_DOWN.load(Ordering::SeqCst) && eaten_key_stale() && !z_physically_down() {
+                    log::warn!("Z key-up was missed; clearing swallowed Z");
+                    ATE_Z_DOWN.store(false, Ordering::SeqCst);
+                }
                 if !ATE_Z_DOWN.load(Ordering::SeqCst) {
                     let z_os = z_physically_down();
                     if Z_DOWN.load(Ordering::SeqCst) != z_os {
@@ -833,8 +1032,9 @@ mod win_mod_hook {
             if is_down {
                 WIN_DOWN.store(true, Ordering::SeqCst);
                 // Swallow Win only when Ctrl is already held (Ctrl-then-Win).
-                if CTRL_DOWN.load(Ordering::SeqCst) {
+                if CTRL_DOWN.load(Ordering::SeqCst) || ATE_WIN_DOWN.load(Ordering::SeqCst) {
                     ATE_WIN_DOWN.store(true, Ordering::SeqCst);
+                    LAST_EATEN_MS.store(clock(), Ordering::SeqCst);
                     eat = true;
                 }
                 update_combo_state();
@@ -862,6 +1062,7 @@ mod win_mod_hook {
                     || ATE_Z_DOWN.load(Ordering::SeqCst)
                 {
                     ATE_Z_DOWN.store(true, Ordering::SeqCst);
+                    LAST_EATEN_MS.store(clock(), Ordering::SeqCst);
                     eat = true;
                 }
                 update_combo_state();
@@ -881,6 +1082,198 @@ mod win_mod_hook {
             LRESULT(1)
         } else {
             unsafe { CallNextHookEx(None, code, wparam, lparam) }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tap_tests {
+    use super::*;
+
+    #[test]
+    fn hold_starts_and_release_stops() {
+        let mut t = TapState::default();
+        let t0 = Instant::now();
+        assert_eq!(t.down(t0, false), TapAction::Start);
+        assert_eq!(t.down(t0 + Duration::from_millis(100), true), TapAction::Nothing);
+        assert_eq!(t.up(t0 + Duration::from_millis(900)), TapAction::Stop);
+    }
+
+    #[test]
+    fn quick_tap_waits_then_stops() {
+        let mut t = TapState::default();
+        let t0 = Instant::now();
+        t.down(t0, false);
+        let TapAction::StopAfterWait(g) = t.up(t0 + Duration::from_millis(150)) else { panic!() };
+        assert!(t.wait_over(g));
+    }
+
+    #[test]
+    fn double_tap_locks_hands_free_and_next_tap_stops() {
+        let mut t = TapState::default();
+        let t0 = Instant::now();
+        t.down(t0, false);
+        let TapAction::StopAfterWait(g) = t.up(t0 + Duration::from_millis(120)) else { panic!() };
+        assert_eq!(t.down(t0 + Duration::from_millis(280), true), TapAction::Lock);
+        assert!(!t.wait_over(g), "the pending stop must be cancelled");
+        assert_eq!(t.up(t0 + Duration::from_millis(400)), TapAction::Nothing);
+        assert_eq!(t.down(t0 + Duration::from_secs(9), true), TapAction::Stop);
+        assert_eq!(t.up(t0 + Duration::from_millis(9100)), TapAction::Nothing);
+    }
+
+    #[test]
+    fn regrip_during_hold_never_locks_hands_free() {
+        // Press, a 30 ms flicker 100 ms in, keep holding, release: plain push-to-talk.
+        let mut t = TapState::default();
+        let t0 = Instant::now();
+        assert_eq!(t.down(t0, false), TapAction::Start);
+        let TapAction::StopAfterWait(g) = t.up(t0 + Duration::from_millis(100)) else { panic!() };
+        assert_eq!(t.down(t0 + Duration::from_millis(130), true), TapAction::Nothing);
+        assert!(!t.wait_over(g), "the flicker must not stop the take");
+        assert_eq!(t.up(t0 + Duration::from_secs(4)), TapAction::Stop);
+    }
+
+    #[test]
+    fn short_hold_over_tap_limit_stops_at_once() {
+        let mut t = TapState::default();
+        let t0 = Instant::now();
+        t.down(t0, false);
+        assert_eq!(t.up(t0 + Duration::from_millis(300)), TapAction::Stop);
+    }
+
+    #[test]
+    fn lock_resets_when_session_ended_elsewhere() {
+        let mut t = TapState::default();
+        let t0 = Instant::now();
+        t.down(t0, false);
+        t.up(t0 + Duration::from_millis(100));
+        t.down(t0 + Duration::from_millis(200), true);
+        // Esc or the length cap ended the session; the next press starts fresh.
+        assert_eq!(t.down(t0 + Duration::from_secs(5), false), TapAction::Start);
+    }
+}
+
+/// Optional mouse trigger (Settings → "Mouse button"): middle click or side buttons 4/5
+/// act exactly like the dictation hotkey (hold, double-tap hands-free). No vendor software.
+#[cfg(windows)]
+pub mod mouse_hook {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::Mutex;
+    use std::thread;
+
+    use tauri::{AppHandle, Manager};
+    use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CallNextHookEx, DispatchMessageW, GetMessageW, PostThreadMessageW, SetWindowsHookExW,
+        TranslateMessage, UnhookWindowsHookEx, LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT, WH_MOUSE_LL,
+        WM_MBUTTONDOWN, WM_MBUTTONUP, WM_QUIT, WM_XBUTTONDOWN, WM_XBUTTONUP,
+    };
+
+    use crate::store::Store;
+
+    /// 0 = off, 1 = middle, 2 = side button 4 (back), 3 = side button 5 (forward).
+    static BUTTON: AtomicU32 = AtomicU32::new(0);
+    static THREAD_ID: AtomicU32 = AtomicU32::new(0);
+    static APP: Mutex<Option<AppHandle>> = Mutex::new(None);
+
+    fn code(setting: &str) -> u32 {
+        match setting {
+            "middle" => 1,
+            "x1" => 2,
+            "x2" => 3,
+            _ => 0,
+        }
+    }
+
+    /// Install, change or remove the hook to match the `mouse_hotkey` setting.
+    pub fn apply(app: &AppHandle) {
+        let setting = app
+            .state::<Store>()
+            .get_setting("mouse_hotkey")
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        let want = code(&setting);
+        BUTTON.store(want, Ordering::SeqCst);
+        *APP.lock().unwrap() = Some(app.clone());
+        let running = THREAD_ID.load(Ordering::SeqCst);
+        if want == 0 && running != 0 {
+            unsafe {
+                let _ = PostThreadMessageW(running, WM_QUIT, WPARAM(0), LPARAM(0));
+            }
+            THREAD_ID.store(0, Ordering::SeqCst);
+        } else if want != 0 && running == 0 {
+            thread::spawn(|| unsafe {
+                let Ok(hook) = SetWindowsHookExW(WH_MOUSE_LL, Some(proc), None, 0) else {
+                    log::error!("Mouse hotkey hook failed to install");
+                    return;
+                };
+                THREAD_ID.store(
+                    windows::Win32::System::Threading::GetCurrentThreadId(),
+                    Ordering::SeqCst,
+                );
+                let mut msg = MSG::default();
+                while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                    let _ = TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
+                let _ = UnhookWindowsHookEx(hook);
+            });
+        }
+    }
+
+    /// Which configured button (if any) this event is, and whether it went down.
+    fn matches(button: u32, msg: u32, mouse_data: u32) -> Option<bool> {
+        let xbutton = (mouse_data >> 16) & 0xFFFF;
+        match (button, msg) {
+            (1, WM_MBUTTONDOWN) => Some(true),
+            (1, WM_MBUTTONUP) => Some(false),
+            (2, WM_XBUTTONDOWN) if xbutton == 1 => Some(true),
+            (2, WM_XBUTTONUP) if xbutton == 1 => Some(false),
+            (3, WM_XBUTTONDOWN) if xbutton == 2 => Some(true),
+            (3, WM_XBUTTONUP) if xbutton == 2 => Some(false),
+            _ => None,
+        }
+    }
+
+    unsafe extern "system" fn proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+        if code >= 0 {
+            let info = &*(lparam.0 as *const MSLLHOOKSTRUCT);
+            let injected = info.flags & LLMHF_INJECTED != 0;
+            let button = BUTTON.load(Ordering::SeqCst);
+            if !injected {
+                if let Some(down) = matches(button, wparam.0 as u32, info.mouseData) {
+                    // Never block the hook thread: Windows drops slow LL hooks.
+                    if let Some(app) = APP.lock().unwrap().clone() {
+                        thread::spawn(move || {
+                            let mode = super::get_hotkey_mode(&app);
+                            if down {
+                                super::on_press(&app, &mode);
+                            } else {
+                                super::on_release(&app, &mode);
+                            }
+                        });
+                    }
+                    // Swallow it so Back/Forward or middle-click paste don't also fire.
+                    return LRESULT(1);
+                }
+            }
+        }
+        CallNextHookEx(None, code, wparam, lparam)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn only_the_chosen_button_matches() {
+            assert_eq!(matches(1, WM_MBUTTONDOWN, 0), Some(true));
+            assert_eq!(matches(2, WM_XBUTTONDOWN, 1 << 16), Some(true));
+            assert_eq!(matches(2, WM_XBUTTONUP, 1 << 16), Some(false));
+            assert_eq!(matches(2, WM_XBUTTONDOWN, 2 << 16), None);
+            assert_eq!(matches(3, WM_XBUTTONDOWN, 2 << 16), Some(true));
+            assert_eq!(matches(0, WM_MBUTTONDOWN, 0), None);
         }
     }
 }

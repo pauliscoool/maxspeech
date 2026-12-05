@@ -100,6 +100,20 @@ mod tests {
     }
 
     #[test]
+    fn snippets_expand_mid_sentence_and_spare_contractions() {
+        let snippets = vec![
+            ("my calendly link".into(), "calendly.com/you/invite-name".into()),
+            ("Dawn".into(), "Don".into()),
+        ];
+        assert_eq!(
+            expand_explicit("Send it to my calendly link thanks", &[], &snippets),
+            "Send it to calendly.com/you/invite-name thanks"
+        );
+        assert_eq!(expand_explicit("Dawn's car", &[], &snippets), "Don's car");
+        assert_eq!(expand_explicit("I don't know", &[], &snippets), "I don't know");
+    }
+
+    #[test]
     fn explicit_expansions_use_whole_words_and_longest_first() {
         let snippets = vec![
             ("sign".into(), "X".into()),

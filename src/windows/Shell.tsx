@@ -35,7 +35,7 @@ import {
 } from "../lib/plan";
 import { isOwnerAccount } from "../lib/planAccess";
 import type { AuthUser } from "../lib/auth";
-import { pushHistoryIfMax, type HistoryPayload } from "../lib/cloudSync";
+import { syncAllLocalHistoryIfMax } from "../lib/cloudSync";
 import { formatHotkey as formatHotkeyOs } from "../lib/platform";
 import {
   PROFILE_CHANGED_EVENT,
@@ -255,11 +255,24 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
     };
   }, []);
 
+  // Max plan only: two-way history sync with the phone on start, every few minutes and on focus.
+  useEffect(() => {
+    const sync = () => void syncAllLocalHistoryIfMax();
+    const boot = window.setTimeout(sync, 4000);
+    const timer = window.setInterval(sync, 3 * 60_000);
+    window.addEventListener("focus", sync);
+    return () => {
+      window.clearTimeout(boot);
+      window.clearInterval(timer);
+      window.removeEventListener("focus", sync);
+    };
+  }, []);
+
   // Max plan only: push new dictations to the dedicated MaxSpeech cloud DB
   useEffect(() => {
     let unlisten: (() => void) | undefined;
-    void listen<HistoryPayload>("history-added", (ev) => {
-      void pushHistoryIfMax(ev.payload);
+    void listen("history-added", () => {
+      void syncAllLocalHistoryIfMax(true);
     }).then((fn) => {
       unlisten = fn;
     });
@@ -408,7 +421,8 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
         className="w-[168px] shrink-0 bg-[var(--ms-bg-soft)] flex flex-col min-h-0 h-full relative overflow-visible"
         style={{ borderRight: "1px solid var(--ms-hairline)" }}
       >
-        <div className="px-3 pt-4 pb-3">
+        <div className="sidebar-drag" data-tauri-drag-region />
+        <div className="px-3 pt-2 pb-3">
           <div
             className={`brand flex items-center gap-2${brandHover ? " is-hover" : ""}`}
             onMouseEnter={() => setBrandHover(true)}
@@ -525,7 +539,7 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
         </div>
       </aside>
 
-      <main className="flex-1 min-w-0 overflow-y-auto page-enter" key={page}>
+      <main className="flex-1 min-w-0 mt-[34px] overflow-y-auto page-enter" key={page}>
         <Suspense
           fallback={
             <div className="flex items-center justify-center p-16">
@@ -740,7 +754,7 @@ export function formatHotkey(raw: string) {
 function IconGear() {
   return (
     <svg
-      className="ico ico-user"
+      className="ico ico-gear"
       width="15"
       height="15"
       viewBox="0 0 24 24"
@@ -760,7 +774,7 @@ function IconGear() {
 function IconUser() {
   return (
     <svg
-      className="ico ico-gear"
+      className="ico ico-user"
       width="15"
       height="15"
       viewBox="0 0 24 24"

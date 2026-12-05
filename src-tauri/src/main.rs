@@ -6,6 +6,8 @@ mod context;
 mod enhancer;
 mod hotkey;
 mod inject;
+mod local_models;
+mod local_stt;
 mod overlay_win;
 mod pipeline;
 mod plan;
@@ -246,7 +248,8 @@ fn write_diagnose_report() -> Result<std::path::PathBuf, String> {
     Ok(path)
 }
 
-fn stt_language_from_store(store: &Store) -> String {
+/// Deepgram `language` and its `language_hint`s from settings.
+fn stt_language_from_store(store: &Store) -> (String, Vec<String>) {
     let tier = store
         .get_plan_status()
         .map(|s| s.tier)
@@ -267,7 +270,9 @@ fn stt_language_from_store(store: &Store) -> String {
             .as_deref(),
     );
     let languages = stt::deepgram::effective_languages(multilingual, &languages);
-    stt::deepgram::resolve_language(multilingual, &languages)
+    let language = stt::deepgram::resolve_language(multilingual, &languages);
+    let hints = stt::deepgram::language_hints(&language, &languages);
+    (language, hints)
 }
 
 #[tauri::command]
@@ -310,6 +315,9 @@ async fn set_setting(app: tauri::AppHandle, key: String, value: String) -> Resul
     if free_tier && key == "stt_multilingual" && value == "true" {
         return Err("Multilingual requires Starter or higher.".into());
     }
+    if key == "use_local_model" && value == "true" && !local_models::status().installed {
+        return Err("Download the local model first.".into());
+    }
     let value = if key == "stt_languages" {
         let langs = stt::deepgram::parse_languages_setting(Some(&value));
         let multi = !free_tier
@@ -326,6 +334,16 @@ async fn set_setting(app: tauri::AppHandle, key: String, value: String) -> Resul
     };
 
     store.set_setting(&key, &value).map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    if key == "mouse_hotkey" {
+        hotkey::mouse_hook::apply(&app);
+    }
+    if key == "restore_clipboard" {
+        inject::set_restore_clipboard(value == "true");
+    }
+    if key == "use_local_model" {
+        local_stt::set_pinned(value == "true");
+    }
     if key == "autocorrect_enabled" {
         let on = value == "true";
         let handle = app.clone();
@@ -467,6 +485,35 @@ async fn get_history(
 }
 
 #[tauri::command]
+async fn history_for_upload(
+    app: tauri::AppHandle,
+    limit: i64,
+) -> Result<Vec<store::CloudHistoryRow>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Store>().history_for_upload(limit).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn import_cloud_history(
+    app: tauri::AppHandle,
+    rows: Vec<store::CloudHistoryRow>,
+) -> Result<usize, String> {
+    let handle = app.clone();
+    let added = tauri::async_runtime::spawn_blocking(move || {
+        handle.state::<Store>().import_cloud_history(&rows).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    if added > 0 {
+        let _ = app.emit("history-updated", 0);
+    }
+    Ok(added)
+}
+
+#[tauri::command]
 async fn delete_history(app: tauri::AppHandle, id: i64) -> Result<(), String> {
     app.state::<Store>()
         .delete_history(id)
@@ -580,12 +627,36 @@ async fn get_user_name() -> Result<String, String> {
 }
 
 #[tauri::command]
+fn local_model_status() -> local_models::Status {
+    local_models::status()
+}
+
+#[tauri::command]
+async fn local_model_download(app: tauri::AppHandle) -> Result<(), String> {
+    local_models::download(&app).await
+}
+
+#[tauri::command]
+fn local_model_cancel() {
+    local_models::cancel();
+}
+
+#[tauri::command]
+fn local_model_delete(app: tauri::AppHandle) -> Result<(), String> {
+    local_stt::set_pinned(false);
+    local_models::delete()?;
+    app.state::<Store>()
+        .set_setting("use_local_model", "false")
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 async fn transcribe_file(
     app: tauri::AppHandle,
     path: String,
 ) -> Result<stt::batch::TranscriptionResult, String> {
-    let language = stt_language_from_store(&app.state::<Store>());
-    stt::batch::transcribe_with_language(&path, &language)
+    let (language, hints) = stt_language_from_store(&app.state::<Store>());
+    stt::batch::transcribe_with_language_and_keyterms(&path, &language, &hints, &[])
         .await
         .map_err(|e| e.to_string())
 }
@@ -930,7 +1001,7 @@ async fn download_and_run_installer(app: tauri::AppHandle, url: String) -> Resul
 /// WebView scrolls the history list via Space key events).
 #[tauri::command]
 async fn remake_dictation(app: tauri::AppHandle, id: i64) -> Result<String, String> {
-    match remake_core(&app, id, None).await {
+    match remake_core(&app, id, None, false).await {
         Ok((text, _)) => Ok(text),
         Err(e) => {
             pipeline::recovery::notify(&app, "Remake failed", &e);
@@ -948,6 +1019,7 @@ async fn remake_core(
     app: &tauri::AppHandle,
     id: i64,
     auto_target: Option<(&str, u64)>,
+    copy_only: bool,
 ) -> Result<(String, bool), String> {
     let store = app.state::<Store>();
     let entry = store
@@ -966,7 +1038,7 @@ async fn remake_core(
         .clone()
         .ok_or_else(|| "Recording file missing".to_string())?;
 
-    let language = stt_language_from_store(&store);
+    let (language, hints) = stt_language_from_store(&store);
     let dict_terms: Vec<String> = store
         .get_dictionary()
         .unwrap_or_default()
@@ -975,7 +1047,7 @@ async fn remake_core(
         .collect();
     let keyterms = stt::deepgram::merge_keyterms(dict_terms.clone());
     let result =
-        stt::batch::transcribe_with_language_and_keyterms(&wav_path, &language, &keyterms)
+        stt::batch::transcribe_with_language_and_keyterms(&wav_path, &language, &hints, &keyterms)
             .await
             .map_err(|e| e.to_string())?;
     let text = result.text.trim().to_string();
@@ -1068,7 +1140,7 @@ async fn remake_core(
         !fg.as_ref().is_some_and(|a| a.exe.eq_ignore_ascii_case(t))
             || pipeline::dictation_moved_on(app, epoch)
     });
-    if fg_is_self || target_moved {
+    if fg_is_self || target_moved || copy_only {
         // Clicking Remake focuses MaxSpeech — don't type into the WebView.
         inject::copy_text(&saved).map_err(|e| e.to_string())?;
         return Ok((saved, false));
@@ -1232,12 +1304,18 @@ fn main() {
             clear_secret,
             get_setting,
             set_setting,
+            local_model_status,
+            local_model_download,
+            local_model_cancel,
+            local_model_delete,
             list_microphones,
             get_microphone,
             set_microphone,
             test_microphone,
             complete_onboarding,
             get_history,
+            history_for_upload,
+            import_cloud_history,
             delete_history,
             delete_history_many,
             clear_session,
@@ -1308,8 +1386,14 @@ fn main() {
             );
 
             let show_item = MenuItem::with_id(app, "show", "Open MaxSpeech", true, None::<&str>)?;
+            let copy_last_item =
+                MenuItem::with_id(app, "copy_last", "Copy last transcript", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
+            let menu = Menu::with_items(app, &[&show_item, &copy_last_item, &quit_item])?;
+            inject::set_restore_clipboard(
+                handle.state::<Store>().get_setting("restore_clipboard").ok().flatten().as_deref()
+                    == Some("true"),
+            );
 
             let icon = match app.default_window_icon().cloned() {
                 Some(i) => i,
@@ -1340,6 +1424,20 @@ fn main() {
                                 open_window(app, "onboarding", "Welcome to MaxSpeech", 560, 520);
                             } else {
                                 open_window(app, "settings", "MaxSpeech", 935, 612);
+                            }
+                        }
+                        "copy_last" => {
+                            // Recovery when a paste missed its field: newest finished dictation.
+                            let last = handle
+                                .state::<Store>()
+                                .get_history("", 20, 0)
+                                .unwrap_or_default()
+                                .into_iter()
+                                .find(|h| h.status.is_none() && !h.text.trim().is_empty());
+                            if let Some(h) = last {
+                                if let Err(e) = inject::copy_text(&h.text) {
+                                    log::warn!("Copy last transcript failed: {e}");
+                                }
                             }
                         }
                         "quit" => {
@@ -1429,6 +1527,12 @@ fn main() {
                 ensure_overlay_window(&warm_ui);
             });
 
+            // Local mode: load the speech model now, not on the first dictation (6-13 s).
+            if local_models::installed()
+                && handle.state::<Store>().get_setting("use_local_model").ok().flatten().as_deref() == Some("true")
+            {
+                local_stt::set_pinned(true);
+            }
             append_session_log("App ready (hotkeys + tray + overlay warming)");
             Ok(())
         })
@@ -1512,6 +1616,10 @@ fn open_window(app: &tauri::AppHandle, label: &str, title: &str, width: u32, hei
     if label != "overlay" {
         builder = builder.background_color(tauri::window::Color(0, 0, 0, 255));
     }
+    // The main window draws its own title bar (src/components/TitleBar.tsx).
+    if label == "settings" {
+        builder = builder.decorations(false);
+    }
     if let Err(e) = builder.build() {
         let msg = format!(
             "Could not open the {label} window:\n{e}\n\n\
@@ -1533,6 +1641,7 @@ fn warm_settings_window(app: &tauri::AppHandle) {
     let built = WebviewWindowBuilder::new(app, "settings", WebviewUrl::default())
         .title("MaxSpeech")
         .inner_size(935.0, 612.0)
+        .decorations(false)
         .center()
         .visible(false)
         .background_color(tauri::window::Color(0, 0, 0, 255))

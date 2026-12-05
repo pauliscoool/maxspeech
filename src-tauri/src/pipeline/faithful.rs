@@ -514,10 +514,65 @@ fn render_surface(text: &str, tone: &str) -> String {
     s.to_string()
 }
 
+/// Speech recognition writes a pause as "..." ("it should trans... like"). Join it with a comma
+/// mid-sentence and end the sentence at the end, same as prompt rule 9 and Android
+/// `LocalCleanup.tidyDictationDots`. Dots not after a word (".md", "...") are left alone.
+pub fn tidy_dots(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < chars.len() {
+        let run_end = if chars[i] == '…' {
+            i + 1
+        } else if chars[i] == '.' && chars.get(i + 1) == Some(&'.') {
+            let mut j = i;
+            while j < chars.len() && chars[j] == '.' {
+                j += 1;
+            }
+            j
+        } else {
+            out.push(chars[i]);
+            i += 1;
+            continue;
+        };
+        if !out.chars().last().is_some_and(|c| c.is_alphanumeric()) {
+            out.extend(&chars[i..run_end]);
+            i = run_end;
+            continue;
+        }
+        let mut k = run_end;
+        while k < chars.len() && chars[k].is_whitespace() {
+            k += 1;
+        }
+        if k == chars.len() {
+            out.push('.');
+            i = k;
+        } else if k > run_end && chars[k].is_alphanumeric() {
+            out.push_str(", ");
+            let word: String = chars[k..].iter().take_while(|c| !c.is_whitespace()).collect();
+            let keep_cap = word == "I" || word.starts_with("I'");
+            if keep_cap {
+                out.push(chars[k]);
+            } else {
+                out.extend(chars[k].to_lowercase());
+            }
+            i = k + 1;
+        } else {
+            out.extend(&chars[i..run_end]);
+            i = run_end;
+        }
+    }
+    out
+}
+
 pub fn local_cleanup(text: &str, tone: &str, english: bool) -> String {
-    if !english || has_non_latin_script(text) {
+    if has_non_latin_script(text) {
         return text.trim().to_string();
     }
+    if !english {
+        return tidy_dots(text.trim());
+    }
+    let text = &tidy_dots(text);
     if let Some(command) = formatting_command(text) {
         return command.to_string();
     }
@@ -627,5 +682,42 @@ mod slang_tests {
         assert_eq!(fix_slang("I Loki want it, high-key need it"), "I lowkey want it, highkey need it");
         assert_eq!(fix_slang("bro I loki forgot"), "bro I lowkey forgot");
         assert_eq!(fix_slang("a lowkey day"), "a lowkey day");
+    }
+}
+
+#[cfg(test)]
+mod dots_tests {
+    use super::{local_cleanup, tidy_dots};
+
+    #[test]
+    fn pause_dots_become_a_comma_or_period() {
+        assert_eq!(
+            tidy_dots("it should trans... Like, listen to me"),
+            "it should trans, like, listen to me"
+        );
+        assert_eq!(tidy_dots("I was going to… I mean no"), "I was going to, I mean no");
+        assert_eq!(tidy_dots("and then..."), "and then.");
+        assert_eq!(tidy_dots("open project.md now"), "open project.md now");
+        assert_eq!(tidy_dots("... okay"), "... okay");
+        assert_eq!(tidy_dots("version 1..2"), "version 1..2");
+    }
+
+    #[test]
+    fn local_cleanup_has_no_ellipses() {
+        let out = local_cleanup("Like, it said to have it where if I'm holding the keys, then it should trans... Like, listen to me.", "default", true);
+        assert!(!out.contains("..."), "{out}");
+    }
+}
+
+#[cfg(test)]
+mod offline_text_tests {
+    use super::{fix_slang, local_cleanup};
+
+    #[test]
+    fn parakeet_raw_text_gets_cleaned_locally() {
+        let raw = "Um so I was thinking we could um eat on Tuesday, no wait, Wednesday at 3 to go over the new update for the mobile app and then grab some lunch.";
+        let out = local_cleanup(&fix_slang(raw), "default", true);
+        println!("{out}");
+        assert!(!out.to_lowercase().contains(" um "), "{out}");
     }
 }

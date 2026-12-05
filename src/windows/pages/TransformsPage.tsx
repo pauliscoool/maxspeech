@@ -54,10 +54,10 @@ export default function TransformsPage() {
       </div>
 
       <p className="text-xs text-[var(--ms-text-dim)] leading-relaxed">
-        Also works: make it longer, clearer, more polite, more direct or more confident. Say the
-        command on its own right after dictating — rewrites need your AI key, and your original
-        text is kept if a rewrite fails. Commands stop applying five minutes after the last
-        insertion.
+        Also works: make it longer, clearer, more polite, more direct or more confident, or
+        “rewrite as” plus a short instruction. Say the command on its own right after dictating —
+        a longer sentence that starts the same way is treated as dictation. Your original text is
+        kept if a rewrite fails. Commands stop applying five minutes after the last insertion.
       </p>
     </div>
   );

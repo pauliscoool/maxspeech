@@ -1,5 +1,5 @@
 use enigo::{Direction, Enigo, Key, Keyboard, Settings};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -13,6 +13,20 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 pub(crate) static INJECT_LOCK: Mutex<()> = Mutex::new(());
 /// Bumped on every inject so a cancelled attempt cannot race a newer paste.
 static CLIPBOARD_GEN: AtomicU64 = AtomicU64::new(0);
+/// Settings → "Restore clipboard after paste". Off by default (see inject_via_clipboard).
+static RESTORE_CLIPBOARD: AtomicBool = AtomicBool::new(false);
+/// Long enough for Electron/browser apps that read the clipboard late after Ctrl+V.
+const RESTORE_DELAY: Duration = Duration::from_millis(1500);
+
+pub fn set_restore_clipboard(on: bool) {
+    RESTORE_CLIPBOARD.store(on, Ordering::SeqCst);
+}
+
+/// Put the user's text back only if the clipboard still holds our dictation (they didn't copy
+/// something new meanwhile) and no newer paste has claimed it.
+fn should_restore(current: Option<&str>, dictated: &str, gen_then: u64, gen_now: u64) -> bool {
+    gen_then == gen_now && current == Some(dictated)
+}
 
 pub struct LastInsertion {
     pub text: String,
@@ -109,7 +123,13 @@ fn inject_via_clipboard<F>(
 where
     F: Fn() -> bool,
 {
-    let _gen = CLIPBOARD_GEN.fetch_add(1, Ordering::SeqCst) + 1;
+    let gen = CLIPBOARD_GEN.fetch_add(1, Ordering::SeqCst) + 1;
+    // Only text can be put back; an image or file on the clipboard is left as the dictation.
+    let previous = if RESTORE_CLIPBOARD.load(Ordering::SeqCst) {
+        get_clipboard_text().filter(|p| p != text)
+    } else {
+        None
+    };
 
     // Set + verify before Ctrl+V. Windows clipboard can lag or briefly fail to
     // open — without a read-back, Ctrl+V pastes whatever was there before
@@ -142,11 +162,25 @@ where
     // Always release even if Click failed mid-way.
     let _ = enigo.key(mod_key, Direction::Release);
 
-    // Do NOT restore the previous clipboard. Slow apps (Electron, browsers,
-    // chat clients) often read the clipboard asynchronously after Ctrl+V —
-    // restoring a prior URL/link ~1s later made those apps paste the old link
-    // instead of (or after) the dictation. Leaving the dictated text on the
-    // clipboard is intentional and safe.
+    // Restore is opt-in: slow apps (Electron, browsers, chat clients) can read the
+    // clipboard asynchronously after Ctrl+V, and an early restore made them paste the
+    // old link instead of the dictation. Default leaves the dictation on the clipboard.
+    if let Some(prev) = previous {
+        let dictated = text.to_string();
+        thread::spawn(move || {
+            thread::sleep(RESTORE_DELAY);
+            let _guard = INJECT_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            let current = get_clipboard_text();
+            if should_restore(
+                current.as_deref(),
+                &dictated,
+                gen,
+                CLIPBOARD_GEN.load(Ordering::SeqCst),
+            ) {
+                let _ = set_clipboard_text(&prev);
+            }
+        });
+    }
     Ok(())
 }
 
@@ -191,6 +225,14 @@ fn wait_for_modifiers_up(timeout: Duration) {
             thread::sleep(Duration::from_millis(15));
         }
         log::warn!("Modifiers still down after {:?}; injecting anyway", timeout);
+        // A held Win turns our Ctrl+V into Win+Ctrl+V (Windows 11 sound-output panel) or
+        // Win+V (clipboard history). Lift it for the OS; the real key-up later is harmless.
+        if unsafe { GetAsyncKeyState(VK_LWIN.0 as i32) < 0 || GetAsyncKeyState(VK_RWIN.0 as i32) < 0 } {
+            if let Ok(mut enigo) = Enigo::new(&Settings::default()) {
+                let _ = enigo.key(Key::Meta, Direction::Release);
+                log::warn!("Win still held at paste; released it first");
+            }
+        }
     }
     #[cfg(not(windows))]
     {
@@ -330,4 +372,19 @@ fn set_clipboard_text(text: &str) -> Result<(), Box<dyn std::error::Error>> {
     cb.set_text(text.to_string())
         .map_err(|e| format!("clipboard set: {e}"))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod restore_tests {
+    use super::should_restore;
+
+    #[test]
+    fn restores_only_when_clipboard_still_holds_the_dictation() {
+        assert!(should_restore(Some("hello"), "hello", 3, 3));
+        // The user copied something new while the app was pasting: keep theirs.
+        assert!(!should_restore(Some("new item"), "hello", 3, 3));
+        // A newer dictation owns the clipboard now.
+        assert!(!should_restore(Some("hello"), "hello", 3, 4));
+        assert!(!should_restore(None, "hello", 3, 3));
+    }
 }

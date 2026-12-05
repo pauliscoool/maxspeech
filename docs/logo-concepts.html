@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>MaxSpeech logo concepts</title>
 <style>
-  :root { --bg:#09090b; --card:#18181b; --line:rgba(255,255,255,.07); --text:#f4f4f5; --dim:#a1a1aa; --cyan:#22d3ee; }
+  :root { --bg:#09090b; --card:#18181b; --line:rgba(255,255,255,.07); --text:#f4f4f5; --dim:#a1a1aa; --cyan:#2dd4bf; }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 "Inter","Segoe UI",system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
   header { max-width:1180px; margin:0 auto; padding:40px 24px 8px; }
@@ -14,7 +14,7 @@
   .bar { display:flex; gap:10px; align-items:center; margin-top:16px; flex-wrap:wrap; }
   button { font:inherit; cursor:pointer; border:0; border-radius:999px; padding:10px 16px; min-height:40px; }
   .ghost { background:#27272a; color:var(--text); }
-  .primary { background:linear-gradient(135deg,#67e8f9,#06b6d4); color:#041016; font-weight:600; }
+  .primary { background:linear-gradient(135deg,#5eead4,#06b6d4); color:#041016; font-weight:600; }
   button:focus { outline:none; }
   button:focus-visible { box-shadow:0 0 0 2px rgba(34,211,238,.5); }
   .grid { max-width:1180px; margin:0 auto; padding:24px; display:grid; gap:18px; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); }
@@ -31,7 +31,7 @@
   .mock svg { width:34px; height:34px; overflow:visible; flex-shrink:0; }
   .word { font-weight:600; font-size:14px; letter-spacing:-.01em; display:inline-flex; }
   .word span { display:inline-block; transition:transform .35s cubic-bezier(.3,1.6,.5,1), color .35s; }
-  .card:hover .word span { transform:translateY(-2px); color:#a5f3fc; }
+  .card:hover .word span { transform:translateY(-2px); color:#99f6e4; }
   .sub { font-size:10px; color:var(--dim); }
   h2 { margin:0 0 4px; font-size:16px; }
   .desc { color:var(--dim); margin:0 0 14px; min-height:42px; }
@@ -61,29 +61,30 @@ const LETTERS = ["A", "g", "?", "s", "M"];
 
 function defs(id) {
   return `
-  <radialGradient id="bg${id}" cx="50%" cy="36%" r="78%"><stop offset="0" stop-color="#132028"/><stop offset="1" stop-color="#06080a"/></radialGradient>
-  <radialGradient id="glow${id}" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#22d3ee" stop-opacity=".55"/><stop offset="1" stop-color="#22d3ee" stop-opacity="0"/></radialGradient>
-  <linearGradient id="cap${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ecfeff"/><stop offset=".45" stop-color="#67e8f9"/><stop offset="1" stop-color="#0891b2"/></linearGradient>
-  <linearGradient id="str${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a5f3fc"/><stop offset="1" stop-color="#0e93b0"/></linearGradient>`;
+  <radialGradient id="bg${id}" cx="50%" cy="36%" r="78%"><stop offset="0" stop-color="#12231f"/><stop offset="1" stop-color="#060a09"/></radialGradient>
+  <radialGradient id="glow${id}" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#2dd4bf" stop-opacity=".55"/><stop offset="1" stop-color="#2dd4bf" stop-opacity="0"/></radialGradient>
+  <linearGradient id="cap${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0fdfa"/><stop offset=".45" stop-color="#5eead4"/><stop offset="1" stop-color="#0d9488"/></linearGradient>
+  <radialGradient id="warm${id}" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#f97316" stop-opacity=".42"/><stop offset="1" stop-color="#f97316" stop-opacity="0"/></radialGradient><clipPath id="tile${id}"><rect width="128" height="128" rx="28"/></clipPath><linearGradient id="str${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#99f6e4"/><stop offset="1" stop-color="#14b8a6"/></linearGradient>`;
 }
 function tile(id, inner, extraDefs = "") {
   return `<svg viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
   <defs>${defs(id)}${extraDefs}</defs>
   <rect width="128" height="128" rx="28" fill="url(#bg${id})"/>
   <rect x=".5" y=".5" width="127" height="127" rx="27.5" fill="none" stroke="#fff" stroke-opacity=".07"/>
+  <ellipse cx="10" cy="118" rx="74" ry="54" fill="url(#warm${id})" clip-path="url(#tile${id})"/>
   <ellipse class="glow" cx="64" cy="58" rx="40" ry="42" fill="url(#glow${id})" opacity=".45"/>
   ${inner}</svg>`;
 }
 const capsule = (id) => `<rect x="50" y="28" width="28" height="48" rx="14" fill="url(#cap${id})"/>
-  <path d="M57 44h14M57 51h14M57 58h14" stroke="#083344" stroke-opacity=".35" stroke-width="2.5" stroke-linecap="round"/>`;
+  <path d="M57 44h14M57 51h14M57 58h14" stroke="#042f2e" stroke-opacity=".35" stroke-width="2.5" stroke-linecap="round"/>`;
 const yoke = (stroke, w = 5, extra = "") => `<path ${extra} d="M40 62v3a24 24 0 0 0 48 0v-3M64 89v11M53 100h22" fill="none" stroke="${stroke}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
 
 // 1. Orbit: letters circle the mic on a tilted ring, passing behind and in front of it.
 function orbit() {
   const id = ++uid;
   const ring = "M17 62a47 14 0 1 0 94 0a47 14 0 1 0 -94 0";
-  const letters = LETTERS.map((ch, i) => `<text font-family="Inter,Segoe UI,sans-serif" font-weight="700" font-size="11.5" fill="#cffafe" text-anchor="middle" dominant-baseline="central" transform="rotate(16)">${ch}<animateMotion dur="7s" repeatCount="indefinite" begin="-${((i / LETTERS.length + 0.12) * 7).toFixed(2)}s" path="${ring}"/></text>`).join("");
-  const layer = (clip, op) => `<g clip-path="url(#${clip}${id})" opacity="${op}"><path d="${ring}" fill="none" stroke="#22d3ee" stroke-opacity=".35" stroke-width="1.4"/>${letters}</g>`;
+  const letters = LETTERS.map((ch, i) => `<text font-family="Inter,Segoe UI,sans-serif" font-weight="700" font-size="11.5" fill="#fdba74" text-anchor="middle" dominant-baseline="central" transform="rotate(16)">${ch}<animateMotion dur="7s" repeatCount="indefinite" begin="-${((i / LETTERS.length + 0.12) * 7).toFixed(2)}s" path="${ring}"/></text>`).join("");
+  const layer = (clip, op) => `<g clip-path="url(#${clip}${id})" opacity="${op}"><path d="${ring}" fill="none" stroke="#2dd4bf" stroke-opacity=".35" stroke-width="1.4"/>${letters}</g>`;
   const extra = `<clipPath id="back${id}"><rect x="0" y="-30" width="128" height="92"/></clipPath><clipPath id="front${id}"><rect x="0" y="62" width="128" height="90"/></clipPath>`;
   return tile(id, `<g transform="rotate(-16 64 62)">${layer("back", .38)}</g>${capsule(id)}${yoke(`url(#str${id})`)}<g transform="rotate(-16 64 62)">${layer("front", 1)}</g>`, extra);
 }
@@ -93,7 +94,7 @@ function ascend() {
   const id = ++uid;
   const rise = LETTERS.map((ch, i) => {
     const dx = [-14, 9, -4, 15, -10][i];
-    return `<text x="64" y="46" font-family="Inter,Segoe UI,sans-serif" font-weight="700" font-size="12" fill="#a5f3fc" text-anchor="middle" opacity="${[0.9, 0.55, 0.3, 0.75, 0.4][i]}" transform="translate(${dx * 0.4} ${-[18, 10, 4, 26, 14][i]})">${ch}
+    return `<text x="64" y="46" font-family="Inter,Segoe UI,sans-serif" font-weight="700" font-size="12" fill="#99f6e4" text-anchor="middle" opacity="${[0.9, 0.55, 0.3, 0.75, 0.4][i]}" transform="translate(${dx * 0.4} ${-[18, 10, 4, 26, 14][i]})">${ch}
       <animateTransform attributeName="transform" type="translate" values="0 8; ${dx} -34" dur="2.8s" begin="-${i * 0.56}s" repeatCount="indefinite"/>
       <animate attributeName="opacity" values="0;1;0" dur="2.8s" begin="-${i * 0.56}s" repeatCount="indefinite"/></text>`;
   }).join("");
@@ -107,7 +108,7 @@ function grille() {
   let cells = "";
   for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) {
     const ch = abc[r * 3 + c];
-    cells += `<text x="${57 + c * 7}" y="${42 + r * 7.5}" font-family="Inter,Segoe UI,sans-serif" font-weight="700" font-size="6.5" fill="#67e8f9" text-anchor="middle" dominant-baseline="central" opacity=".35">${ch}<animate attributeName="opacity" values=".35;1;.35" dur="1.6s" begin="${(r * 0.14 + c * 0.05).toFixed(2)}s" repeatCount="indefinite"/></text>`;
+    cells += `<text x="${57 + c * 7}" y="${42 + r * 7.5}" font-family="Inter,Segoe UI,sans-serif" font-weight="700" font-size="6.5" fill="#5eead4" text-anchor="middle" dominant-baseline="central" opacity=".35">${ch}<animate attributeName="opacity" values=".35;1;.35" dur="1.6s" begin="${(r * 0.14 + c * 0.05).toFixed(2)}s" repeatCount="indefinite"/></text>`;
   }
   return tile(id, `<rect x="50" y="28" width="28" height="48" rx="14" fill="#0a1418" stroke="url(#str${id})" stroke-width="4"/>${cells}${yoke(`url(#str${id})`)}`);
 }
@@ -115,7 +116,7 @@ function grille() {
 // 4. Ripple: solid capsule with sound arcs that pulse outward.
 function ripple() {
   const id = ++uid;
-  const arc = (d, delay) => `<path d="${d}" fill="none" stroke="#67e8f9" stroke-width="3.5" stroke-linecap="round" opacity=".55"><animate attributeName="opacity" values=".25;1;.25" dur="1.4s" begin="${delay}s" repeatCount="indefinite"/></path>`;
+  const arc = (d, delay) => `<path d="${d}" fill="none" stroke="#5eead4" stroke-width="3.5" stroke-linecap="round" opacity=".55"><animate attributeName="opacity" values=".25;1;.25" dur="1.4s" begin="${delay}s" repeatCount="indefinite"/></path>`;
   return tile(id, `${capsule(id)}${yoke(`url(#str${id})`)}
     ${arc("M40 36q-7 10 0 20", 0)}${arc("M32 31q-11 15 0 30", 0.25)}${arc("M88 36q7 10 0 20", 0)}${arc("M96 31q11 15 0 30", 0.25)}`);
 }
@@ -126,16 +127,16 @@ function monoline() {
   const draw = `pathLength="1" stroke-dasharray="1" stroke-dashoffset="0"`;
   return tile(id, `<rect ${draw} x="50" y="28" width="28" height="48" rx="14" fill="none" stroke="#e4e4e7" stroke-width="4.5"><animate attributeName="stroke-dashoffset" values="1;0;0" keyTimes="0;.6;1" dur="2.4s" begin="-2.2s" repeatCount="indefinite"/></rect>
     ${yoke("#e4e4e7", 4.5, `${draw}`).replace("/>", `><animate attributeName="stroke-dashoffset" values="1;1;0;0" keyTimes="0;.2;.75;1" dur="2.4s" begin="-2.2s" repeatCount="indefinite"/></path>`)}
-    <circle cx="64" cy="44" r="4.5" fill="#22d3ee"><animate attributeName="r" values="4.5;6;4.5" dur="1.2s" repeatCount="indefinite"/></circle>`);
+    <circle cx="64" cy="44" r="4.5" fill="#2dd4bf"><animate attributeName="r" values="4.5;6;4.5" dur="1.2s" repeatCount="indefinite"/></circle>`);
 }
 
 // 6. Speech to text: mic on the left, lines of text typing out on the right.
 function speechText() {
   const id = ++uid;
-  const line = (y, w, delay) => `<rect x="74" y="${y}" height="6" rx="3" width="${w}" fill="#67e8f9" opacity=".8"><animate attributeName="width" values="0;${w};${w}" keyTimes="0;.4;1" dur="2.4s" begin="-${(1.6 - delay).toFixed(1)}s" repeatCount="indefinite"/></rect>`;
+  const line = (y, w, delay) => `<rect x="74" y="${y}" height="6" rx="3" width="${w}" fill="#5eead4" opacity=".8"><animate attributeName="width" values="0;${w};${w}" keyTimes="0;.4;1" dur="2.4s" begin="-${(1.6 - delay).toFixed(1)}s" repeatCount="indefinite"/></rect>`;
   return tile(id, `<g transform="translate(-10 12) scale(.82)">${capsule(id)}${yoke(`url(#str${id})`)}</g>
     ${line(48, 34, 0)}${line(60, 26, 0.3)}${line(72, 16, 0.6)}
-    <rect x="94" y="70" width="2.5" height="10" rx="1" fill="#ecfeff"><animate attributeName="opacity" values="1;0;1" dur="1s" repeatCount="indefinite"/></rect>`);
+    <rect x="94" y="70" width="2.5" height="10" rx="1" fill="#f0fdfa"><animate attributeName="opacity" values="1;0;1" dur="1s" repeatCount="indefinite"/></rect>`);
 }
 
 const CONCEPTS = [
