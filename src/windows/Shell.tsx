@@ -317,10 +317,13 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
   }, []);
 
   const refresh = useCallback(async () => {
+    window.dispatchEvent(new CustomEvent("ms-busy", { detail: true }));
     try {
       setPlan(await invoke<PlanStatus>("get_plan_status"));
     } catch {
       setPlan(null);
+    } finally {
+      window.dispatchEvent(new CustomEvent("ms-busy", { detail: false }));
     }
   }, []);
 

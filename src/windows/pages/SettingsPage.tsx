@@ -1106,7 +1106,7 @@ export default function SettingsPage({
             <div>
               <div className="text-sm font-medium text-[var(--ms-text)]">Delete history</div>
               <p className="text-[11px] text-[var(--ms-text-dim)] mt-1 leading-relaxed">
-                Pick dictations on Home and remove them in bulk.
+                Pick transcriptions on Home and delete them in bulk.
               </p>
             </div>
             <button
@@ -1115,7 +1115,7 @@ export default function SettingsPage({
               className="w-full px-4 py-2.5 text-xs font-semibold rounded-full transition-colors text-[var(--ms-error)] hover:bg-[var(--ms-error)]/15"
               style={{ background: "rgba(239,68,68,0.1)" }}
             >
-              Select chats to delete
+              Select transcriptions to delete
             </button>
           </div>
         </div>

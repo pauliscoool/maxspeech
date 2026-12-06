@@ -52,6 +52,9 @@ export default function HomePage({
   const [deleting, setDeleting] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [bulkConfirm, setBulkConfirm] = useState(false);
+  const [selectAsk, setSelectAsk] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [stats, setStats] = useState<{
     total_words: number;
@@ -461,12 +464,45 @@ export default function HomePage({
             </button>
           </div>
         ) : (
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search…"
-            className="input-field px-3 py-1.5 text-xs w-36 sm:w-44 shrink-0"
-          />
+          <div className="flex items-center gap-2 shrink-0">
+            <div className={`act-search${searchOpen || search ? " is-open" : ""}`}>
+              <button
+                type="button"
+                className="act-search-btn"
+                aria-label="Search"
+                onClick={() => {
+                  setSearchOpen(true);
+                  searchInputRef.current?.focus();
+                }}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden>
+                  <circle className="act-lens" cx="10.5" cy="10.5" r="6" />
+                  <path className="act-handle" d="M15 15l5 5" />
+                </svg>
+              </button>
+              <input
+                ref={searchInputRef}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onFocus={() => setSearchOpen(true)}
+                onBlur={() => setSearchOpen(false)}
+                placeholder="Search…"
+                tabIndex={searchOpen || search ? 0 : -1}
+              />
+            </div>
+            <button
+              type="button"
+              className="act-select"
+              aria-label="Select transcriptions"
+              onClick={() => setSelectAsk(true)}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden>
+                <rect className="act-box" x="3.5" y="3.5" width="17" height="17" rx="4.5" />
+                <path className="act-tick" d="M8 12.5l3 3 5-6" />
+              </svg>
+              <span className="act-select-label">Select</span>
+            </button>
+          </div>
         )}
       </div>
 
@@ -719,6 +755,17 @@ export default function HomePage({
         onConfirm={confirmDelete}
       />
 
+      <ConfirmModal
+        open={selectAsk}
+        title="Select previous transcriptions?"
+        description="You'll be able to pick transcriptions from your history and delete them. Nothing is removed until you confirm the delete."
+        confirmLabel="Start selecting"
+        onConfirm={() => {
+          setSelectAsk(false);
+          onSelectModeChange?.(true);
+        }}
+        onCancel={() => setSelectAsk(false)}
+      />
       <ConfirmModal
         open={bulkConfirm}
         title={`Delete ${selected.size} dictation${selected.size === 1 ? "" : "s"}?`}

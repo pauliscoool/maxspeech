@@ -1046,11 +1046,20 @@ async fn remake_core(
         .map(|w| w.word)
         .collect();
     let keyterms = stt::deepgram::merge_keyterms(dict_terms.clone());
-    let result =
+    // On-device mode keeps the recording on this machine, same as the live dictation path.
+    let local_only = store.get_setting("use_local_model").ok().flatten().as_deref() == Some("true")
+        && local_stt::usable(std::slice::from_ref(&language));
+    let text = if local_only {
+        let pcm = recording::read_wav_i16(std::path::Path::new(&wav_path)).map_err(|e| e.to_string())?;
+        local_stt::transcribe(pcm).await?.trim().to_string()
+    } else {
         stt::batch::transcribe_with_language_and_keyterms(&wav_path, &language, &hints, &keyterms)
             .await
-            .map_err(|e| e.to_string())?;
-    let text = result.text.trim().to_string();
+            .map_err(|e| e.to_string())?
+            .text
+            .trim()
+            .to_string()
+    };
     if text.is_empty() {
         return Err("Could not re-transcribe that recording.".into());
     }

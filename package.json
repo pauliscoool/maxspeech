@@ -1,6 +1,6 @@
 {
   "name": "maxspeech",
-  "version": "0.5.24-beta",
+  "version": "0.5.27-beta",
   "private": true,
   "type": "module",
   "scripts": {

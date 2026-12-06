@@ -754,7 +754,8 @@ pub fn start_dictation(app: &tauri::AppHandle) {
                 }
                 Err(reason) if !text.is_empty() => {
                     log::warn!("Batch retry failed, using partial live transcript: {reason}");
-                    recover_full = true;
+                    // On-device takes must never leave the machine, so no cloud recovery for them.
+                    recover_full = !local_first;
                 }
                 Err(reason) if reason == recovery::NO_SPEECH => {
                     // Noise (cough, keyboard) with no words: treat as silence, not a failure.

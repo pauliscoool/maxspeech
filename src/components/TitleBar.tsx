@@ -16,6 +16,25 @@ export function TitleBar() {
   const [win] = useState(currentWindow);
   const [maximized, setMaximized] = useState(false);
   const [focused, setFocused] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  // Keep the loop on for at least one full pass so a fast refresh is still visible.
+  useEffect(() => {
+    let hold: number | undefined;
+    const onBusy = (e: Event) => {
+      if ((e as CustomEvent<boolean>).detail) {
+        window.clearTimeout(hold);
+        setBusy(true);
+      } else {
+        hold = window.setTimeout(() => setBusy(false), 1600);
+      }
+    };
+    window.addEventListener("ms-busy", onBusy);
+    return () => {
+      window.removeEventListener("ms-busy", onBusy);
+      window.clearTimeout(hold);
+    };
+  }, []);
 
   useEffect(() => {
     if (!win) return;
@@ -34,7 +53,7 @@ export function TitleBar() {
   if (!win) return null;
 
   return (
-    <header className={`titlebar${focused ? "" : " is-blurred"}${maximized ? " is-max" : ""}`}>
+    <header className={`titlebar${focused ? "" : " is-blurred"}${maximized ? " is-max" : ""}${busy ? " is-busy" : ""}`}>
       <div className="titlebar-drag" data-tauri-drag-region />
       <div className="titlebar-controls">
         <CtlButton label="Minimize" kind="min" onClick={() => void win.minimize()}>
