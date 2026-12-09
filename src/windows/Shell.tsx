@@ -669,10 +669,10 @@ function ProfileNavButton({
       type="button"
       onClick={onOpen}
       aria-current={active ? "page" : undefined}
-      className={`nav-item w-full flex items-center gap-2 px-1.5 py-1.5 rounded-2xl text-left transition-all duration-200 ${
+      className={`nav-item nav-item--account w-full flex items-center gap-2 px-1.5 py-1.5 rounded-2xl text-left ${
         active
           ? "nav-active"
-          : "hover:bg-[var(--ms-surface)]"
+          : ""
       }`}
       aria-expanded={expanded}
       aria-haspopup="menu"
