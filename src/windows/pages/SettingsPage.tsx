@@ -33,6 +33,7 @@ import {
   monolingualLanguages,
   parseSttLanguages,
 } from "../../lib/sttLanguages";
+import { FLAGS } from "../../lib/flags";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { defaultHotkey, detectOs, formatHotkey } from "../../lib/platform";
 
@@ -903,6 +904,7 @@ export default function SettingsPage({
                     disabled={lockedOut}
                     onClick={() => void toggleSttLanguage(lang.code)}
                   >
+                    <img className="lang-flag" src={FLAGS[lang.code]} alt="" width="22" height="15" draggable={false} />
                     <span className="lang-opt-label">{lang.label}</span>
                     <span className="lang-opt-check" aria-hidden>
                       <svg viewBox="0 0 16 16" width="10" height="10">

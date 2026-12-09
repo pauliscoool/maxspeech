@@ -1735,7 +1735,18 @@ aside button:focus {
   transition: background 0.25s ease, border-color 0.25s ease, color 0.25s ease;
 }
 
+.lang-flag {
+  width: 22px;
+  height: 15px;
+  flex: none;
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14);
+  margin-right: -0.1rem;
+}
+
 .lang-opt-label {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
