@@ -9,7 +9,11 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -38,6 +42,8 @@ class CloudSync(
         .build()
 
     @Volatile private var pulled = false
+    /** The debounced push and the periodic sync must not upload the same rows twice. */
+    private val historyLock = Mutex()
 
     @OptIn(FlowPreview::class)
     fun start(scope: CoroutineScope) {
@@ -52,6 +58,109 @@ class CloudSync(
             combine(db.dictionaryDao().observe(), db.snippetDao().observe()) { d, s -> d to s }
                 .debounce(PUSH_DEBOUNCE_MS)
                 .collect { runCatching { push() }.onFailure { Log.w(TAG, "push failed", it) } }
+        }
+        // History: upload new dictations shortly after they land, and pull the desktop's
+        // dictations on start and every few minutes.
+        scope.launch(Dispatchers.IO) {
+            db.historyDao().observe(limit = 1).debounce(HISTORY_DEBOUNCE_MS).collect {
+                runCatching { pushHistory() }.onFailure { Log.w(TAG, "history push failed", it) }
+            }
+        }
+        scope.launch(Dispatchers.IO) {
+            while (isActive) {
+                runCatching { syncHistory() }.onFailure { Log.w(TAG, "history sync failed", it) }
+                delay(HISTORY_PULL_MS)
+            }
+        }
+    }
+
+    suspend fun syncHistory() {
+        pushHistory()
+        pullHistory()
+    }
+
+    /**
+     * Upload this phone's dictations to `dictation_history`. Phone rows use local_id = -id so
+     * they never collide with desktop ids; the server copy decides what's already there.
+     * Max plan only (see [historySession]).
+     */
+    suspend fun pushHistory(): Int = historyLock.withLock { withContext(Dispatchers.IO) {
+        val (uid, token) = historySession() ?: return@withContext 0
+        val mine = db.historyDao().ownForUpload(HISTORY_WINDOW)
+        if (mine.isEmpty()) return@withContext 0
+        val onServer = getArray(
+            "dictation_history?user_id=eq.$uid&local_id=lt.0&select=local_id&order=local_id.asc&limit=$HISTORY_WINDOW",
+            token,
+        )?.let { arr -> (0 until arr.length()).map { arr.getJSONObject(it).optLong("local_id") }.toSet() }
+            ?: return@withContext 0
+        val rows = JSONArray()
+        for (h in mine) {
+            if (-h.id in onServer || h.text.isBlank()) continue
+            rows.put(
+                JSONObject()
+                    .put("user_id", uid)
+                    .put("local_id", -h.id)
+                    .put("text", h.text)
+                    .put("app_name", h.appName)
+                    .put("created_at", java.time.Instant.ofEpochMilli(h.createdAt).toString()),
+            )
+        }
+        if (rows.length() == 0) return@withContext 0
+        val req = Request.Builder()
+            .url("${Secrets.SUPABASE_URL}/rest/v1/dictation_history")
+            .header("apikey", Secrets.SUPABASE_ANON_KEY)
+            .header("Authorization", "Bearer $token")
+            .header("Prefer", "return=minimal")
+            .post(rows.toString().toRequestBody(JSON))
+            .build()
+        http.newCall(req).execute().use {
+            if (!it.isSuccessful) {
+                Log.w(TAG, "history upload refused: ${it.code} ${it.body?.string()?.take(200)}")
+                return@withContext 0
+            }
+        }
+        Log.i(TAG, "uploaded ${rows.length()} dictations")
+        rows.length()
+    } }
+
+    /** Pull dictations made on desktop (positive local_id) into local History. */
+    suspend fun pullHistory(): Int = historyLock.withLock { withContext(Dispatchers.IO) {
+        val (uid, token) = historySession() ?: return@withContext 0
+        val arr = getArray(
+            "dictation_history?user_id=eq.$uid&local_id=gt.0&select=id,text,app_name,created_at" +
+                "&order=created_at.desc&limit=$HISTORY_WINDOW",
+            token,
+        ) ?: return@withContext 0
+        var added = 0
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val text = o.optString("text").trim()
+            if (text.isEmpty()) continue
+            val at = parseInstant(o.optString("created_at")) ?: System.currentTimeMillis()
+            val row = HistoryEntity(
+                text = text,
+                appName = o.optString("app_name").ifBlank { "Desktop" },
+                createdAt = at,
+                cloudId = o.getString("id"),
+            )
+            if (db.historyDao().insertIgnore(row) > 0) added++
+        }
+        if (added > 0) Log.i(TAG, "pulled $added desktop dictations")
+        added
+    } }
+
+    private fun getArray(path: String, token: String): JSONArray? {
+        val req = Request.Builder()
+            .url("${Secrets.SUPABASE_URL}/rest/v1/$path")
+            .header("apikey", Secrets.SUPABASE_ANON_KEY)
+            .header("Authorization", "Bearer $token")
+            .build()
+        http.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) {
+                Log.w(TAG, "GET $path -> ${resp.code}")
+                return null
+            }
+            return runCatching { JSONArray(resp.body?.string().orEmpty()) }.getOrNull()
         }
     }
 
@@ -95,6 +204,12 @@ class CloudSync(
         http.newCall(req).execute().use { it.isSuccessful }
     }
 
+    /** History syncs on Max only (owner counts as Max), same rule as desktop. */
+    private suspend fun historySession(): Pair<String, String>? {
+        if (PlanCalculator.from(auth.current(), 0).tier != PlanTier.Max) return null
+        return session()
+    }
+
     private suspend fun session(): Pair<String, String>? {
         val user = auth.current() ?: return null
         if (user.local) return null
@@ -133,6 +248,19 @@ class CloudSync(
         private const val DICT_KEY = "dictionary_json"
         private const val MACROS_KEY = "macros_json"
         private const val PUSH_DEBOUNCE_MS = 5_000L
+        private const val HISTORY_DEBOUNCE_MS = 3_000L
+        private const val HISTORY_PULL_MS = 3 * 60_000L
+        // ponytail: newest 1000 rows each way; page with Range headers if anyone outgrows it.
+        private const val HISTORY_WINDOW = 1000
+
+        /** Supabase returns "2026-11-24T01:02:03.456+00:00"; desktop rows may lack the zone. */
+        internal fun parseInstant(raw: String): Long? {
+            if (raw.isBlank()) return null
+            return runCatching { java.time.OffsetDateTime.parse(raw).toInstant().toEpochMilli() }.getOrNull()
+                ?: runCatching {
+                    java.time.LocalDateTime.parse(raw.replace(' ', 'T')).toInstant(java.time.ZoneOffset.UTC).toEpochMilli()
+                }.getOrNull()
+        }
         private val JSON = "application/json; charset=utf-8".toMediaType()
     }
 }

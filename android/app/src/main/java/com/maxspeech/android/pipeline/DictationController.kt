@@ -90,6 +90,10 @@ class DictationController(
     // Tracked so cancel / a new session stops a stale finish from pasting or closing the new socket.
     private var finishJob: Job? = null
     private var autoRetryJob: Job? = null
+    /** History row of the last failure, replaced once its saved recording goes through. */
+    @Volatile private var pendingFailedId: Long? = null
+    /** Set while re-sending a saved recording: a repeat failure updates that row instead of adding one. */
+    @Volatile private var retryRowId: Long? = null
     private val finals = StringBuilder()
     private val lastInterim = StringBuilder()
     private var sessionApp: String = ""
@@ -105,8 +109,18 @@ class DictationController(
     private val phraseFixes by lazy { Vocab.loadPhraseFixes(context.assets) }
     private val pcmLock = Any()
     private val pcmCapture = java.io.ByteArrayOutputStream()
+    /** Local takes: pieces decoded while recording (up to sample [localDone]); see [LocalPieces]. */
+    private var piecesJob: Job? = null
+    @Volatile private var localDone = 0
+    @Volatile private var piecesFailed = false
+    private val localText = StringBuilder()
     private var sessionKeys: List<String> = emptyList()
     private var sessionLang: String = "en"
+    private var sessionHints: List<String> = emptyList()
+    /** This take is transcribed on-device (switch on, or no internet) instead of streamed. */
+    @Volatile private var sessionLocal = false
+    /** The on-device model covers this take's languages (used as the offline fallback). */
+    private var sessionLocalOk = false
     private var lastPasteText: String? = null
     /** AI cleanup session opened when recording starts, consumed on release. */
     @Volatile private var agentSession: AgentEnhanceClient.Session? = null
@@ -146,6 +160,10 @@ class DictationController(
         finals.clear()
         lastInterim.clear()
         synchronized(pcmLock) { pcmCapture.reset() }
+        piecesJob?.cancel()
+        localDone = 0
+        piecesFailed = false
+        synchronized(localText) { localText.clear() }
         for (i in smoothed.indices) smoothed[i] = 0.14f
         lastLevelUiAt = 0L
         // Always enter Listening first — never flash X/Retry in place of the mic.
@@ -158,21 +176,23 @@ class DictationController(
             try {
                 // Warm path: use cached settings so STT + mic start without waiting on disk.
                 val snap = cachedSnap
-                val lang = if (snap.multilingual &&
-                    com.maxspeech.android.data.SttLanguages.multilingualAllowed(
-                        PlanCalculator.from(auth.current(), 0).tier,
-                    )
-                ) {
-                    "multi"
-                } else {
-                    snap.languages.firstOrNull() ?: "en"
-                }
+                val (lang, hints) = sttLanguage(snap)
                 val keys = com.maxspeech.android.data.Secrets.deepgramKeys(snap.deepgramKey.ifBlank { null })
                 // Handshake + mic immediately — PCM buffers until the socket opens.
                 sessionKeys = keys
                 sessionLang = lang
-                stt.connect(keys, lang, Vocab.mergeKeyterms(dictionary, builtinKeyterms))
-                if (snap.aiEnhance) prewarmAgent(keys, snap, multilingual = lang == "multi")
+                sessionHints = hints
+                sessionLocalOk = LocalSpeech.usable(context, if (lang == "multi") hints else listOf(lang))
+                val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
+                sessionLocal = sessionLocalOk && (snap.useLocalModel || !isOnline(cm))
+                Log.i(TAG, "start: local=$sessionLocal localOk=$sessionLocalOk")
+                if (sessionLocal) {
+                    LocalSpeech.prewarm(context)
+                    piecesJob = scope.launch(Dispatchers.Default) { decodePiecesWhileListening() }
+                } else {
+                    stt.connect(keys, lang, hints, Vocab.mergeKeyterms(dictionary, builtinKeyterms))
+                    if (snap.aiEnhance) prewarmAgent(keys, snap, multilingual = lang == "multi")
+                }
                 transcriptJob = scope.launch {
                     stt.chunks.collect { chunk ->
                         if (_ui.value.phase != DictationPhase.Listening &&
@@ -191,7 +211,7 @@ class DictationController(
                             onPcm = {
                                 // Keep a local recovery copy before attempting the live socket.
                                 recordPcm(it)
-                                stt.sendPcm(it)
+                                if (!sessionLocal) stt.sendPcm(it)
                             },
                             onLevel = { bands ->
                                 if (_ui.value.phase != DictationPhase.Listening) return@start
@@ -229,13 +249,14 @@ class DictationController(
                     }
                 }
                 // Plan / dictionary in parallel — don't block first audio.
-                val planOk = async(Dispatchers.IO) {
+                val planNow = async(Dispatchers.IO) {
                     val used = db.usageDao().wordsSince(PlanCalculator.weekStartUtc())
                     val fresh = settings.snapshot()
                     cachedSnap = fresh
-                    PlanCalculator.from(auth.current(), used).canDictate
+                    PlanCalculator.from(auth.current(), used)
                 }
-                if (!planOk.await()) {
+                val plan = planNow.await()
+                if (!plan.canDictate) {
                     pcmJob?.cancel()
                     audio.stop()
                     stt.close()
@@ -245,7 +266,7 @@ class DictationController(
                     return@launch
                 }
                 launch {
-                    delay(120_000)
+                    delay(plan.tier.maxTakeMs(sessionLocal))
                     if (_ui.value.phase == DictationPhase.Listening) {
                         stopAndFinish()
                     }
@@ -266,7 +287,7 @@ class DictationController(
                 }
                 // A slow or dead socket must not stop the recording: PCM is kept locally and
                 // re-transcribed over HTTP when streaming didn't deliver.
-                if (!stt.awaitOpen(STREAM_OPEN_TIMEOUT_MS)) Log.w(TAG, "Live stream unavailable, recording locally")
+                if (!sessionLocal && !stt.awaitOpen(STREAM_OPEN_TIMEOUT_MS)) Log.w(TAG, "Live stream unavailable, recording locally")
                 pcmJob?.join()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -351,6 +372,13 @@ class DictationController(
         closeAgent()
         OverlayService.notifyRecording(context, false)
         _ui.value = DictationUi()
+    }
+
+    /** Free plan is single-language; same rule as desktop `stt_language_from_store`. */
+    private suspend fun sttLanguage(snap: AppSettings): Pair<String, List<String>> {
+        val multi = snap.multilingual &&
+            com.maxspeech.android.data.SttLanguages.multilingualAllowed(PlanCalculator.from(auth.current(), 0).tier)
+        return com.maxspeech.android.data.SttLanguages.resolve(multi, snap.languages)
     }
 
     private fun prewarmAgent(keys: List<String>, snap: AppSettings, multilingual: Boolean) {
@@ -490,10 +518,18 @@ class DictationController(
         // A single pass over the whole clip is more accurate than stitched streaming finals
         // (full context, no segment seams); use it when it lands within the budget.
         val pcmAll = synchronized(pcmLock) { pcmCapture.toByteArray() }
+        if (sessionLocal) {
+            piecesJob?.cancelAndJoin()
+            piecesJob = null
+            val from = if (piecesFailed) 0 else localDone
+            val head = if (from == 0) "" else synchronized(localText) { localText.toString() }
+            finishLocal(pcmAll, snap, heldMs, confirmOnly, fromSample = from, head = head)
+            return
+        }
         batchRace = if (pcmAll.size >= MIN_PCM_BYTES) {
             scope.async(Dispatchers.IO) {
                 runCatching {
-                    stt.transcribeBatch(pcmAll, sessionKeys, sessionLang, Vocab.mergeKeyterms(dictionary, builtinKeyterms))
+                    stt.transcribeBatch(pcmAll, sessionKeys, sessionLang, sessionHints, Vocab.mergeKeyterms(dictionary, builtinKeyterms))
                 }.getOrNull()
             }
         } else {
@@ -560,6 +596,13 @@ class DictationController(
                     return
                 }
                 BatchResult.Unreachable -> {
+                    if (sessionLocalOk && pcm.size >= MIN_PCM_BYTES) {
+                        // No connection: the on-device model takes the whole recording instead.
+                        Log.w(TAG, "cloud unreachable, transcribing on-device")
+                        sessionLocal = true
+                        finishLocal(pcm, snap, heldMs, confirmOnly)
+                        return
+                    }
                     if (raw.isNotBlank()) {
                         preservePartialTranscript(
                             raw,
@@ -583,6 +626,76 @@ class DictationController(
                     return
                 }
             }
+        }
+        if (sessionLang == "multi" && com.maxspeech.android.data.SttLanguages.offLanguage(raw, sessionHints)) {
+            // Multi guessed a language the user never picked: redo it in their main language.
+            val primary = sessionHints.firstOrNull() ?: "en"
+            val pcm = synchronized(pcmLock) { pcmCapture.toByteArray() }
+            val redo = runCatching {
+                stt.transcribeBatch(pcm, sessionKeys, primary, emptyList(), Vocab.mergeKeyterms(dictionary, builtinKeyterms))
+            }.getOrNull()
+            Log.w(TAG, "off-language transcript, redone as $primary: ${redo?.length ?: -1} chars")
+            if (!redo.isNullOrBlank()) raw = redo
+        }
+        processTranscript(raw, snap, heldMs, confirmOnly)
+    }
+
+    /** Decode finished pieces of a local take while the user is still talking. */
+    private suspend fun decodePiecesWhileListening() {
+        while (_ui.value.phase == DictationPhase.Listening && !piecesFailed) {
+            delay(1_000)
+            val pcm = synchronized(pcmLock) {
+                if (pcmCapture.size() / 2 >= localDone + LocalPieces.PIECE_MAX) pcmCapture.toByteArray() else null
+            } ?: continue
+            val cut = LocalPieces.nextCut(pcm, localDone) ?: continue
+            try {
+                val text = LocalSpeech.transcribe(context, pcm.copyOfRange(localDone * 2, cut * 2))
+                synchronized(localText) { localText.append(text).append(' ') }
+                localDone = cut
+            } catch (e: Throwable) {
+                // The whole take is decoded again after release.
+                Log.w(TAG, "local piece failed", e)
+                piecesFailed = true
+            }
+        }
+    }
+
+    /**
+     * On-device transcription, then the usual cleanup and paste. [head] is the text of pieces
+     * already decoded while recording; only the audio from [fromSample] on is left.
+     */
+    private suspend fun finishLocal(
+        pcm: ByteArray,
+        snap: AppSettings,
+        heldMs: Long,
+        confirmOnly: Boolean,
+        fromSample: Int = 0,
+        head: String = "",
+    ) {
+        stt.close()
+        transcriptJob?.cancel()
+        transcriptJob = null
+        if (pcm.size < MIN_PCM_BYTES) {
+            presentError("Didn't catch that", autoClearMs = 1_600)
+            return
+        }
+        val raw = try {
+            val tail = pcm.copyOfRange((fromSample * 2).coerceAtMost(pcm.size), pcm.size)
+            val tailText = if (tail.size < 3_200) "" else withContext(Dispatchers.Default) { LocalSpeech.transcribe(context, tail) }
+            "$head $tailText".trim()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.e(TAG, "on-device transcription failed", e)
+            savedPcm = pcm
+            savedHeldMs = heldMs
+            savedConfirmOnly = confirmOnly
+            presentError("On-device transcription failed. Recording saved, tap Retry.")
+            return
+        }
+        if (raw.isBlank()) {
+            presentError("Didn't catch that", autoClearMs = 1_600)
+            return
         }
         processTranscript(raw, snap, heldMs, confirmOnly)
     }
@@ -674,7 +787,8 @@ class DictationController(
         if (pasteFailure == null) {
             _ui.value = DictationUi()
         } else {
-            presentError(pasteFailure, transcript = historyText)
+            // The transcript is saved as a normal entry just below; don't add a failed copy too.
+            presentError(pasteFailure, transcript = historyText, record = false)
         }
         saveHistoryAndUsage(historyText, historyApp, enhanced, wordCount, pcm)
     }
@@ -703,7 +817,8 @@ class DictationController(
         var out = corrected
         val wholeSnippet = snippets.any { raw.trim().trimEnd('.', '!', '?').equals(it.first, ignoreCase = true) }
         var aiRan = false
-        if (snap.aiEnhance && !wholeSnippet && PlanCalculator.wordCount(corrected) > AI_MIN_WORDS) {
+        // On-device takes stay on the device: the built-in cleanup only, no cloud AI.
+        if (snap.aiEnhance && !sessionLocal && !wholeSnippet && PlanCalculator.wordCount(corrected) > AI_MIN_WORDS) {
             val started = SystemClock.elapsedRealtime()
             val live = session ?: agent.prewarm(
                 keys,
@@ -734,19 +849,13 @@ class DictationController(
         val row = db.historyDao().byId(id) ?: return@withContext Result.failure(IOException("Entry not found."))
         val file = audioFile(id)
         if (!file.exists()) {
-            return@withContext Result.failure(IOException("No recording saved for this one. New dictations keep their audio."))
+            return@withContext Result.failure(IOException("No recording was kept for this one, so it can't be retranscribed. New dictations keep their audio."))
         }
         val snap = settings.snapshot()
         val keys = com.maxspeech.android.data.Secrets.deepgramKeys(snap.deepgramKey.ifBlank { null })
-        val lang = if (snap.multilingual &&
-            com.maxspeech.android.data.SttLanguages.multilingualAllowed(PlanCalculator.from(auth.current(), 0).tier)
-        ) {
-            "multi"
-        } else {
-            snap.languages.firstOrNull() ?: "en"
-        }
+        val (lang, hints) = sttLanguage(snap)
         val raw = try {
-            stt.transcribeBatch(file.readBytes(), keys, lang, Vocab.mergeKeyterms(dictionary, builtinKeyterms))
+            stt.transcribeBatch(file.readBytes(), keys, lang, hints, Vocab.mergeKeyterms(dictionary, builtinKeyterms))
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -755,7 +864,7 @@ class DictationController(
         }
         if (raw.isBlank()) return@withContext Result.failure(IOException("No words found in the recording."))
         val text = cleanUp(raw, snap, resolveTone("", snap.toneOverride), row.appName, null, keys).trim()
-        db.historyDao().update(row.copy(text = text, enhanced = text != raw.trim()))
+        db.historyDao().update(row.copy(text = text, enhanced = text != raw.trim(), failed = false, errorMessage = ""))
         withContext(Dispatchers.Main) { copyTranscriptToClipboard(text) }
         Result.success(text)
     }
@@ -801,8 +910,8 @@ class DictationController(
 
     private fun recordPcm(samples: ShortArray) {
         synchronized(pcmLock) {
-            // 16-bit LE, capped at the 2-minute session limit (~3.8 MB).
-            if (pcmCapture.size() > 16_000 * 2 * 125) return
+            // 16-bit LE, capped just past the longest plan's 10-minute take (~19 MB).
+            if (pcmCapture.size() > 16_000 * 2 * 605) return
             for (s in samples) {
                 pcmCapture.write(s.toInt() and 0xFF)
                 pcmCapture.write((s.toInt() shr 8) and 0xFF)
@@ -823,7 +932,7 @@ class DictationController(
         if (pcm.size < MIN_PCM_BYTES) return BatchResult.Text("")
         return try {
             BatchResult.Text(
-                stt.transcribeBatch(pcm, sessionKeys, sessionLang, Vocab.mergeKeyterms(dictionary, builtinKeyterms)),
+                stt.transcribeBatch(pcm, sessionKeys, sessionLang, sessionHints, Vocab.mergeKeyterms(dictionary, builtinKeyterms)),
             )
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -875,11 +984,17 @@ class DictationController(
         OverlayService.notifyRecording(context, true)
         _ui.value = DictationUi(phase = DictationPhase.Processing, targetApp = sessionApp)
         startThinkingWave()
+        retryRowId = pendingFailedId
         finishJob = scope.launch {
             try {
                 when (val batch = batchFallback(pcm)) {
                     is BatchResult.Text -> {
                         savedPcm = null
+                        retryRowId = null
+                        pendingFailedId?.let { id ->
+                            pendingFailedId = null
+                            withContext(Dispatchers.IO) { runCatching { db.historyDao().delete(id); deleteAudio(id) } }
+                        }
                         processTranscript(batch.text, cachedSnap, savedHeldMs, savedConfirmOnly)
                     }
                     is BatchResult.Rejected -> {
@@ -959,6 +1074,7 @@ class DictationController(
         message: String,
         autoClearMs: Long? = null,
         transcript: String? = null,
+        record: Boolean = true,
     ) {
         closeAgent()
         OverlayService.notifyRecording(context, false)
@@ -976,9 +1092,18 @@ class DictationController(
             finalText = transcript.orEmpty(),
             originalText = snippet,
         )
-        scope.launch(Dispatchers.IO) {
+        val pcm = synchronized(pcmLock) { pcmCapture.toByteArray() }
+        val retryRow = retryRowId
+        retryRowId = null
+        if (record) scope.launch(Dispatchers.IO) {
             runCatching {
-                db.historyDao().insert(
+                if (retryRow != null) {
+                    db.historyDao().byId(retryRow)?.let {
+                        db.historyDao().update(it.copy(errorMessage = message))
+                        return@runCatching
+                    }
+                }
+                val id = db.historyDao().insert(
                     HistoryEntity(
                         text = snippet.ifBlank { message },
                         appName = appLabel,
@@ -986,6 +1111,9 @@ class DictationController(
                         errorMessage = message,
                     ),
                 )
+                // Keep the audio with the failed entry so Retry re-sends it instead of re-recording.
+                saveAudio(id, pcm)
+                pendingFailedId = id
             }.onFailure {
                 Log.e(TAG, "Could not save dictation failure to history", it)
             }

@@ -105,7 +105,7 @@ class MaxSpeechApp : Application() {
         runCatching { File(filesDir, "last-crash.txt").delete() }
 
         db = Room.databaseBuilder(this, AppDatabase::class.java, "maxspeech.db")
-            .addMigrations(AppDatabase.MIGRATION_3_4)
+            .addMigrations(AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6)
             .fallbackToDestructiveMigration()
             .fallbackToDestructiveMigrationOnDowngrade()
             .build()
@@ -124,7 +124,7 @@ class MaxSpeechApp : Application() {
                     runCatching { db.close() }
                     deleteDatabase("maxspeech.db")
                     db = Room.databaseBuilder(this@MaxSpeechApp, AppDatabase::class.java, "maxspeech.db")
-                        .addMigrations(AppDatabase.MIGRATION_3_4)
+                        .addMigrations(AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5, AppDatabase.MIGRATION_5_6)
                         .fallbackToDestructiveMigration()
                         .fallbackToDestructiveMigrationOnDowngrade()
                         .build()

@@ -1,0 +1,21 @@
+[
+  { "id": "en-es", "langs": ["en", "es"], "segs": [["en", "I'll meet you at the station at six"], ["es", "y después vamos a cenar con mi familia"]] },
+  { "id": "es-en", "langs": ["es", "en"], "segs": [["es", "Necesito que me mandes el informe"], ["en", "before the meeting tomorrow morning"]] },
+  { "id": "en-es-en", "langs": ["en", "es"], "segs": [["en", "So I told her"], ["es", "que no podía ir a la fiesta"], ["en", "because I had to work late"]] },
+  { "id": "en-de", "langs": ["en", "de"], "segs": [["en", "Can you send me the file"], ["de", "ich brauche es heute noch für die Präsentation"]] },
+  { "id": "de-en", "langs": ["de", "en"], "segs": [["de", "Wir treffen uns morgen um zehn Uhr"], ["en", "in the main conference room upstairs"]] },
+  { "id": "en-fr", "langs": ["en", "fr"], "segs": [["en", "Thanks for the update"], ["fr", "je vais regarder ça ce soir et je te réponds demain"]] },
+  { "id": "fr-en", "langs": ["fr", "en"], "segs": [["fr", "Est-ce que tu peux appeler le plombier"], ["en", "the kitchen sink is leaking again"]] },
+  { "id": "en-it", "langs": ["en", "it"], "segs": [["en", "The flight lands at nine"], ["it", "poi prendiamo un taxi per andare in albergo"]] },
+  { "id": "en-nl", "langs": ["en", "nl"], "segs": [["en", "I finished the report"], ["nl", "maar ik moet nog de cijfers controleren"]] },
+  { "id": "en-ja", "langs": ["en", "ja"], "segs": [["en", "Let's book the hotel near the station"], ["ja", "明日の朝に電話します"]] },
+  { "id": "en-es-fr", "langs": ["en", "es", "fr"], "segs": [["en", "Quick note for the team"], ["es", "la reunión se mueve al jueves"], ["fr", "merci de confirmer votre présence"]] },
+  { "id": "es-it", "langs": ["es", "it"], "segs": [["es", "Mañana llego a Roma por la tarde"], ["it", "ci vediamo davanti alla stazione centrale"]] },
+  { "id": "only-es/en+es", "langs": ["es", "en"], "segs": [["es", "Hola, ya salí del trabajo y voy para la casa, compra pan por favor"]] },
+  { "id": "only-it/it+en", "langs": ["it", "en"], "segs": [["it", "Ciao, sono in ritardo di dieci minuti, ordinate pure senza di me"]] },
+  { "id": "only-nl/nl+en", "langs": ["nl", "en"], "segs": [["nl", "Ik ben er over een kwartier, kun je de deur alvast openzetten"]] },
+  { "id": "only-de/de", "langs": ["de"], "segs": [["de", "Kannst du bitte die Rechnung bis Freitag bezahlen, sonst gibt es Mahngebühren"]] },
+  { "id": "only-it/it", "langs": ["it"], "segs": [["it", "Ho lasciato le chiavi sotto il vaso vicino alla porta"]] },
+  { "id": "only-ja/ja", "langs": ["ja"], "segs": [["ja", "今日は少し遅れますが、会議には間に合います"]] },
+  { "id": "only-en/en+es", "langs": ["en", "es"], "segs": [["en", "I'm running about ten minutes late, go ahead and start without me"]] }
+]

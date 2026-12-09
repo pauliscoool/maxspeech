@@ -9,6 +9,9 @@ enum class PlanTier(val key: String, val label: String, val priceUsd: Int, val w
     Pro("pro", "Pro", 5, 10_000),
     Max("max", "Max", 10, 25_000);
 
+    /** Longest single recording. Cloud: 5 min, 10 min on Pro and Max. On-device: 5 min (desktop `max_take_secs`). */
+    fun maxTakeMs(local: Boolean): Long = if (!local && (this == Pro || this == Max)) 600_000L else 300_000L
+
     companion object {
         fun parse(raw: String?): PlanTier = entries.firstOrNull { it.key == raw?.lowercase() } ?: Free
     }

@@ -3,6 +3,7 @@ package com.maxspeech.android.data
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
@@ -13,7 +14,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
-@Entity(tableName = "history")
+@Entity(tableName = "history", indices = [Index(value = ["cloudId"], unique = true)])
 data class HistoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val text: String,
@@ -24,6 +25,8 @@ data class HistoryEntity(
     /** True when dictation failed — shown with Retry in the feed. */
     val failed: Boolean = false,
     val errorMessage: String = "",
+    /** Row id in Supabase `dictation_history` when this entry came from another device. */
+    val cloudId: String? = null,
 )
 
 @Entity(tableName = "dictionary")
@@ -62,8 +65,9 @@ data class UsageEntity(
 
 @Dao
 interface HistoryDao {
-    @Query("SELECT * FROM history ORDER BY id DESC LIMIT :limit OFFSET :offset")
-    fun observe(limit: Int = 80, offset: Int = 0): Flow<List<HistoryEntity>>
+    // createdAt, not id: rows pulled from desktop arrive later but belong at their own time.
+    @Query("SELECT * FROM history ORDER BY createdAt DESC, id DESC LIMIT :limit OFFSET :offset")
+    fun observe(limit: Int = 300, offset: Int = 0): Flow<List<HistoryEntity>>
 
     @Query("SELECT * FROM history ORDER BY id DESC LIMIT :limit")
     suspend fun latest(limit: Int = 20): List<HistoryEntity>
@@ -76,6 +80,13 @@ interface HistoryDao {
 
     @Insert
     suspend fun insert(row: HistoryEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnore(row: HistoryEntity): Long
+
+    /** This phone's own finished dictations, newest first — candidates for upload. */
+    @Query("SELECT * FROM history WHERE cloudId IS NULL AND failed = 0 ORDER BY id DESC LIMIT :limit")
+    suspend fun ownForUpload(limit: Int): List<HistoryEntity>
 
     @Update
     suspend fun update(row: HistoryEntity)
@@ -177,7 +188,7 @@ interface UsageDao {
         UsageEntity::class,
         SubstitutionEntity::class,
     ],
-    version = 4,
+    version = 6,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -196,6 +207,33 @@ abstract class AppDatabase : RoomDatabase() {
                     "CREATE TABLE IF NOT EXISTS `substitutions` " +
                         "(`fromText` TEXT NOT NULL, `toText` TEXT NOT NULL, PRIMARY KEY(`fromText`))",
                 )
+            }
+        }
+
+        /** Additive: cloud id for rows synced down from other devices. */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `history` ADD COLUMN `cloudId` INTEGER")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_history_cloudId` ON `history` (`cloudId`)")
+            }
+        }
+
+        /** Supabase ids are UUIDs: rebuild history with cloudId as TEXT, keeping every row. */
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE `history_new` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`text` TEXT NOT NULL, `appName` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                        "`enhanced` INTEGER NOT NULL, `edited` INTEGER NOT NULL, `failed` INTEGER NOT NULL, " +
+                        "`errorMessage` TEXT NOT NULL, `cloudId` TEXT)",
+                )
+                db.execSQL(
+                    "INSERT INTO `history_new` (id, text, appName, createdAt, enhanced, edited, failed, errorMessage) " +
+                        "SELECT id, text, appName, createdAt, enhanced, edited, failed, errorMessage FROM `history`",
+                )
+                db.execSQL("DROP TABLE `history`")
+                db.execSQL("ALTER TABLE `history_new` RENAME TO `history`")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_history_cloudId` ON `history` (`cloudId`)")
             }
         }
     }

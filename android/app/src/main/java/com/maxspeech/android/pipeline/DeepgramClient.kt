@@ -53,7 +53,7 @@ class DeepgramClient {
     private val pendingLock = Any()
     private val pending = ArrayDeque<okio.ByteString>(MAX_PENDING)
 
-    fun connect(keys: List<String>, language: String, keyterms: List<String>) {
+    fun connect(keys: List<String>, language: String, hints: List<String>, keyterms: List<String>) {
         closeQuietly()
         closed.set(false)
         open.set(false)
@@ -65,7 +65,7 @@ class DeepgramClient {
         // Fresh channel every session — old "closed" results must never reach awaitOpen.
         ready = Channel(Channel.BUFFERED)
         val key = keys.firstOrNull().orEmpty()
-        val url = buildUrl(language, keyterms)
+        val url = buildUrl(language, hints, keyterms)
         val req = Request.Builder()
             .url(url)
             .header("Authorization", "Token $key")
@@ -116,12 +116,13 @@ class DeepgramClient {
         pcm: ByteArray,
         keys: List<String>,
         language: String,
+        hints: List<String>,
         keyterms: List<String>,
     ): String = withContext(Dispatchers.IO) {
         val key = keys.firstOrNull().orEmpty()
         if (key.isBlank() || pcm.isEmpty()) return@withContext ""
         val sb = StringBuilder(
-            "https://api.deepgram.com/v1/listen?model=nova-3&language=$language&punctuate=true&smart_format=true&numerals=false&encoding=linear16&sample_rate=16000&channels=1",
+            "https://api.deepgram.com/v1/listen?model=nova-3&${languageQuery(language, hints)}&punctuate=true&smart_format=true&numerals=false&encoding=linear16&sample_rate=16000&channels=1",
         )
         for (t in Vocab.fitKeytermBudget(keyterms)) sb.append("&keyterm=").append(URLEncoder.encode(t, "UTF-8"))
         val url = sb.toString()
@@ -285,11 +286,11 @@ class DeepgramClient {
         }
     }
 
-    private fun buildUrl(language: String, keyterms: List<String>): String {
+    private fun buildUrl(language: String, hints: List<String>, keyterms: List<String>): String {
         // Same as desktop stt/deepgram.rs build_url.
         val endpointing = if (language == "multi") 700 else 1100
         val sb = StringBuilder(
-            "wss://api.deepgram.com/v1/listen?model=nova-3&language=$language&punctuate=true&interim_results=true&smart_format=true&numerals=false&endpointing=$endpointing&encoding=linear16&sample_rate=16000&channels=1",
+            "wss://api.deepgram.com/v1/listen?model=nova-3&${languageQuery(language, hints)}&punctuate=true&interim_results=true&smart_format=true&numerals=false&endpointing=$endpointing&encoding=linear16&sample_rate=16000&channels=1",
         )
         // Over Nova-3's 500-token keyterm limit the stream silently stops transcribing.
         for (t in Vocab.fitKeytermBudget(keyterms)) sb.append("&keyterm=").append(URLEncoder.encode(t, "UTF-8"))
@@ -297,6 +298,10 @@ class DeepgramClient {
     }
 
     companion object {
+        /** `language=…` plus `language_hint=…` params (hints only count with multi); same as desktop `language_query`. */
+        fun languageQuery(language: String, hints: List<String>): String =
+            "language=$language" + hints.joinToString("") { "&language_hint=$it" }
+
         /** ~2s of 50ms frames while the WebSocket handshake completes. */
         private const val MAX_PENDING = 40
         private const val OPEN_WAIT_MS = 3_000L

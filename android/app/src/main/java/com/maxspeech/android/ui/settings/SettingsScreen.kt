@@ -30,12 +30,16 @@ import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.maxspeech.android.data.AppSettings
 import com.maxspeech.android.data.AuthUser
+import com.maxspeech.android.data.LocalModels
 import com.maxspeech.android.data.PlanStatus
 import com.maxspeech.android.data.SttLanguages
 import com.maxspeech.android.data.UiTheme
@@ -290,7 +295,7 @@ fun SettingsScreen(
                     if (multiOk) {
                         "Code-switch between languages in one dictation (pick up to 5). Off = one language."
                     } else {
-                        "Starter+ only. Free plan can use one language at a time."
+                        "Pro and Max only. Free plan can use one language at a time."
                     },
                     multiOn,
                     enabled = multiOk,
@@ -321,12 +326,15 @@ fun SettingsScreen(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("Max recording", color = c.text)
-                        Text("Hard cap: 2 minutes wall-clock per session", color = c.textDim, fontSize = 12.sp)
+                        Text("Per recording on your plan. On-device: 5 minutes.", color = c.textDim, fontSize = 12.sp)
                     }
-                    Text("2 min", color = c.turquoise, fontSize = 14.sp)
+                    Text("${plan.tier.maxTakeMs(local = false) / 60_000} min", color = c.turquoise, fontSize = 14.sp)
                 }
             }
         }
+
+        Section("On-device model")
+        LocalModelCard(settings.useLocalModel) { onToggle("local", it) }
 
         // 6 — Danger zone last
         Text(
@@ -474,6 +482,75 @@ private fun ThemeCard(
     ) {
         Text(title, color = if (on) c.turquoise else c.text, fontSize = 14.sp)
         Text(desc, color = c.textDim, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+/** Optional on-device speech + cleanup: size before download, progress, delete; cloud stays the fallback. */
+@Composable
+private fun LocalModelCard(useLocal: Boolean, onToggle: (Boolean) -> Unit) {
+    val c = LocalMsColors.current
+    val ctx = LocalContext.current
+    val st by LocalModels.state.collectAsState()
+    LaunchedEffect(Unit) { LocalModels.refresh(ctx) }
+    val mb = { b: Long -> "${b / 1_000_000} MB" }
+    val total = LocalModels.totalBytes
+    GlassSurface(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp)) {
+            ToggleRow(
+                "Use local model",
+                if (st.installed) {
+                    "Transcribe on this phone instead of the cloud. In airplane mode or with no signal it's used automatically, even with this off."
+                } else {
+                    "Download the model below to dictate without internet."
+                },
+                useLocal && st.installed,
+                enabled = st.installed,
+                onChange = onToggle,
+            )
+            Text("Model files · ${mb(total)}", color = c.text, modifier = Modifier.padding(start = 6.dp, top = 10.dp))
+            Text(
+                "Parakeet v3 speech model: English and 24 European languages (including Russian, Ukrainian and Bulgarian). Your dictionary, snippets and style still apply. Other languages keep using the cloud. Checked before use. Use Wi-Fi.",
+                color = c.textDim,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(start = 6.dp, top = 2.dp, bottom = 10.dp),
+            )
+            if (st.downloading) {
+                LinearProgressIndicator(
+                    progress = { (st.done.toFloat() / total).coerceIn(0f, 1f) },
+                    color = Turquoise,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                )
+                Text("${mb(st.done)} / ${mb(total)}", color = c.textDim, fontSize = 12.sp, modifier = Modifier.padding(6.dp))
+            }
+            val label = when {
+                st.downloading -> "Cancel"
+                st.installed -> "Delete (${mb(total)})"
+                st.installedBytes > 0 -> "Resume download (${mb(total - st.installedBytes)} left)"
+                else -> "Download (${mb(total)})"
+            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(c.bgSoft)
+                    .border(1.dp, c.hairline, RoundedCornerShape(28.dp))
+                    .clickable {
+                        when {
+                            st.downloading -> LocalModels.cancel()
+                            st.installed -> {
+                                onToggle(false)
+                                LocalModels.delete(ctx)
+                            }
+                            else -> LocalModels.download(ctx, com.maxspeech.android.MaxSpeechApp.instance.appScope)
+                        }
+                    }
+                    .padding(vertical = 13.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(label, color = if (st.installed && !st.downloading) c.error else Turquoise, fontWeight = FontWeight.SemiBold)
+            }
+            st.error?.let { Text(it, color = Orange, fontSize = 12.sp, modifier = Modifier.padding(6.dp)) }
+        }
     }
 }
 

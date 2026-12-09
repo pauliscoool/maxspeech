@@ -49,6 +49,8 @@ data class AppSettings(
     val multilingual: Boolean = false,
     val languages: List<String> = listOf("en"),
     val trailingSpace: Boolean = true,
+    /** On-device speech + cleanup (needs LocalModels downloaded); cloud is the fallback. */
+    val useLocalModel: Boolean = false,
     val soundCue: Boolean = true,
     /** Start / stop click volume, 0..1. */
     val soundVolume: Float = 0.1f,
@@ -106,6 +108,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setMultilingual(on: Boolean) = set(Keys.multi, on)
     suspend fun setLanguages(codes: List<String>) = set(Keys.langs, codes.joinToString(","))
     suspend fun setTrailingSpace(on: Boolean) = set(Keys.space, on)
+    suspend fun setUseLocalModel(on: Boolean) = set(Keys.useLocalModel, on)
     suspend fun setSoundCue(on: Boolean) = set(Keys.sound, on)
     suspend fun setSoundVolume(value: Float) = set(Keys.soundVolume, value.coerceIn(0f, 1f))
     suspend fun setHaptics(on: Boolean) = set(Keys.haptics, on)
@@ -163,6 +166,7 @@ class SettingsRepository(private val context: Context) {
         val multi = booleanPreferencesKey("stt_multilingual")
         val langs = stringPreferencesKey("stt_languages")
         val space = booleanPreferencesKey("trailing_space")
+        val useLocalModel = booleanPreferencesKey("use_local_model")
         // v2: default flipped to on; the old key stored an explicit off from the old default UI.
         val sound = booleanPreferencesKey("sound_cue_v2")
         val soundVolume = floatPreferencesKey("sound_volume")
@@ -213,6 +217,7 @@ class SettingsRepository(private val context: Context) {
             multilingual = this[Keys.multi] ?: false,
             languages = langs,
             trailingSpace = this[Keys.space] ?: true,
+            useLocalModel = this[Keys.useLocalModel] ?: false,
             soundCue = this[Keys.sound] ?: true,
             soundVolume = this[Keys.soundVolume] ?: 0.1f,
             haptics = this[Keys.haptics] ?: true,

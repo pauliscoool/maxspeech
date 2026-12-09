@@ -17,9 +17,9 @@ import com.maxspeech.android.data.PlanTier
 import com.maxspeech.android.data.SnippetEntity
 import com.maxspeech.android.data.StyleGroupId
 import com.maxspeech.android.data.StyleGroups
+import com.maxspeech.android.data.LocalModels
 import com.maxspeech.android.data.SttLanguages
 import com.maxspeech.android.data.UiTheme
-import com.maxspeech.android.overlay.OverlayService
 import com.maxspeech.android.pipeline.DictationUi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -187,6 +187,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             "space" -> ms.settings.setTrailingSpace(on)
+            "local" -> ms.settings.setUseLocalModel(on && LocalModels.state.value.installed)
             "haptics" -> ms.settings.setHaptics(on)
             "sound" -> {
                 ms.settings.setSoundCue(on)
@@ -229,13 +230,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val shown = toast.value
         kotlinx.coroutines.delay(2500)
         if (toast.value == shown) toast.value = null
-    }
-
-    /** Retry a failed dictation session (starts a fresh listen). */
-    fun retryFailedHistory(id: Long) = viewModelScope.launch {
-        runCatching { ms.db.historyDao().delete(id) }
-        OverlayService.notifyRecording(getApplication(), true)
-        ms.dictation.start(paste = true)
     }
 
     fun toggleProfile(p: AppProfileEntity) = viewModelScope.launch {

@@ -13,10 +13,13 @@ android {
         applicationId = "com.maxspeech.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 87
-        versionName = "0.6.0-beta"
+        versionCode = 100
+        versionName = "0.6.13-beta"
+        buildConfigField("String", "UPDATE_SERVER", "\"https://maxspeech.maximus-dev.com\"")
         vectorDrawables.useSupportLibrary = true
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // On-device models: phones (arm64) + emulator (x86_64) only; the others add ~45 MB for nothing.
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
     buildTypes {
@@ -68,6 +71,8 @@ android {
 }
 
 dependencies {
+    // sherpa-onnx v2.0.3 (Parakeet on-device speech), from github.com/k2-fsa/sherpa-onnx releases.
+    implementation(files("libs/sherpa-onnx-static-link-onnxruntime-2.0.3.aar"))
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")

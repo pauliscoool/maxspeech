@@ -1,0 +1,96 @@
+package com.maxspeech.android.pipeline
+
+import android.content.Context
+import android.os.SystemClock
+import android.util.Log
+import com.k2fsa.sherpa.onnx.OfflineModelConfig
+import com.k2fsa.sherpa.onnx.OfflineRecognizer
+import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
+import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
+import com.maxspeech.android.data.LocalModels
+
+/**
+ * On-device speech: Parakeet v3 through sherpa-onnx. Loaded on first use, kept warm between
+ * dictations, released after a quiet spell so the phone gets its ~1 GB of RAM back.
+ */
+object LocalSpeech {
+    private const val TAG = "LocalSpeech"
+    private const val IDLE_RELEASE_MS = 10 * 60_000L
+
+    private var recognizer: OfflineRecognizer? = null
+    private var lastUsedAt = 0L
+
+    /** Switched on or offline, installed, and every picked language is one the model knows. */
+    fun usable(ctx: Context, languages: List<String>): Boolean =
+        LocalModels.speechInstalled(ctx) && languages.isNotEmpty() && languages.all(LocalModels::supportsLanguage)
+
+    @Synchronized
+    private fun engine(ctx: Context): OfflineRecognizer {
+        recognizer?.let { return it }
+        val file = { i: Int -> LocalModels.fileOf(ctx, LocalModels.SPEECH[i]).absolutePath }
+        val config = OfflineRecognizerConfig(
+            modelConfig = OfflineModelConfig(
+                transducer = OfflineTransducerModelConfig(encoder = file(0), decoder = file(1), joiner = file(2)),
+                tokens = file(3),
+                modelType = "nemo_transducer",
+                numThreads = Runtime.getRuntime().availableProcessors().coerceIn(2, 4),
+            ),
+        )
+        val started = SystemClock.elapsedRealtime()
+        // Null AssetManager: model paths are plain files under filesDir.
+        return OfflineRecognizer(null, config).also {
+            recognizer = it
+            Log.i(TAG, "loaded in ${SystemClock.elapsedRealtime() - started} ms")
+        }
+    }
+
+    /** Load in the background while the user is still talking. */
+    fun prewarm(ctx: Context) {
+        Thread {
+            runCatching { engine(ctx) }.onFailure { Log.w(TAG, "prewarm failed", it) }
+            lastUsedAt = SystemClock.elapsedRealtime()
+            scheduleIdleRelease()
+        }.start()
+    }
+
+    /** 16 kHz mono 16-bit little-endian PCM → text. Blocking. */
+    @Synchronized
+    fun transcribe(ctx: Context, pcm: ByteArray): String {
+        val samples = FloatArray(pcm.size / 2) { i ->
+            ((pcm[2 * i].toInt() and 0xFF) or (pcm[2 * i + 1].toInt() shl 8)).toShort() / 32768f
+        }
+        val started = SystemClock.elapsedRealtime()
+        val r = engine(ctx)
+        val stream = r.createStream()
+        try {
+            stream.acceptWaveform(samples, 16_000)
+            r.decode(stream)
+            val text = r.getResult(stream).text.trim()
+            Log.i(TAG, "%.1fs audio in %d ms (%d chars)".format(samples.size / 16_000f, SystemClock.elapsedRealtime() - started, text.length))
+            return text
+        } finally {
+            stream.release()
+            lastUsedAt = SystemClock.elapsedRealtime()
+            scheduleIdleRelease()
+        }
+    }
+
+    private val idle = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** Free the model once it has sat unused (off the main thread: a decode may hold the lock). */
+    private fun scheduleIdleRelease() {
+        idle.removeCallbacksAndMessages(null)
+        idle.postDelayed({ Thread { releaseIfIdle() }.start() }, IDLE_RELEASE_MS + 1_000L)
+    }
+
+    @Synchronized
+    private fun releaseIfIdle() {
+        if (recognizer != null && SystemClock.elapsedRealtime() - lastUsedAt > IDLE_RELEASE_MS) release()
+    }
+
+    @Synchronized
+    fun release() {
+        recognizer?.release()
+        recognizer = null
+    }
+}

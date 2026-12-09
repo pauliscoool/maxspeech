@@ -5,6 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +22,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -38,11 +42,16 @@ import com.maxspeech.android.ui.theme.DisplayHero
 import com.maxspeech.android.ui.theme.DisplayLarge
 import com.maxspeech.android.ui.theme.LocalMsColors
 
-private val TierPerks = mapOf(
-    PlanTier.Free to "Try MaxSpeech everywhere you type",
-    PlanTier.Starter to "Daily messages and email, multilingual",
-    PlanTier.Pro to "Heavy daily dictation",
-    PlanTier.Max to "Unlimited-feeling, for writing all day",
+private val PerkGreen = Color(0xFF22C55E)
+
+/** What each plan gets, as enforced in code (weekly words, take cap, multilingual gate, Max history sync). */
+private fun perks(tier: PlanTier): List<Pair<String, Boolean>> = listOf(
+    "%,d words / week".format(tier.weeklyLimit) to true,
+    "Up to ${tier.maxTakeMs(local = false) / 60_000} min per recording" to true,
+    "AI cleanup" to true,
+    "On-device model, works offline" to true,
+    "Multilingual dictation" to (tier != PlanTier.Free),
+    "Cloud history sync" to (tier == PlanTier.Max),
 )
 
 @Composable
@@ -74,13 +83,25 @@ fun PlanScreen(
         Spacer(Modifier.height(22.dp))
 
         Text("Plans", color = c.textDim, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
-        PlanTier.entries.forEach { tier ->
-            TierCard(
-                tier = tier,
-                current = tier == plan.tier,
-                upgrade = tier.ordinal > plan.tier.ordinal,
-                onClick = { onUpgrade(tier) },
-            )
+        // Two columns per row: compact cards that never stretch across a wide phone.
+        // Starter ($3) is no longer sold; only someone already on it still sees it.
+        val tiers = PlanTier.entries.filter { it != PlanTier.Starter || plan.tier == PlanTier.Starter }
+        tiers.chunked(2).forEach { pair ->
+            Row(
+                Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                pair.forEach { tier ->
+                    TierCard(
+                        tier = tier,
+                        current = tier == plan.tier,
+                        upgrade = tier.ordinal > plan.tier.ordinal,
+                        onClick = { onUpgrade(tier) },
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
             Spacer(Modifier.height(10.dp))
         }
 
@@ -156,51 +177,103 @@ fun UsageCard(plan: PlanStatus, modifier: Modifier = Modifier, onClick: (() -> U
 }
 
 @Composable
-private fun TierCard(tier: PlanTier, current: Boolean, upgrade: Boolean, onClick: () -> Unit) {
+private fun TierCard(
+    tier: PlanTier,
+    current: Boolean,
+    upgrade: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val c = LocalMsColors.current
     val shape = RoundedCornerShape(16.dp)
-    Row(
-        Modifier
-            .fillMaxWidth()
+    Column(
+        modifier
             .clip(shape)
             .background(c.surface)
-            .border(1.dp, if (current) c.turquoise else c.hairline, shape)
-            .padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .border(if (current) 1.5.dp else 1.dp, if (current) c.turquoise else c.hairline, shape)
+            .padding(12.dp),
     ) {
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(tier.label, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                if (current) Text("Current", color = c.turquoise, fontSize = 12.sp)
-            }
-            Text(
-                "%,d words / week · %s".format(tier.weeklyLimit, TierPerks[tier].orEmpty()),
-                color = c.textDim,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                if (tier.priceUsd == 0) "Free" else "$${tier.priceUsd}/mo",
-                color = c.text,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            if (upgrade) {
+        // Fixed height so the "Current" chip doesn't push this card's price below its neighbour's.
+        Row(Modifier.height(22.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(tier.label, color = c.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            if (current) {
                 Text(
-                    "Upgrade",
-                    color = Color.Black,
-                    fontSize = 13.sp,
+                    "Current",
+                    color = c.turquoise,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
-                        .padding(top = 6.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(c.turquoise)
-                        .clickable(onClick = onClick)
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(c.turquoise.copy(alpha = 0.14f))
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
                 )
             }
         }
+        Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp)) {
+            Text("$${tier.priceUsd}", color = c.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(
+                if (tier.priceUsd == 0) " forever" else " /mo",
+                color = c.textDim,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(bottom = 3.dp),
+            )
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            perks(tier).forEach { (label, included) -> PerkRow(label, included) }
+        }
+        Spacer(Modifier.height(10.dp))
+        when {
+            upgrade -> Box(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 40.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(c.turquoise)
+                    .clickable(onClick = onClick),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Upgrade", color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+            current -> Box(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 40.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(c.turquoise.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Current plan", color = c.turquoise, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+            else -> Spacer(Modifier.height(40.dp))
+        }
+    }
+}
+
+@Composable
+private fun PerkRow(label: String, included: Boolean) {
+    val c = LocalMsColors.current
+    Row(verticalAlignment = Alignment.Top) {
+        Box(
+            Modifier
+                .padding(top = 1.dp)
+                .size(15.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (included) PerkGreen.copy(alpha = 0.16f) else c.surface2),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                if (included) Icons.Filled.Check else Icons.Filled.Close,
+                contentDescription = if (included) "Included" else "Not included",
+                tint = if (included) PerkGreen else c.textDim,
+                modifier = Modifier.size(10.dp),
+            )
+        }
+        Text(
+            label,
+            color = if (included) c.text else c.textDim.copy(alpha = 0.7f),
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            modifier = Modifier.padding(start = 6.dp),
+        )
     }
 }

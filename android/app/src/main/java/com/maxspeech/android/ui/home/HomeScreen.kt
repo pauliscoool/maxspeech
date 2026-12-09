@@ -122,7 +122,6 @@ fun HomeScreen(
     onCopy: (String) -> Unit,
     onDelete: (Long) -> Unit,
     onRetranscribe: (Long) -> Unit,
-    onRetryFailed: (Long) -> Unit,
 ) {
     val c = LocalMsColors.current
     val clip = LocalClipboardManager.current
@@ -363,7 +362,7 @@ fun HomeScreen(
         }
         if (failedCount > 0 && !failedOnly) {
             Text(
-                "$failedCount failed — tap Failed to review & retry",
+                "$failedCount failed — tap Failed to review & retranscribe",
                 color = c.textDim,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(top = 8.dp),
@@ -402,7 +401,6 @@ fun HomeScreen(
                         },
                         onRequestDelete = { pendingDelete = row },
                         onRetranscribe = { onRetranscribe(row.id) },
-                        onRetryFailed = { onRetryFailed(row.id) },
                     )
                 }
             }
@@ -414,7 +412,7 @@ fun HomeScreen(
                 preview = target.text,
                 onRetranscribe = {
                     pendingDelete = null
-                    if (target.failed) onRetryFailed(target.id) else onRetranscribe(target.id)
+                    onRetranscribe(target.id)
                 },
                 onCancel = { pendingDelete = null },
                 onDelete = {
@@ -556,7 +554,6 @@ private fun HistoryRow(
     onCopy: () -> Unit,
     onRequestDelete: () -> Unit,
     onRetranscribe: () -> Unit,
-    onRetryFailed: () -> Unit,
 ) {
     val c = LocalMsColors.current
     var menuOpen by remember { mutableStateOf(false) }
@@ -577,7 +574,7 @@ private fun HistoryRow(
             }
             Text(
                 row.text,
-                color = if (row.failed) c.textDim else c.text,
+                color = c.text,
                 fontSize = 15.sp,
                 lineHeight = 21.sp,
                 maxLines = 8,
@@ -593,31 +590,30 @@ private fun HistoryRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (!row.failed) {
-                    Text(
-                        "Copy",
-                        color = c.text,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(18.dp))
-                            .border(1.dp, c.hairline, RoundedCornerShape(18.dp))
-                            .clickable(onClick = onCopy)
-                            .padding(horizontal = 16.dp, vertical = 7.dp),
-                    )
-                }
+                Text(
+                    "Copy",
+                    color = c.text,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(18.dp))
+                        .border(1.dp, c.hairline, RoundedCornerShape(18.dp))
+                        .clickable(onClick = onCopy)
+                        .padding(horizontal = 16.dp, vertical = 7.dp),
+                )
                 Spacer(Modifier.weight(1f))
                 if (row.failed) {
+                    // Failed or cut-off dictation: re-send its saved recording, entry updates in place.
                     Text(
-                        "Retry",
-                        color = Color.White,
-                        fontSize = 12.sp,
+                        "Retranscribe",
+                        color = Orange,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Orange)
-                            .clickable(onClick = onRetryFailed)
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                            .clip(RoundedCornerShape(18.dp))
+                            .border(1.5.dp, Orange, RoundedCornerShape(18.dp))
+                            .clickable(onClick = onRetranscribe)
+                            .padding(horizontal = 16.dp, vertical = 7.dp),
                     )
                 }
                 Box {
@@ -631,30 +627,20 @@ private fun HistoryRow(
                         expanded = menuOpen,
                         onDismissRequest = { menuOpen = false },
                     ) {
-                        if (!row.failed) {
-                            DropdownMenuItem(
-                                text = { Text("Retranscribe") },
-                                onClick = {
-                                    menuOpen = false
-                                    onRetranscribe()
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Copy") },
-                                onClick = {
-                                    menuOpen = false
-                                    onCopy()
-                                },
-                            )
-                        } else {
-                            DropdownMenuItem(
-                                text = { Text("Retry") },
-                                onClick = {
-                                    menuOpen = false
-                                    onRetryFailed()
-                                },
-                            )
-                        }
+                        DropdownMenuItem(
+                            text = { Text("Retranscribe") },
+                            onClick = {
+                                menuOpen = false
+                                onRetranscribe()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Copy") },
+                            onClick = {
+                                menuOpen = false
+                                onCopy()
+                            },
+                        )
                         DropdownMenuItem(
                             text = { Text("Delete") },
                             onClick = {

@@ -40,7 +40,7 @@ class LatencyBenchmarkTest {
                 .launchIn(kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default))
             val agent = AgentEnhanceClient(app.assets)
             val openStart = SystemClock.elapsedRealtime()
-            stt.connect(keys, "en", emptyList())
+            stt.connect(keys, "en", emptyList(), emptyList())
             val session = agent.prewarm(keys, AgentEnhanceClient.CleanupContext("casual", "Messages", emptyList(), false))
             assertTrue("deepgram open", stt.awaitOpen(5_000))
             val openMs = SystemClock.elapsedRealtime() - openStart
@@ -57,7 +57,7 @@ class LatencyBenchmarkTest {
                 .also { b -> samples.forEach { b.putShort(it) } }.array()
             val batch = ioScope.async {
                 val t0 = SystemClock.elapsedRealtime()
-                val text = stt.transcribeBatch(pcmBytes, keys, "en", emptyList())
+                val text = stt.transcribeBatch(pcmBytes, keys, "en", emptyList(), emptyList())
                 text to (SystemClock.elapsedRealtime() - t0)
             }
             val complete = stt.finishAndFlush()

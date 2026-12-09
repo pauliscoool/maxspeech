@@ -268,7 +268,6 @@ fun MaxSpeechRoot(vm: AppViewModel) {
                                             onCopy = vm::copied,
                                             onDelete = vm::deleteHistory,
                                             onRetranscribe = vm::retranscribe,
-                                            onRetryFailed = vm::retryFailedHistory,
                                         )
                                         Tab.Style -> StyleScreen(
                                             settings = state.settings,
@@ -382,6 +381,7 @@ fun MaxSpeechRoot(vm: AppViewModel) {
                     }
                 }
             }
+            UpdateBar(Modifier.align(Alignment.TopCenter))
             ThemeWipe(state.settings.theme)
             SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(bottom = 100.dp))
         }
