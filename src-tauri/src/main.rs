@@ -315,6 +315,9 @@ async fn set_setting(app: tauri::AppHandle, key: String, value: String) -> Resul
     if free_tier && key == "stt_multilingual" && value == "true" {
         return Err("Multilingual requires Starter or higher.".into());
     }
+    if key == "use_local_model" && value == "true" && !store.fast_speech_allowed() {
+        return Err("Maximus Fast Speech comes with any paid plan.".into());
+    }
     if key == "use_local_model" && value == "true" && !local_models::status().installed {
         return Err("Download the local model first.".into());
     }
@@ -898,7 +901,9 @@ async fn remake_core(
         .collect();
     let keyterms = stt::deepgram::merge_keyterms(dict_terms.clone());
     // On-device mode keeps the recording on this machine, same as the live dictation path.
-    let local_only = store.get_setting("use_local_model").ok().flatten().as_deref() == Some("true")
+    let local_only = store.fast_speech_allowed()
+        && (store.is_local_account()
+            || store.get_setting("use_local_model").ok().flatten().as_deref() == Some("true"))
         && local_stt::usable(std::slice::from_ref(&language));
     let text = if local_only {
         let pcm = recording::read_wav_i16(std::path::Path::new(&wav_path)).map_err(|e| e.to_string())?;

@@ -35,7 +35,7 @@ export function planPerks(tier: PlanTier): Perk[] {
     { label: PLAN_OPTIONS.find((o) => o.tier === tier)?.limit ?? "", included: true },
     { label: `Up to ${maxTakeMinutes(tier)} min per recording`, included: true },
     { label: "AI cleanup", included: true },
-    { label: "On-device model, works offline", included: true },
+    { label: "Maximus Fast Speech, works offline", included: paid },
     { label: "Multilingual dictation", included: paid },
     { label: "Cloud history sync", included: tier === "max" },
   ];

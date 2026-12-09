@@ -19,7 +19,7 @@ const LOCAL_USER: AuthUser = {
   id: "local-user",
   email: "local@maxspeech.app",
   username: "Local",
-  planTier: "pro",
+  planTier: "free",
   local: true,
 };
 
@@ -34,7 +34,7 @@ function readLocalUser(): AuthUser | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as AuthUser;
     if (!parsed?.id || !parsed.local) return null;
-    return { ...LOCAL_USER, ...parsed, local: true };
+    return { ...LOCAL_USER, ...parsed, planTier: "free", local: true };
   } catch {
     return null;
   }
@@ -241,7 +241,7 @@ export async function signIn(
   if (error) {
     const msg = error.message.toLowerCase();
     if (msg.includes("invalid login") || msg.includes("invalid credentials")) {
-      throw new Error("Wrong email or password. Or use Continue locally below.");
+      throw new Error("Wrong email or password.");
     }
     throw new Error(error.message);
   }

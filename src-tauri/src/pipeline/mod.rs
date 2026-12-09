@@ -343,6 +343,22 @@ pub fn start_dictation(app: &tauri::AppHandle) {
         }
     }
 
+    // Local account is Fast Speech only (never the cloud keys); it needs a paid plan and the model.
+    if let Some(store) = app.try_state::<Store>().filter(|s| s.is_local_account()) {
+        let body = if !store.fast_speech_allowed() {
+            Some("Maximus Fast Speech comes with any paid plan. Sign in to use the cloud.")
+        } else if !crate::local_models::status().installed {
+            Some("Download Maximus Fast Speech in Settings to dictate on this device.")
+        } else {
+            None
+        };
+        if let Some(body) = body {
+            recovery::notify(app, "Maximus Fast Speech", body);
+            *state.active.lock().unwrap() = false;
+            return;
+        }
+    }
+
     let session_id = {
         let mut gen = state.session_gen.lock().unwrap();
         *gen = gen.wrapping_add(1);
@@ -429,13 +445,19 @@ pub fn start_dictation(app: &tauri::AppHandle) {
     log::info!("STT language={language} hints={language_hints:?} multilingual={multilingual} selected={languages:?}");
     let language_for_pipeline = language.clone();
     // On-device speech: the user's switch, or the automatic fallback when the cloud is unreachable.
-    let local_ok = crate::local_stt::usable(&languages);
+    let local_ok = app
+        .try_state::<Store>()
+        .map(|s| s.fast_speech_allowed())
+        .unwrap_or(false)
+        && crate::local_stt::usable(&languages);
     let local_first = local_ok
         && app
             .try_state::<Store>()
-            .and_then(|s| s.get_setting("use_local_model").ok().flatten())
-            .as_deref()
-            == Some("true");
+            .map(|s| {
+                s.is_local_account()
+                    || s.get_setting("use_local_model").ok().flatten().as_deref() == Some("true")
+            })
+            .unwrap_or(false);
     if local_ok {
         crate::local_stt::prewarm();
     }

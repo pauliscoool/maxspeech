@@ -356,6 +356,26 @@ impl Store {
         Ok(())
     }
 
+    /// "Continue locally" has no identity, so it never reaches the cloud speech/AI keys.
+    pub fn is_local_account(&self) -> bool {
+        self.get_setting("account_email")
+            .ok()
+            .flatten()
+            .map(|e| crate::plan::is_local_account_email(&e))
+            .unwrap_or(false)
+    }
+
+    /// Maximus Fast Speech (the on-device engine) is a paid-plan feature; the owner always has it.
+    pub fn fast_speech_allowed(&self) -> bool {
+        let owner = self
+            .get_setting("account_email")
+            .ok()
+            .flatten()
+            .map(|e| crate::plan::is_owner_email(&e))
+            .unwrap_or(false);
+        owner || self.get_plan_tier() != crate::plan::PlanTier::Free
+    }
+
     pub fn get_plan_status(&self) -> Result<crate::plan::PlanStatus, rusqlite::Error> {
         let tier = self.get_plan_tier();
         let words_used = self.words_this_week()?;

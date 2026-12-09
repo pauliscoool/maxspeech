@@ -918,7 +918,7 @@ export default function SettingsPage({
             <div className="settings-row-text">
               <div className="settings-row-title">Max recording</div>
               <div className="settings-row-desc">
-                Per recording on your plan. On-device: 5 minutes.
+                Per recording on your plan. Fast Speech: 5 minutes.
               </div>
             </div>
             <span className="text-sm text-[var(--ms-turquoise)] font-medium shrink-0">
@@ -1140,8 +1140,11 @@ function LocalModelSection() {
   const [done, setDone] = useState(0);
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [paid, setPaid] = useState(false);
 
   const refresh = async () => {
+    const plan = await invoke<{ tier: string; daily_seconds_limit: number | null }>("get_plan_status");
+    setPaid(plan.tier !== "free" || plan.daily_seconds_limit == null);
     const s = await invoke<LocalModelStatus>("local_model_status");
     setStatus(s);
     setDone(s.installed_bytes);
@@ -1194,26 +1197,28 @@ function LocalModelSection() {
 
   return (
     <section className="space-y-2.5">
-      <h2 className="settings-section-title">On-device model</h2>
+      <h2 className="settings-section-title">Maximus Fast Speech</h2>
       <div className="settings-group">
         <SettingsToggle
-          title="Use local model"
+          title="Use Maximus Fast Speech"
           desc={
-            status.installed
-              ? "Transcribe on this PC instead of the cloud. When you're offline it's used automatically, even with this off."
-              : "Download the model below to dictate without internet."
+            !paid
+              ? "Included with any paid plan: dictate on this PC, even without internet."
+              : status.installed
+                ? "Transcribe on this PC instead of the cloud. When you're offline it's used automatically, even with this off."
+                : "Download Maximus Fast Speech below to dictate without internet."
           }
           checked={useLocal}
           onChange={() => void toggle()}
-          disabled={!status.installed}
+          disabled={!paid || !status.installed}
         />
         <div className="settings-row settings-row-stack">
           <div className="settings-row-text">
             <div className="settings-row-title">Model files · {mb(status.total_bytes)}</div>
             <div className="settings-row-desc">
-              Parakeet v3 speech model: English and 24 European languages (including Russian,
-              Ukrainian and Bulgarian). Your dictionary, snippets and style still apply. Other
-              languages keep using the cloud. Checked before use.
+              English and 24 European languages (including Russian, Ukrainian and Bulgarian). Your
+              dictionary, snippets and style still apply. Other languages keep using the cloud.
+              Checked before use.
             </div>
           </div>
           {downloading ? (
@@ -1232,7 +1237,7 @@ function LocalModelSection() {
             <button type="button" className="btn-danger-soft px-4 py-2 text-xs self-start" onClick={() => setConfirmDelete(true)}>
               Delete ({mb(status.total_bytes)})
             </button>
-          ) : (
+          ) : !paid ? null : (
             <button type="button" className="btn-primary px-4 py-2 text-xs self-start" onClick={() => void download()}>
               {status.installed_bytes > 0
                 ? `Resume download (${mb(status.total_bytes - status.installed_bytes)} left)`
@@ -1244,8 +1249,8 @@ function LocalModelSection() {
       </div>
       <ConfirmModal
         open={confirmDelete}
-        title="Delete the on-device model?"
-        description={`This removes ${mb(status.total_bytes)} of speech model files from this PC. Dictation falls back to the cloud, and you can't dictate offline until you download it again.`}
+        title="Delete Maximus Fast Speech?"
+        description={`This removes ${mb(status.total_bytes)} of speech files from this PC. Dictation falls back to the cloud, and you can't dictate offline until you download it again.`}
         confirmLabel="Delete"
         destructive
         onCancel={() => setConfirmDelete(false)}

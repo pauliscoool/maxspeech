@@ -114,7 +114,7 @@ Android facts:
 
 1. **Tray-first (desktop):** Closing the main window hides to tray; do not quit the process. Quit only via tray **Quit**.
 2. **Login autostart:** Autostart launches with `--autostart`. Setting **Show window at login** (`open_window_on_launch`) defaults **off**. Manual opens always show the UI.
-3. **Local login:** Desktop auth screen has **Continue locally** — offline mode without Supabase. The newest Android requires cloud sign-in.
+3. **Maximus Fast Speech (paid):** the on-device engine is sold as **"Maximus Fast Speech"**, included in every paid plan, not Free (`Store::fast_speech_allowed`; owner always allowed). Never name the underlying model (Parakeet) in the UI, plan page or website. Free users get cloud dictation only (2 min/24 h). The desktop **Continue locally** button was removed; a stored `local@maxspeech.app` session (`Store::is_local_account`) never touches company cloud keys and needs a paid plan plus the downloaded model, else a notification. The newest Android requires cloud sign-in (Android Fast Speech gating still to do).
 4. **App tones:** Style profiles match foreground exe + optional window title; title-specific rules beat bare-exe. Seed is insert-if-missing (never overwrite user tone/enabled).
 5. **Hotkeys (Windows):** Low-level hook for modifier combos like Ctrl+Win; ignore injected keys; keep modifiers reconciled so Ctrl does not get stuck.
 6. **Mic:** Fuzzy device name matching; Bluetooth-friendly tests; live level events.
