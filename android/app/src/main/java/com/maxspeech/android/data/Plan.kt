@@ -12,6 +12,9 @@ enum class PlanTier(val key: String, val label: String, val priceUsd: Int, val w
     /** Longest single recording. Cloud: 5 min, 10 min on Pro and Max. On-device: 5 min (desktop `max_take_secs`). */
     fun maxTakeMs(local: Boolean): Long = if (!local && (this == Pro || this == Max)) 600_000L else 300_000L
 
+    /** Maximus Fast Speech (the on-device engine) comes with any paid plan. */
+    val fastSpeech: Boolean get() = this != Free
+
     companion object {
         fun parse(raw: String?): PlanTier = entries.firstOrNull { it.key == raw?.lowercase() } ?: Free
     }
@@ -52,7 +55,7 @@ object PlanCalculator {
     fun from(user: AuthUser?, wordsUsed: Int): PlanStatus {
         val tier = when {
             user?.accessToken != null && user.email.trim().lowercase() == OWNER_EMAIL -> PlanTier.Max
-            user?.local == true -> PlanTier.Pro
+            user?.local == true -> PlanTier.Free
             else -> PlanTier.parse(user?.planTier)
         }
         return PlanStatus(tier, wordsUsed, weekStartUtc())

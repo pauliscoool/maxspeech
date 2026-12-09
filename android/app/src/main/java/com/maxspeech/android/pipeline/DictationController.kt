@@ -182,7 +182,8 @@ class DictationController(
                 sessionKeys = keys
                 sessionLang = lang
                 sessionHints = hints
-                sessionLocalOk = LocalSpeech.usable(context, if (lang == "multi") hints else listOf(lang))
+                sessionLocalOk = PlanCalculator.from(auth.current(), 0).tier.fastSpeech &&
+                    LocalSpeech.usable(context, if (lang == "multi") hints else listOf(lang))
                 val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
                 sessionLocal = sessionLocalOk && (snap.useLocalModel || !isOnline(cm))
                 Log.i(TAG, "start: local=$sessionLocal localOk=$sessionLocalOk")

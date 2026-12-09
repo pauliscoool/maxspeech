@@ -187,7 +187,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             "space" -> ms.settings.setTrailingSpace(on)
-            "local" -> ms.settings.setUseLocalModel(on && LocalModels.state.value.installed)
+            "local" -> ms.settings.setUseLocalModel(
+                on && LocalModels.state.value.installed && PlanCalculator.from(ms.auth.current(), 0).tier.fastSpeech,
+            )
             "haptics" -> ms.settings.setHaptics(on)
             "sound" -> {
                 ms.settings.setSoundCue(on)

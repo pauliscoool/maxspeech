@@ -327,15 +327,15 @@ fun SettingsScreen(
                 ) {
                     Column(Modifier.weight(1f)) {
                         Text("Max recording", color = c.text)
-                        Text("Per recording on your plan. On-device: 5 minutes.", color = c.textDim, fontSize = 12.sp)
+                        Text("Per recording on your plan. Fast Speech: 5 minutes.", color = c.textDim, fontSize = 12.sp)
                     }
                     Text("${plan.tier.maxTakeMs(local = false) / 60_000} min", color = c.turquoise, fontSize = 14.sp)
                 }
             }
         }
 
-        Section("On-device model")
-        LocalModelCard(settings.useLocalModel) { onToggle("local", it) }
+        Section("Maximus Fast Speech")
+        LocalModelCard(settings.useLocalModel, plan.tier.fastSpeech) { onToggle("local", it) }
 
         // 6 — Danger zone last
         Text(
@@ -488,7 +488,7 @@ private fun ThemeCard(
 
 /** Optional on-device speech + cleanup: size before download, progress, delete; cloud stays the fallback. */
 @Composable
-private fun LocalModelCard(useLocal: Boolean, onToggle: (Boolean) -> Unit) {
+private fun LocalModelCard(useLocal: Boolean, paid: Boolean, onToggle: (Boolean) -> Unit) {
     val c = LocalMsColors.current
     val ctx = LocalContext.current
     val st by LocalModels.state.collectAsState()
@@ -498,19 +498,19 @@ private fun LocalModelCard(useLocal: Boolean, onToggle: (Boolean) -> Unit) {
     GlassSurface(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             ToggleRow(
-                "Use local model",
-                if (st.installed) {
-                    "Transcribe on this phone instead of the cloud. In airplane mode or with no signal it's used automatically, even with this off."
-                } else {
-                    "Download the model below to dictate without internet."
+                "Use Maximus Fast Speech",
+                when {
+                    !paid -> "Included with any paid plan: dictate on this phone, even without internet."
+                    st.installed -> "Transcribe on this phone instead of the cloud. In airplane mode or with no signal it's used automatically, even with this off."
+                    else -> "Download Maximus Fast Speech below to dictate without internet."
                 },
-                useLocal && st.installed,
-                enabled = st.installed,
+                paid && useLocal && st.installed,
+                enabled = paid && st.installed,
                 onChange = onToggle,
             )
             Text("Model files · ${mb(total)}", color = c.text, modifier = Modifier.padding(start = 6.dp, top = 10.dp))
             Text(
-                "Parakeet v3 speech model: English and 24 European languages (including Russian, Ukrainian and Bulgarian). Your dictionary, snippets and style still apply. Other languages keep using the cloud. Checked before use. Use Wi-Fi.",
+                "English and 24 European languages (including Russian, Ukrainian and Bulgarian). Your dictionary, snippets and style still apply. Other languages keep using the cloud. Checked before use. Use Wi-Fi.",
                 color = c.textDim,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(start = 6.dp, top = 2.dp, bottom = 10.dp),
@@ -529,7 +529,7 @@ private fun LocalModelCard(useLocal: Boolean, onToggle: (Boolean) -> Unit) {
                 st.installedBytes > 0 -> "Resume download (${mb(total - st.installedBytes)} left)"
                 else -> "Download (${mb(total)})"
             }
-            Box(
+            if (paid || st.installed || st.downloading) Box(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(28.dp))

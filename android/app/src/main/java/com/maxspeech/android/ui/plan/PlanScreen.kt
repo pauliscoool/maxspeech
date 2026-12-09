@@ -50,7 +50,7 @@ private fun perks(tier: PlanTier): List<Pair<String, Boolean>> = listOf(
     "%,d words / week".format(tier.weeklyLimit) to true,
     "Up to ${tier.maxTakeMs(local = false) / 60_000} min per recording" to true,
     "AI cleanup" to true,
-    "On-device model, works offline" to true,
+    "Maximus Fast Speech, works offline" to tier.fastSpeech,
     "Multilingual dictation" to (tier != PlanTier.Free),
     "Cloud history sync" to (tier == PlanTier.Max),
 )
