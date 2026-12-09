@@ -1,5 +1,6 @@
 package com.maxspeech.android.ui.settings
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,12 +38,52 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.maxspeech.android.R
 import com.maxspeech.android.data.SttLanguages
 import com.maxspeech.android.ui.theme.LocalMsColors
 import com.maxspeech.android.ui.theme.Turquoise
+
+private fun flagRes(code: String): Int? = when (code) {
+        "en" -> R.drawable.flag_en
+        "es" -> R.drawable.flag_es
+        "zh" -> R.drawable.flag_zh
+        "hi" -> R.drawable.flag_hi
+        "ar" -> R.drawable.flag_ar
+        "fr" -> R.drawable.flag_fr
+        "pt" -> R.drawable.flag_pt
+        "ru" -> R.drawable.flag_ru
+        "de" -> R.drawable.flag_de
+        "ja" -> R.drawable.flag_ja
+        "ko" -> R.drawable.flag_ko
+        "it" -> R.drawable.flag_it
+        "tr" -> R.drawable.flag_tr
+        "vi" -> R.drawable.flag_vi
+        "pl" -> R.drawable.flag_pl
+        "uk" -> R.drawable.flag_uk
+        "nl" -> R.drawable.flag_nl
+        "id" -> R.drawable.flag_id
+        "th" -> R.drawable.flag_th
+        "bg" -> R.drawable.flag_bg
+    else -> null
+    }
+
+/** Drawn flag (vector, see res/drawable/flag_*.xml) of the country the language is named after. */
+@Composable
+fun LanguageFlag(code: String, modifier: Modifier = Modifier) {
+    val res = flagRes(code) ?: return
+    Image(
+        painterResource(res),
+        contentDescription = null,
+        modifier = modifier
+            .size(width = 27.dp, height = 18.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .border(0.5.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(4.dp)),
+    )
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,6 +123,10 @@ fun LanguagePicker(
                 .padding(horizontal = 14.dp, vertical = 14.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    SttLanguages.ALL.map { it.code }.filter { it in selectedCodes }.ifEmpty { listOf("en") }.forEach { LanguageFlag(it) }
+                }
+                Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         if (multilingual) "Languages" else "Language",
@@ -170,6 +216,8 @@ fun LanguagePicker(
                                 .padding(horizontal = 14.dp, vertical = 13.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            LanguageFlag(lang.code)
+                            Spacer(Modifier.width(14.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     lang.label,
