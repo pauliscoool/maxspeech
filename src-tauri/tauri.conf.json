@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/nicovince/tauri/HEAD/crates/tauri-config-schema/schema.json",
   "productName": "MaxSpeech",
-  "version": "0.5.27-beta",
+  "version": "0.5.28-beta",
   "identifier": "com.maxspeech.app",
   "build": {
     "frontendDist": "../dist",
@@ -91,7 +91,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQxNTA5QTQ4NDYxQjEzMzcKUldRM0V4dEdTSnBRUWRrb3FOdlVqSVJxVmxCSEFHekQrOWhMNmlwMG93aVpwNWF3NVEySVR4czkK",
       "endpoints": [
-        "https://github.com/pauliscoool/maxspeech/releases/latest/download/latest.json"
+        "https://maxspeech.maximus-dev.com/api/update"
       ],
       "windows": {
         "installMode": "quiet"

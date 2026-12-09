@@ -242,7 +242,7 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
     };
     const boot = window.setTimeout(run, 12_000);
     // Re-check periodically and when the window becomes visible again.
-    const timer = window.setInterval(run, 6 * 60 * 60 * 1000);
+    const timer = window.setInterval(run, 30 * 60 * 1000);
     const onVis = () => {
       if (document.visibilityState === "visible") run();
     };
@@ -356,69 +356,6 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
           void refresh();
         }}
       />
-      {/* Settings already has its own About & updates card — skip shell chrome there. */}
-      {updateInfo && page !== "settings" && (
-        <div
-          className="shrink-0 px-4 py-2.5 flex items-center justify-between gap-3"
-          style={{
-            background: updateError
-              ? "rgba(239,68,68,0.12)"
-              : "var(--ms-turquoise-glow)",
-            borderBottom: "1px solid var(--ms-hairline)",
-          }}
-        >
-          <div className="min-w-0">
-            <div
-              className={`text-sm font-medium ${
-                updateError
-                  ? "text-[var(--ms-error)]"
-                  : "text-[var(--ms-turquoise)]"
-              }`}
-            >
-              {updateError
-                ? "Update failed"
-                : `Update available — v${updateInfo.version}`}
-            </div>
-            <div
-              className={`text-xs ${
-                updateError
-                  ? "text-[var(--ms-error)]"
-                  : "text-[var(--ms-text-dim)]"
-              }`}
-            >
-              {updateError ||
-                "Downloads, installs, and restarts MaxSpeech automatically"}
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {updateError ? (
-              <button
-                type="button"
-                onClick={() => void openUpdateWebsite()}
-                className="px-3.5 py-1.5 text-xs rounded-full font-semibold text-[var(--ms-text)] hover:text-[var(--ms-hover-fg)] transition-colors"
-                style={{ background: "var(--ms-fill-muted)" }}
-              >
-                Open website
-              </button>
-            ) : null}
-            <button
-              onClick={applyUpdate}
-              disabled={updating}
-              className="btn-primary px-3.5 py-1.5 text-xs disabled:opacity-70"
-            >
-              {updating
-                ? updatePct != null && updatePct >= 100
-                  ? "Restarting…"
-                  : updatePct != null
-                    ? `${updatePct}%`
-                    : "Restarting…"
-                : updateError
-                  ? "Try again"
-                  : "Update now"}
-            </button>
-          </div>
-        </div>
-      )}
       <div className="flex flex-1 min-h-0 overflow-hidden">
       <aside
         className="w-[168px] shrink-0 bg-[var(--ms-bg-soft)] flex flex-col min-h-0 h-full relative overflow-visible"
@@ -507,42 +444,76 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
               onOpen={toggleAccountMenu}
             />
           </div>
-          {updateInfo && (
-            <button
-              onClick={applyUpdate}
-              disabled={updating}
-              className="w-full mt-2 text-left p-3 rounded-2xl bg-[var(--ms-turquoise-glow)] hover:brightness-110 transition-all disabled:opacity-70"
-            >
-              <div className="text-xs font-medium text-[var(--ms-turquoise)]">
-                {updating
-                  ? updatePct != null
-                    ? `Updating… ${updatePct}%`
-                    : "Updating…"
-                  : "Update available"}
-              </div>
-              <div
-                className={`text-[11px] mt-1 ${
-                  updateError
-                    ? "text-[var(--ms-error)]"
-                    : "text-[var(--ms-text-dim)]"
-                }`}
-              >
-                {updateError
-                  ? "Update failed — tap to retry, or install from the website"
-                  : updating
-                    ? updatePct != null && updatePct >= 100
-                      ? "Restarting…"
-                      : updatePct != null
-                        ? `Downloading… ${updatePct}%`
-                        : "Restarting…"
-                    : `v${updateInfo.version} — tap to install`}
-              </div>
-            </button>
-          )}
         </div>
       </aside>
 
-      <main className="flex-1 min-w-0 mt-[34px] overflow-y-auto page-enter" key={page}>
+      {/* 34px = the custom title bar, which floats over this column. */}
+      <div className="flex-1 min-w-0 mt-[34px] flex flex-col">
+      {/* Settings already has its own About & updates card — skip shell chrome there. */}
+      {updateInfo && page !== "settings" && (
+        <div
+          role="status"
+          className="shrink-0 px-4 py-2.5 flex items-center justify-between gap-3"
+          style={{
+            background: updateError
+              ? "rgba(239,68,68,0.12)"
+              : "var(--ms-turquoise-glow)",
+            borderBottom: "1px solid var(--ms-hairline)",
+          }}
+        >
+          <div className="min-w-0">
+            <div
+              className={`text-sm font-medium ${
+                updateError
+                  ? "text-[var(--ms-error)]"
+                  : "text-[var(--ms-turquoise)]"
+              }`}
+            >
+              {updateError
+                ? "Update failed"
+                : `Update available — v${updateInfo.version}`}
+            </div>
+            <div
+              className={`text-xs ${
+                updateError
+                  ? "text-[var(--ms-error)]"
+                  : "text-[var(--ms-text-dim)]"
+              }`}
+            >
+              {updateError ||
+                "Downloads, installs, and restarts MaxSpeech automatically"}
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {updateError ? (
+              <button
+                type="button"
+                onClick={() => void openUpdateWebsite()}
+                className="px-3.5 py-1.5 text-xs rounded-full font-semibold text-[var(--ms-text)] hover:text-[var(--ms-hover-fg)] transition-colors"
+                style={{ background: "var(--ms-fill-muted)" }}
+              >
+                Open website
+              </button>
+            ) : null}
+            <button
+              onClick={applyUpdate}
+              disabled={updating}
+              className="btn-primary px-3.5 py-1.5 text-xs disabled:opacity-70"
+            >
+              {updating
+                ? updatePct != null && updatePct >= 100
+                  ? "Restarting…"
+                  : updatePct != null
+                    ? `${updatePct}%`
+                    : "Restarting…"
+                : updateError
+                  ? "Try again"
+                  : "Update now"}
+            </button>
+          </div>
+        </div>
+      )}
+      <main className="flex-1 min-h-0 overflow-y-auto page-enter" key={page}>
         <Suspense
           fallback={
             <div className="flex items-center justify-center p-16">
@@ -589,6 +560,7 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
         )}
         </Suspense>
       </main>
+      </div>
       </div>
       </div>
     </div>
