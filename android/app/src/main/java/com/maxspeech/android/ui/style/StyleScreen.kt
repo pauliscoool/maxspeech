@@ -60,6 +60,7 @@ import com.maxspeech.android.data.StyleGroups
 import com.maxspeech.android.ui.components.GlassSurface
 import com.maxspeech.android.ui.theme.DisplayLarge
 import com.maxspeech.android.ui.theme.LocalMsColors
+import com.maxspeech.android.ui.theme.msBackdrop
 import com.maxspeech.android.ui.theme.TitleSmall
 import com.maxspeech.android.ui.theme.Turquoise
 
@@ -108,7 +109,7 @@ fun StyleScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(c.bg)
+            .msBackdrop(c)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)

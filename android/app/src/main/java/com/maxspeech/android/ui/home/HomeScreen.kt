@@ -95,6 +95,7 @@ import com.maxspeech.android.data.StyleGroupId
 import com.maxspeech.android.ui.components.SurfaceCard
 import com.maxspeech.android.ui.theme.DisplayLarge
 import com.maxspeech.android.ui.theme.LocalMsColors
+import com.maxspeech.android.ui.theme.msBackdrop
 import com.maxspeech.android.ui.theme.Orange
 import com.maxspeech.android.ui.theme.Turquoise
 import java.text.SimpleDateFormat
@@ -122,6 +123,7 @@ fun HomeScreen(
     onCopy: (String) -> Unit,
     onDelete: (Long) -> Unit,
     onRetranscribe: (Long) -> Unit,
+    showBack: Boolean = false,
 ) {
     val c = LocalMsColors.current
     val clip = LocalClipboardManager.current
@@ -173,18 +175,20 @@ fun HomeScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(c.bg)
+            .msBackdrop(c)
             .statusBarsPadding()
             .imePadding()
             .verticalScroll(scroll)
             .padding(horizontal = 20.dp)
             .padding(top = 8.dp, bottom = 120.dp),
     ) {
-        IconButton(
-            onClick = { (ctx as? Activity)?.moveTaskToBack(true) },
-            modifier = Modifier.size(40.dp),
-        ) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = c.text)
+        if (showBack) {
+            IconButton(
+                onClick = { (ctx as? Activity)?.moveTaskToBack(true) },
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = c.text)
+            }
         }
         Spacer(Modifier.height(8.dp))
 
@@ -202,53 +206,16 @@ fun HomeScreen(
 
         Spacer(Modifier.height(22.dp))
         // Compact toolbar: search expands on the left with a jump-slide; filter on the right.
-        val searchJump = remember { Animatable(0f) }
-        val searchScale = remember { Animatable(1f) }
-        LaunchedEffect(searchOpen) {
-            searchJump.snapTo(0f)
-            searchScale.snapTo(1f)
-            launch {
-                searchJump.animateTo(
-                    -10f,
-                    spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 900f),
-                )
-                searchJump.animateTo(
-                    0f,
-                    spring(dampingRatio = 0.38f, stiffness = 480f),
-                )
-            }
-            launch {
-                searchScale.animateTo(
-                    1.08f,
-                    spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 800f),
-                )
-                searchScale.animateTo(
-                    1f,
-                    spring(dampingRatio = 0.45f, stiffness = 520f),
-                )
-            }
-        }
         Row(
             Modifier
                 .fillMaxWidth()
                 .bringIntoViewRequester(searchBringer)
                 .onSizeChanged { searchRowHeight = it.height }
-                .animateContentSize(
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = 380f,
-                    ),
-                ),
+                .animateContentSize(animationSpec = tween(260, easing = FastOutSlowInEasing)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SurfaceCard(
-                modifier = Modifier
-                    .then(if (searchOpen) Modifier.weight(1f) else Modifier)
-                    .graphicsLayer {
-                        translationY = searchJump.value
-                        scaleX = searchScale.value
-                        scaleY = searchScale.value
-                    },
+                modifier = Modifier.then(if (searchOpen) Modifier.weight(1f) else Modifier),
                 shape = RoundedCornerShape(percent = 50),
             ) {
                 Row(
@@ -268,10 +235,7 @@ fun HomeScreen(
                                 (
                                     fadeIn(tween(160)) +
                                         expandHorizontally(
-                                            animationSpec = spring(
-                                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                                stiffness = 500f,
-                                            ),
+                                            animationSpec = tween(220, easing = FastOutSlowInEasing),
                                             expandFrom = Alignment.Start,
                                         )
                                     ) togetherWith (
@@ -295,10 +259,7 @@ fun HomeScreen(
                         visible = searchOpen,
                         modifier = Modifier.weight(1f),
                         enter = expandHorizontally(
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = 420f,
-                            ),
+                            animationSpec = tween(240, easing = FastOutSlowInEasing),
                             expandFrom = Alignment.Start,
                         ) + fadeIn(tween(180)),
                         exit = shrinkHorizontally(

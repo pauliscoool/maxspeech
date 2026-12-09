@@ -80,6 +80,7 @@ import com.maxspeech.android.ui.components.PageEnterSpec
 import com.maxspeech.android.ui.style.StyleGroupsSetupPane
 import com.maxspeech.android.ui.theme.DisplayLarge
 import com.maxspeech.android.ui.theme.LocalMsColors
+import com.maxspeech.android.ui.theme.msBackdrop
 import com.maxspeech.android.ui.theme.Orange
 import com.maxspeech.android.ui.theme.Turquoise
 import kotlinx.coroutines.delay
@@ -138,7 +139,7 @@ fun OnboardingScreen(
         if (info != null && step == 1 && mode != AuthMode.SignIn) mode = AuthMode.SignIn
     }
 
-    Box(Modifier.fillMaxSize().background(c.bg)) {
+    Box(Modifier.fillMaxSize().msBackdrop(c)) {
         Column(
             Modifier
                 .fillMaxSize()

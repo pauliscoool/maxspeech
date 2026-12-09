@@ -39,10 +39,20 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
     private var uiReady = false
+    private var openedFromOtherApp by mutableStateOf(false)
+
+    private fun isExternalLaunch(i: Intent?) =
+        i != null && !(i.action == Intent.ACTION_MAIN && i.hasCategory(Intent.CATEGORY_LAUNCHER))
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openedFromOtherApp = isExternalLaunch(intent)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         try {
+            openedFromOtherApp = isExternalLaunch(intent)
             enableEdgeToEdge()
             WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false
             val crashFile = crashFile()
@@ -90,7 +100,7 @@ class MainActivity : ComponentActivity() {
                         clearCrash()
                         startFloatingMic()
                     }
-                    MaxSpeechRoot(vm)
+                    MaxSpeechRoot(vm, openedFromOtherApp)
                 }
             }
         } catch (t: Throwable) {

@@ -25,6 +25,7 @@ import com.maxspeech.android.BuildConfig
 import com.maxspeech.android.ui.components.GlassSurface
 import com.maxspeech.android.ui.theme.DisplayLarge
 import com.maxspeech.android.ui.theme.LocalMsColors
+import com.maxspeech.android.ui.theme.msBackdrop
 import com.maxspeech.android.ui.theme.TitleSmall
 
 @Composable
@@ -37,7 +38,7 @@ fun AboutScreen() {
     Column(
         Modifier
             .fillMaxSize()
-            .background(c.bg)
+            .msBackdrop(c)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
@@ -55,23 +56,20 @@ fun AboutScreen() {
         GlassSurface(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(8.dp)) {
                 AboutRow("Version", BuildConfig.VERSION_NAME)
-                AboutRow("Website", "maxspeech.vercel.app") {
-                    open("https://maxspeech.vercel.app")
+                AboutRow("Website", "maxspeech.maximus-dev.com") {
+                    open("https://maxspeech.maximus-dev.com")
                 }
                 AboutRow("Android install", "Sideload guide") {
-                    open("https://maxspeech.vercel.app/android")
+                    open("https://maxspeech.maximus-dev.com/android")
                 }
                 AboutRow("Desktop app", "Windows download") {
-                    open("https://maxspeech.vercel.app")
+                    open("https://maxspeech.maximus-dev.com")
                 }
                 AboutRow("Terms", "Terms of Service") {
-                    open("https://maxspeech.vercel.app/terms.html")
+                    open("https://maxspeech.maximus-dev.com/terms")
                 }
                 AboutRow("Privacy", "Privacy Policy") {
-                    open("https://maxspeech.vercel.app/privacy.html")
-                }
-                AboutRow("GitHub", "pauliscoool/maxspeech") {
-                    open("https://github.com/pauliscoool/maxspeech")
+                    open("https://maxspeech.maximus-dev.com/privacy")
                 }
             }
         }

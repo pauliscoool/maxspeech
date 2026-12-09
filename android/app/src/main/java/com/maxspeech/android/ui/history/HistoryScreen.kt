@@ -35,6 +35,7 @@ import com.maxspeech.android.ui.components.GlassChip
 import com.maxspeech.android.ui.components.GlassSurface
 import com.maxspeech.android.ui.theme.DisplayLarge
 import com.maxspeech.android.ui.theme.LocalMsColors
+import com.maxspeech.android.ui.theme.msBackdrop
 
 @Composable
 fun HistoryScreen(
@@ -50,7 +51,7 @@ fun HistoryScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(c.bg)
+            .msBackdrop(c)
             .statusBarsPadding()
             .padding(horizontal = 20.dp)
             .padding(top = 12.dp, bottom = 8.dp),

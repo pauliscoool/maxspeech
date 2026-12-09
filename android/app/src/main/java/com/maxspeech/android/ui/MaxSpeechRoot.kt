@@ -57,6 +57,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -90,6 +92,7 @@ import com.maxspeech.android.ui.settings.SettingsScreen
 import com.maxspeech.android.ui.style.StyleScreen
 import com.maxspeech.android.ui.theme.DisplayLarge
 import com.maxspeech.android.ui.theme.LocalMsColors
+import com.maxspeech.android.ui.theme.msBackdrop
 import com.maxspeech.android.ui.theme.MaxSpeechTheme
 import com.maxspeech.android.ui.theme.Orange
 import com.maxspeech.android.ui.theme.Turquoise
@@ -102,7 +105,7 @@ enum class Tab { Home, Style, Settings, About }
 private enum class SettingsSub { Main, MicLook, Plan }
 
 @Composable
-fun MaxSpeechRoot(vm: AppViewModel) {
+fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
     val state by vm.state.collectAsStateWithLifecycle()
     MaxSpeechTheme(state.settings.theme, state.settings.glassAlpha, state.settings.blurStrength) {
         val ctx = LocalContext.current
@@ -175,7 +178,7 @@ fun MaxSpeechRoot(vm: AppViewModel) {
             }
         }
 
-        Box(Modifier.fillMaxSize().background(LocalMsColors.current.bg)) {
+        Box(Modifier.fillMaxSize().msBackdrop(LocalMsColors.current)) {
             when {
                 !state.ready -> {
                     SplashPane {
@@ -249,6 +252,7 @@ fun MaxSpeechRoot(vm: AppViewModel) {
                                 PageSlide(tab, Modifier.fillMaxSize()) { current ->
                                     when (current) {
                                         Tab.Home -> HomeScreen(
+                                            showBack = openedFromOtherApp,
                                             name = state.user?.username ?: "there",
                                             history = state.history,
                                             wordsUsed = state.plan.wordsUsed,

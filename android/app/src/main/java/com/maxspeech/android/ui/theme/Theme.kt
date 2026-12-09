@@ -6,6 +6,11 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.foundation.background
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -137,5 +142,26 @@ fun MaxSpeechTheme(
         LocalBlurStrength provides blurStrength,
     ) {
         MaterialTheme(colorScheme = scheme, content = content)
+    }
+}
+
+/** Page background: the flat colour plus a turquoise glow top-left and an orange glow bottom-right, like the website. */
+fun Modifier.msBackdrop(c: MsColors): Modifier {
+    val strength = if (c.bg.luminance() < 0.5f) 0.24f else 0.16f
+    return background(c.bg).drawBehind {
+        drawRect(
+            Brush.radialGradient(
+                listOf(c.turquoise.copy(alpha = strength), Color.Transparent),
+                center = Offset(0f, size.height * 0.08f),
+                radius = size.width * 1.15f,
+            ),
+        )
+        drawRect(
+            Brush.radialGradient(
+                listOf(c.orange.copy(alpha = strength * 0.8f), Color.Transparent),
+                center = Offset(size.width, size.height * 0.95f),
+                radius = size.width * 1.05f,
+            ),
+        )
     }
 }

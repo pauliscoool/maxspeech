@@ -41,6 +41,7 @@ import com.maxspeech.android.data.PlanTier
 import com.maxspeech.android.ui.theme.DisplayHero
 import com.maxspeech.android.ui.theme.DisplayLarge
 import com.maxspeech.android.ui.theme.LocalMsColors
+import com.maxspeech.android.ui.theme.msBackdrop
 
 private val PerkGreen = Color(0xFF22C55E)
 
@@ -67,7 +68,7 @@ fun PlanScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(c.bg)
+            .msBackdrop(c)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)

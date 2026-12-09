@@ -14,10 +14,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.animation.core.tween
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,7 +47,7 @@ private val TIPS = listOf(
     "Add names to your Dictionary.",
 )
 
-/** Swipeable strip at the top of Home: usage, this-week stats, writing style, tips. */
+/** Strip at the top of Home that moves to the next card every 5 s; it ignores finger swipes. Shows: usage, this-week stats, writing style, tips. */
 @Composable
 fun HomeSlides(
     plan: PlanStatus,
@@ -56,10 +59,17 @@ fun HomeSlides(
 ) {
     val c = LocalMsColors.current
     val pager = rememberPagerState { 4 }
+    LaunchedEffect(pager) {
+        while (true) {
+            delay(5_000)
+            pager.animateScrollToPage((pager.currentPage + 1) % pager.pageCount, animationSpec = tween(600))
+        }
+    }
     Column(Modifier.fillMaxWidth()) {
         HorizontalPager(
             state = pager,
             pageSpacing = 12.dp,
+            userScrollEnabled = false,
             modifier = Modifier.fillMaxWidth().height(SlideHeight.dp),
         ) { page ->
             val fill = Modifier.fillMaxSize()

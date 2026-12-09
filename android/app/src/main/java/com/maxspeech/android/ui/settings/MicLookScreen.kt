@@ -60,6 +60,7 @@ import com.maxspeech.android.ui.components.KeyboardBarMaxH
 import com.maxspeech.android.ui.components.WindowsWaveform
 import com.maxspeech.android.ui.theme.DisplayLarge
 import com.maxspeech.android.ui.theme.LocalMsColors
+import com.maxspeech.android.ui.theme.msBackdrop
 import com.maxspeech.android.ui.theme.Turquoise
 import kotlin.math.roundToInt
 
@@ -97,7 +98,7 @@ fun MicLookScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(c.bg)
+            .msBackdrop(c)
             .statusBarsPadding(),
     ) {
         Row(
