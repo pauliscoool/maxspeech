@@ -75,7 +75,7 @@ export default function ConfirmModal({
             disabled={busy}
             className={`px-3.5 py-1.5 text-xs rounded-full font-semibold transition-all disabled:opacity-50 ${
               destructive
-                ? "bg-[var(--ms-error)] text-white hover:brightness-110"
+                ? "bg-[var(--ms-error)] text-white hover:brightness-110 hover:shadow-[0_0_0_3px_rgba(239,68,68,0.25)]"
                 : "btn-primary"
             }`}
           >

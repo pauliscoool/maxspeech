@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MaxSpeech logo concepts</title>
+<style>
+  :root { --bg:#09090b; --card:#18181b; --line:rgba(255,255,255,.07); --text:#f4f4f5; --dim:#a1a1aa; --cyan:#2dd4bf; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 "Inter","Segoe UI",system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
+  header { max-width:1180px; margin:0 auto; padding:40px 24px 8px; }
+  h1 { font-size:22px; margin:0 0 6px; letter-spacing:-.01em; }
+  header p { margin:0; color:var(--dim); max-width:720px; }
+  .bar { display:flex; gap:10px; align-items:center; margin-top:16px; flex-wrap:wrap; }
+  button { font:inherit; cursor:pointer; border:0; border-radius:999px; padding:10px 16px; min-height:40px; }
+  .ghost { background:#27272a; color:var(--text); }
+  .primary { background:linear-gradient(135deg,#5eead4,#06b6d4); color:#041016; font-weight:600; }
+  button:focus { outline:none; }
+  button:focus-visible { box-shadow:0 0 0 2px rgba(34,211,238,.5); }
+  .grid { max-width:1180px; margin:0 auto; padding:24px; display:grid; gap:18px; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); }
+  .card { background:var(--card); border-radius:22px; padding:22px; position:relative; border:1px solid var(--line); transition:border-color .25s, transform .25s; }
+  .card:hover { transform:translateY(-2px); }
+  .card.selected { border-color:rgba(34,211,238,.6); box-shadow:0 0 0 1px rgba(34,211,238,.25), 0 10px 40px rgba(34,211,238,.08); }
+  .badge { position:absolute; top:18px; right:18px; font-size:11px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:#041016; background:var(--cyan); padding:3px 9px; border-radius:999px; }
+  .num { color:var(--dim); font-size:12px; font-weight:600; letter-spacing:.06em; }
+  .hero { display:flex; justify-content:center; padding:18px 0 14px; }
+  .hero svg { width:168px; height:168px; overflow:visible; }
+  .sizes { display:flex; align-items:center; justify-content:center; gap:18px; padding-bottom:14px; }
+  .sizes svg { overflow:visible; }
+  .mock { display:flex; align-items:center; gap:9px; background:#111113; border-radius:14px; padding:12px 14px; margin-bottom:14px; }
+  .mock svg { width:34px; height:34px; overflow:visible; flex-shrink:0; }
+  .word { font-weight:600; font-size:14px; letter-spacing:-.01em; display:inline-flex; }
+  .word span { display:inline-block; transition:transform .35s cubic-bezier(.3,1.6,.5,1), color .35s; }
+  .card:hover .word span { transform:translateY(-2px); color:#99f6e4; }
+  .sub { font-size:10px; color:var(--dim); }
+  h2 { margin:0 0 4px; font-size:16px; }
+  .desc { color:var(--dim); margin:0 0 14px; min-height:42px; }
+  .glow { transition:opacity .5s ease; }
+  .card:hover .glow, body.playall .glow { opacity:.95; }
+  .toast { position:fixed; left:50%; bottom:24px; transform:translate(-50%,20px); opacity:0; background:#27272a; padding:12px 18px; border-radius:999px; transition:.3s; pointer-events:none; max-width:90vw; }
+  .toast.show { opacity:1; transform:translate(-50%,0); }
+  footer { max-width:1180px; margin:0 auto; padding:0 24px 48px; color:var(--dim); font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>MaxSpeech logo concepts</h1>
+  <p>Six directions, all cyan on near-black, glow kept but toned down. Hover a card to play its animation (that's the hover animation in the app's top-left). Pick one with <b>Select &amp; copy</b>, then paste the copied line to Claude.</p>
+  <div class="bar">
+    <button class="ghost" id="playall">Play all</button>
+    <span class="sub" id="picked">Nothing selected yet. #1 is in the app now.</span>
+  </div>
+</header>
+<main class="grid" id="grid"></main>
+<footer>Live in the app now: concept 1, Orbit. Sizes shown: 168, 64, 40 and 28 px, plus the sidebar row.</footer>
+<div class="toast" id="toast"></div>
+
+<script>
+let uid = 0;
+const LETTERS = ["A", "g", "?", "s", "M"];
+
+function defs(id) {
+  return `
+  <radialGradient id="bg${id}" cx="50%" cy="36%" r="78%"><stop offset="0" stop-color="#12231f"/><stop offset="1" stop-color="#060a09"/></radialGradient>
+  <radialGradient id="glow${id}" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#2dd4bf" stop-opacity=".55"/><stop offset="1" stop-color="#2dd4bf" stop-opacity="0"/></radialGradient>
+  <linearGradient id="cap${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0fdfa"/><stop offset=".45" stop-color="#5eead4"/><stop offset="1" stop-color="#0d9488"/></linearGradient>
+  <radialGradient id="warm${id}" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#f97316" stop-opacity=".42"/><stop offset="1" stop-color="#f97316" stop-opacity="0"/></radialGradient><clipPath id="tile${id}"><rect width="128" height="128" rx="28"/></clipPath><linearGradient id="str${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#99f6e4"/><stop offset="1" stop-color="#14b8a6"/></linearGradient>`;
+}
+function tile(id, inner, extraDefs = "") {
+  return `<svg viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
+  <defs>${defs(id)}${extraDefs}</defs>
+  <rect width="128" height="128" rx="28" fill="url(#bg${id})"/>
+  <rect x=".5" y=".5" width="127" height="127" rx="27.5" fill="none" stroke="#fff" stroke-opacity=".07"/>
+  <ellipse cx="10" cy="118" rx="74" ry="54" fill="url(#warm${id})" clip-path="url(#tile${id})"/>
+  <ellipse class="glow" cx="64" cy="58" rx="40" ry="42" fill="url(#glow${id})" opacity=".45"/>
+  ${inner}</svg>`;
+}
+const capsule = (id) => `<rect x="50" y="28" width="28" height="48" rx="14" fill="url(#cap${id})"/>
+  <path d="M57 44h14M57 51h14M57 58h14" stroke="#042f2e" stroke-opacity=".35" stroke-width="2.5" stroke-linecap="round"/>`;
+const yoke = (stroke, w = 5, extra = "") => `<path ${extra} d="M40 62v3a24 24 0 0 0 48 0v-3M64 89v11M53 100h22" fill="none" stroke="${stroke}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+
+// 1. Orbit: letters circle the mic on a tilted ring, passing behind and in front of it.
+function orbit() {
+  const id = ++uid;
+  const ring = "M17 62a47 14 0 1 0 94 0a47 14 0 1 0 -94 0";
+  const letters = LETTERS.map((ch, i) => `<text font-family="Inter,Segoe UI,sans-serif" font-weight="700" font-size="11.5" fill="#fdba74" text-anchor="middle" dominant-baseline="central" transform="rotate(16)">${ch}<animateMotion dur="7s" repeatCount="indefinite" begin="-${((i / LETTERS.length + 0.12) * 7).toFixed(2)}s" path="${ring}"/></text>`).join("");
+  const layer = (clip, op) => `<g clip-path="url(#${clip}${id})" opacity="${op}"><path d="${ring}" fill="none" stroke="#2dd4bf" stroke-opacity=".35" stroke-width="1.4"/>${letters}</g>`;
+  const extra = `<clipPath id="back${id}"><rect x="0" y="-30" width="128" height="92"/></clipPath><clipPath id="front${id}"><rect x="0" y="62" width="128" height="90"/></clipPath>`;
+  return tile(id, `<g transform="rotate(-16 64 62)">${layer("back", .38)}</g>${capsule(id)}${yoke(`url(#str${id})`)}<g transform="rotate(-16 64 62)">${layer("front", 1)}</g>`, extra);
+}
+
+// 2. Ascend: letters rise out of an outlined capsule and fade.
+function ascend() {
+  const id = ++uid;
+  const rise = LETTERS.map((ch, i) => {
+    const dx = [-14, 9, -4, 15, -10][i];
+    return `<text x="64" y="46" font-family="Inter,Segoe UI,sans-serif" font-weight="700" font-size="12" fill="#99f6e4" text-anchor="middle" opacity="${[0.9, 0.55, 0.3, 0.75, 0.4][i]}" transform="translate(${dx * 0.4} ${-[18, 10, 4, 26, 14][i]})">${ch}
+      <animateTransform attributeName="transform" type="translate" values="0 8; ${dx} -34" dur="2.8s" begin="-${i * 0.56}s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="0;1;0" dur="2.8s" begin="-${i * 0.56}s" repeatCount="indefinite"/></text>`;
+  }).join("");
+  return tile(id, `<rect x="50" y="28" width="28" height="48" rx="14" fill="#0a1418" stroke="url(#str${id})" stroke-width="5"/>${rise}${yoke(`url(#str${id})`)}`);
+}
+
+// 3. Type grille: the grille is made of tiny letters that light up in a wave.
+function grille() {
+  const id = ++uid;
+  const abc = "ABCDEFGHIJKLMNO";
+  let cells = "";
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) {
+    const ch = abc[r * 3 + c];
+    cells += `<text x="${57 + c * 7}" y="${42 + r * 7.5}" font-family="Inter,Segoe UI,sans-serif" font-weight="700" font-size="6.5" fill="#5eead4" text-anchor="middle" dominant-baseline="central" opacity=".35">${ch}<animate attributeName="opacity" values=".35;1;.35" dur="1.6s" begin="${(r * 0.14 + c * 0.05).toFixed(2)}s" repeatCount="indefinite"/></text>`;
+  }
+  return tile(id, `<rect x="50" y="28" width="28" height="48" rx="14" fill="#0a1418" stroke="url(#str${id})" stroke-width="4"/>${cells}${yoke(`url(#str${id})`)}`);
+}
+
+// 4. Ripple: solid capsule with sound arcs that pulse outward.
+function ripple() {
+  const id = ++uid;
+  const arc = (d, delay) => `<path d="${d}" fill="none" stroke="#5eead4" stroke-width="3.5" stroke-linecap="round" opacity=".55"><animate attributeName="opacity" values=".25;1;.25" dur="1.4s" begin="${delay}s" repeatCount="indefinite"/></path>`;
+  return tile(id, `${capsule(id)}${yoke(`url(#str${id})`)}
+    ${arc("M40 36q-7 10 0 20", 0)}${arc("M32 31q-11 15 0 30", 0.25)}${arc("M88 36q7 10 0 20", 0)}${arc("M96 31q11 15 0 30", 0.25)}`);
+}
+
+// 5. Monoline: one quiet white stroke, a cyan record dot. The most corporate option.
+function monoline() {
+  const id = ++uid;
+  const draw = `pathLength="1" stroke-dasharray="1" stroke-dashoffset="0"`;
+  return tile(id, `<rect ${draw} x="50" y="28" width="28" height="48" rx="14" fill="none" stroke="#e4e4e7" stroke-width="4.5"><animate attributeName="stroke-dashoffset" values="1;0;0" keyTimes="0;.6;1" dur="2.4s" begin="-2.2s" repeatCount="indefinite"/></rect>
+    ${yoke("#e4e4e7", 4.5, `${draw}`).replace("/>", `><animate attributeName="stroke-dashoffset" values="1;1;0;0" keyTimes="0;.2;.75;1" dur="2.4s" begin="-2.2s" repeatCount="indefinite"/></path>`)}
+    <circle cx="64" cy="44" r="4.5" fill="#2dd4bf"><animate attributeName="r" values="4.5;6;4.5" dur="1.2s" repeatCount="indefinite"/></circle>`);
+}
+
+// 6. Speech to text: mic on the left, lines of text typing out on the right.
+function speechText() {
+  const id = ++uid;
+  const line = (y, w, delay) => `<rect x="74" y="${y}" height="6" rx="3" width="${w}" fill="#5eead4" opacity=".8"><animate attributeName="width" values="0;${w};${w}" keyTimes="0;.4;1" dur="2.4s" begin="-${(1.6 - delay).toFixed(1)}s" repeatCount="indefinite"/></rect>`;
+  return tile(id, `<g transform="translate(-10 12) scale(.82)">${capsule(id)}${yoke(`url(#str${id})`)}</g>
+    ${line(48, 34, 0)}${line(60, 26, 0.3)}${line(72, 16, 0.6)}
+    <rect x="94" y="70" width="2.5" height="10" rx="1" fill="#f0fdfa"><animate attributeName="opacity" values="1;0;1" dur="1s" repeatCount="indefinite"/></rect>`);
+}
+
+const CONCEPTS = [
+  { name: "Orbit", fn: orbit, desc: "Letters circle the mic on a tilted ring, passing behind and in front of it. Hover spins them. Fits the floating-letters idea best and still reads clean at 28 px." },
+  { name: "Ascend", fn: ascend, desc: "Letters float up out of the mic and fade, like words leaving your voice. Outlined capsule, lighter feel." },
+  { name: "Type grille", fn: grille, desc: "The mic grille is a grid of tiny letters that light up in a wave. Clever up close, but the letters turn to texture at small sizes." },
+  { name: "Ripple", fn: ripple, desc: "Solid mic with sound arcs that pulse outward. Classic and calm, no letters." },
+  { name: "Monoline", fn: monoline, desc: "One thin white line and a cyan record dot. The most corporate, Linear/Vercel-style option. Hover draws it in." },
+  { name: "Speech to text", fn: speechText, desc: "Mic on the left, lines of text typing out on the right. Says exactly what the app does." },
+];
+
+const grid = document.getElementById("grid");
+CONCEPTS.forEach((c, i) => {
+  const card = document.createElement("section");
+  card.className = "card";
+  card.innerHTML = `
+    ${i === 0 ? '<span class="badge">Recommended</span>' : ""}
+    <div class="num">CONCEPT ${i + 1}</div>
+    <div class="hero">${c.fn()}</div>
+    <div class="sizes">
+      <span style="width:64px;height:64px;display:inline-block">${c.fn()}</span>
+      <span style="width:40px;height:40px;display:inline-block">${c.fn()}</span>
+      <span style="width:28px;height:28px;display:inline-block">${c.fn()}</span>
+    </div>
+    <div class="mock">${c.fn()}<div><div class="word">${[..."MaxSpeech"].map((ch, k) => `<span style="transition-delay:${k * 28}ms">${ch}</span>`).join("")}</div><div class="sub">Cloud</div></div></div>
+    <h2>${c.name}</h2>
+    <p class="desc">${c.desc}</p>
+    <button class="primary" type="button">Select &amp; copy</button>`;
+  card.querySelectorAll(".sizes svg").forEach((s) => { s.style.width = "100%"; s.style.height = "100%"; });
+  const svgs = () => card.querySelectorAll("svg");
+  card.addEventListener("mouseenter", () => svgs().forEach((s) => s.unpauseAnimations()));
+  card.addEventListener("mouseleave", () => { if (!document.body.classList.contains("playall")) svgs().forEach((s) => s.pauseAnimations()); });
+  card.querySelector("button").addEventListener("click", () => pick(card, i, c.name));
+  grid.appendChild(card);
+});
+
+window.addEventListener("load", () => document.querySelectorAll("svg").forEach((s) => s.pauseAnimations()));
+
+document.getElementById("playall").addEventListener("click", (e) => {
+  const on = document.body.classList.toggle("playall");
+  e.target.textContent = on ? "Pause all" : "Play all";
+  document.querySelectorAll("svg").forEach((s) => (on ? s.unpauseAnimations() : s.pauseAnimations()));
+});
+
+async function pick(card, i, name) {
+  document.querySelectorAll(".card").forEach((c) => c.classList.remove("selected"));
+  card.classList.add("selected");
+  const line = `MaxSpeech logo: use concept ${i + 1}, "${name}".`;
+  try {
+    await navigator.clipboard.writeText(line);
+  } catch {
+    const t = document.createElement("textarea");
+    t.value = line; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove();
+  }
+  document.getElementById("picked").textContent = `Selected: ${i + 1}. ${name}`;
+  const toast = document.getElementById("toast");
+  toast.textContent = `Copied: ${line}`;
+  toast.classList.add("show");
+  setTimeout(() => toast.classList.remove("show"), 2200);
+}
+</script>
+</body>
+</html>

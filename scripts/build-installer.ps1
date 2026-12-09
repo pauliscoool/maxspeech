@@ -11,9 +11,13 @@ $env:NODE_OPTIONS = "--max-old-space-size=8192"
 $conf = Get-Content (Join-Path $root "src-tauri\tauri.conf.json") -Raw | ConvertFrom-Json
 $ver = $conf.version
 Write-Host "Building MaxSpeech $ver installer (CARGO_BUILD_JOBS=$env:CARGO_BUILD_JOBS, NODE heap 8GB)..." -ForegroundColor Cyan
-# Bundles often succeed even when updater signing fails (missing TAURI_SIGNING_PRIVATE_KEY).
-npm run tauri -- build
+# Installed apps refuse an update without this signature. MSI is skipped: it rejects "-beta" versions.
+$env:TAURI_SIGNING_PRIVATE_KEY = Get-Content (Join-Path $root "src-tauri\keys\maxspeech.key") -Raw
+$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = ""
+npx tauri build --ci --bundles nsis
 $tauriExit = $LASTEXITCODE
+$env:TAURI_SIGNING_PRIVATE_KEY = $null
+if ($tauriExit -ne 0) { Write-Error "tauri build failed (exit=$tauriExit)" }
 
 $nsis = Join-Path $root "src-tauri\target\release\bundle\nsis\MaxSpeech_${ver}_x64-setup.exe"
 $webDl = Join-Path $root "website\downloads\MaxSpeech_${ver}_x64-setup.exe"
@@ -67,6 +71,3 @@ Write-Host "  size=$sizeBytes sha256=$sha256"
 Write-Host "  website\updates\latest.json"
 Write-Host ""
 Write-Host "Next: from website/, run 'vercel deploy --prod -y' then 'vercel alias set <url> maxspeech.vercel.app'." -ForegroundColor Cyan
-if ($tauriExit -ne 0) {
-  Write-Host "Note: tauri exited $tauriExit (often updater signing). Installer above is still usable." -ForegroundColor Yellow
-}

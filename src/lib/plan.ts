@@ -26,6 +26,21 @@ export const PLAN_OPTIONS: {
   { tier: "max", label: "Max", price: "$10", limit: "25,000 words / week" },
 ];
 
+export type Perk = { label: string; included: boolean };
+
+/** What each plan gets, as enforced in code (`plan.rs`, pipeline caps, multilingual gate, Max history sync). */
+export function planPerks(tier: PlanTier): Perk[] {
+  const paid = tier !== "free";
+  return [
+    { label: PLAN_OPTIONS.find((o) => o.tier === tier)?.limit ?? "", included: true },
+    { label: `Up to ${maxTakeMinutes(tier)} min per recording`, included: true },
+    { label: "AI cleanup", included: true },
+    { label: "Maximus Fast Speech, works offline", included: paid },
+    { label: "Multilingual dictation", included: paid },
+    { label: "Cloud history sync", included: tier === "max" },
+  ];
+}
+
 export function planLabel(tier: PlanTier): string {
   return PLAN_OPTIONS.find((o) => o.tier === tier)?.label ?? "Free";
 }
@@ -63,6 +78,15 @@ export function usageResetHint(status: PlanStatus): string {
   return "Resets Monday (UTC)";
 }
 
+/** Bar/number color by how much of the allowance is used: calm, then yellow, orange, red. */
+export function usageTone(pct: number | null, canDictate = true): string {
+  const p = pct ?? 0;
+  if (!canDictate || p >= 90) return "var(--ms-error)";
+  if (p >= 80) return "var(--ms-warning)";
+  if (p >= 60) return "var(--ms-caution)";
+  return "var(--ms-turquoise)";
+}
+
 export function usageMeterTitle(status: PlanStatus): string {
   return status.daily_seconds_limit != null
     ? `${planLabel(status.tier)} today`
@@ -70,6 +94,11 @@ export function usageMeterTitle(status: PlanStatus): string {
 }
 
 /** Multilingual / code-switching is Starter+ only. Free = one language. */
+/** Longest single recording in minutes (mirrors `PlanTier::max_take_secs`). */
+export function maxTakeMinutes(tier: PlanTier | null | undefined): number {
+  return tier === "pro" || tier === "max" ? 10 : 5;
+}
+
 export function tierSupportsMultilingual(tier: PlanTier | null | undefined): boolean {
   return !!tier && tier !== "free";
 }

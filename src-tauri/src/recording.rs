@@ -15,6 +15,13 @@ pub fn wav_path_for_history_id(id: i64) -> PathBuf {
     recordings_dir().join(format!("{id}.wav"))
 }
 
+/// Read back a file written by [`write_wav_i16`]: a fixed 44-byte header, then 16-bit mono samples.
+pub fn read_wav_i16(path: &Path) -> std::io::Result<Vec<i16>> {
+    let bytes = std::fs::read(path)?;
+    let data = bytes.get(44..).unwrap_or_default();
+    Ok(data.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect())
+}
+
 /// Write mono PCM i16 as a standard WAV (16-bit, little-endian).
 pub fn write_wav_i16(path: &Path, samples: &[i16], sample_rate: u32) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {

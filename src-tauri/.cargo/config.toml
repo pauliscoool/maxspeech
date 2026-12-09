@@ -1,0 +1,4 @@
+# Link against the sherpa-onnx import libs only; the DLLs come down with the on-device model
+# (see local_models.rs) and are delay-loaded, so the app starts without them.
+[env]
+SHERPA_ONNX_LIB_DIR = { value = "vendor/sherpa-onnx", relative = true }

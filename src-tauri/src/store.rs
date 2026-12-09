@@ -12,6 +12,18 @@ pub struct HistoryEntry {
     pub recording_path: Option<String>,
     /// True when a Remake audio file exists on disk.
     pub can_remake: bool,
+    /// `Some("failed")` when transcription never produced text (Retry re-runs it).
+    pub status: Option<String>,
+}
+
+/// One dictation crossing the cloud: `id` is the local id going up, the Supabase UUID coming down.
+#[derive(Debug, Serialize, serde::Deserialize, Clone)]
+pub struct CloudHistoryRow {
+    pub id: String,
+    pub text: String,
+    pub app_name: String,
+    /// UTC, `YYYY-MM-DD HH:MM:SS` (SQLite datetime format).
+    pub created_at: String,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -68,6 +80,9 @@ impl Store {
                  word TEXT NOT NULL UNIQUE,
                  boost REAL NOT NULL DEFAULT 1.0
              );
+             CREATE TABLE IF NOT EXISTS autocorrect_ignore (
+                 word TEXT PRIMARY KEY
+             );
              CREATE TABLE IF NOT EXISTS learned_substitutions (
                  from_phrase TEXT PRIMARY KEY,
                  to_phrase TEXT NOT NULL,
@@ -112,6 +127,14 @@ impl Store {
         // recording_path for local Remake cache (nullable)
         let _ = conn.execute(
             "ALTER TABLE history ADD COLUMN recording_path TEXT",
+            [],
+        );
+        // NULL = fine; "failed" = transcription produced nothing (nullable, additive).
+        let _ = conn.execute("ALTER TABLE history ADD COLUMN status TEXT", []);
+        // Supabase dictation_history id for rows pulled from the phone (nullable, additive).
+        let _ = conn.execute("ALTER TABLE history ADD COLUMN cloud_id TEXT", []);
+        let _ = conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_history_cloud_id ON history(cloud_id)",
             [],
         );
         // Append-only usage ledger — deletes must never refund quota.
@@ -333,6 +356,26 @@ impl Store {
         Ok(())
     }
 
+    /// "Continue locally" has no identity, so it never reaches the cloud speech/AI keys.
+    pub fn is_local_account(&self) -> bool {
+        self.get_setting("account_email")
+            .ok()
+            .flatten()
+            .map(|e| crate::plan::is_local_account_email(&e))
+            .unwrap_or(false)
+    }
+
+    /// Maximus Fast Speech (the on-device engine) is a paid-plan feature; the owner always has it.
+    pub fn fast_speech_allowed(&self) -> bool {
+        let owner = self
+            .get_setting("account_email")
+            .ok()
+            .flatten()
+            .map(|e| crate::plan::is_owner_email(&e))
+            .unwrap_or(false);
+        owner || self.get_plan_tier() != crate::plan::PlanTier::Free
+    }
+
     pub fn get_plan_status(&self) -> Result<crate::plan::PlanStatus, rusqlite::Error> {
         let tier = self.get_plan_tier();
         let words_used = self.words_this_week()?;
@@ -369,6 +412,16 @@ impl Store {
             params![word_count, id],
         )?;
         Ok(id)
+    }
+
+    /// A dictation whose transcription failed. Never billed — no words were produced.
+    pub fn add_failed_history(&self, reason: &str, app_name: &str) -> Result<i64, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO history (text, app_name, status) VALUES (?1, ?2, 'failed')",
+            params![reason, app_name],
+        )?;
+        Ok(conn.last_insert_rowid())
     }
 
     pub fn set_history_recording_path(
@@ -422,6 +475,7 @@ impl Store {
         app_name: String,
         created_at: String,
         recording_path: Option<String>,
+        status: Option<String>,
     ) -> HistoryEntry {
         let path = recording_path.filter(|p| !p.is_empty());
         let can_remake = path
@@ -435,7 +489,44 @@ impl Store {
             created_at,
             recording_path: if can_remake { path } else { None },
             can_remake,
+            status,
         }
+    }
+
+    /// This PC's own finished dictations (not failed, not pulled from the phone), newest first.
+    pub fn history_for_upload(&self, limit: i64) -> Result<Vec<CloudHistoryRow>, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, text, app_name, created_at FROM history
+             WHERE cloud_id IS NULL AND (status IS NULL OR status != 'failed') AND text != ''
+             ORDER BY id DESC LIMIT ?1",
+        )?;
+        let rows = stmt.query_map(params![limit.clamp(1, 1000)], |row| {
+            Ok(CloudHistoryRow {
+                id: row.get::<_, i64>(0)?.to_string(),
+                text: row.get(1)?,
+                app_name: row.get(2)?,
+                created_at: row.get(3)?,
+            })
+        })?;
+        rows.collect()
+    }
+
+    /// Add dictations made on another device. Not billed: the other device already was.
+    /// Returns how many were new (cloud_id is unique, so repeats are skipped).
+    pub fn import_cloud_history(&self, rows: &[CloudHistoryRow]) -> Result<usize, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        let mut added = 0;
+        for r in rows {
+            if r.text.trim().is_empty() {
+                continue;
+            }
+            added += conn.execute(
+                "INSERT OR IGNORE INTO history (text, app_name, created_at, cloud_id) VALUES (?1, ?2, ?3, ?4)",
+                params![r.text.trim(), r.app_name, r.created_at, r.id],
+            )?;
+        }
+        Ok(added)
     }
 
     pub fn get_history(
@@ -449,7 +540,7 @@ impl Store {
         let conn = self.conn.lock().unwrap();
         if search.is_empty() {
             let mut stmt = conn.prepare(
-                "SELECT id, text, app_name, created_at, recording_path FROM history ORDER BY id DESC LIMIT ?1 OFFSET ?2",
+                "SELECT id, text, app_name, created_at, recording_path, status FROM history ORDER BY created_at DESC, id DESC LIMIT ?1 OFFSET ?2",
             )?;
             let rows = stmt.query_map(params![limit, offset], |row| {
                 Ok(Self::map_history_row(
@@ -458,12 +549,13 @@ impl Store {
                     row.get(2)?,
                     row.get(3)?,
                     row.get(4)?,
+                    row.get(5)?,
                 ))
             })?;
             rows.collect()
         } else {
             let mut stmt = conn.prepare(
-                "SELECT id, text, app_name, created_at, recording_path FROM history WHERE text LIKE '%' || ?1 || '%' ORDER BY id DESC LIMIT ?2 OFFSET ?3",
+                "SELECT id, text, app_name, created_at, recording_path, status FROM history WHERE text LIKE '%' || ?1 || '%' ORDER BY created_at DESC, id DESC LIMIT ?2 OFFSET ?3",
             )?;
             let rows = stmt.query_map(params![search, limit, offset], |row| {
                 Ok(Self::map_history_row(
@@ -472,6 +564,7 @@ impl Store {
                     row.get(2)?,
                     row.get(3)?,
                     row.get(4)?,
+                    row.get(5)?,
                 ))
             })?;
             rows.collect()
@@ -504,6 +597,36 @@ impl Store {
         let conn = self.conn.lock().unwrap();
         conn.execute("DELETE FROM dictionary WHERE id = ?1", params![id])?;
         Ok(())
+    }
+
+    /// Words typing autocorrect must leave alone. Separate from the dictionary on purpose:
+    /// the dictionary also boosts speech recognition and is only ever edited by the user.
+    pub fn get_autocorrect_ignore(&self) -> Result<Vec<String>, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare("SELECT word FROM autocorrect_ignore ORDER BY word")?;
+        let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
+        rows.collect()
+    }
+
+    pub fn add_autocorrect_ignore(&self, word: &str) -> Result<(), rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT OR IGNORE INTO autocorrect_ignore (word) VALUES (?1)",
+            params![word.trim().to_lowercase()],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_autocorrect_ignore(&self, word: &str) -> Result<(), rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("DELETE FROM autocorrect_ignore WHERE word = ?1", params![word.to_lowercase()])?;
+        Ok(())
+    }
+
+    /// Remove every learned "heard → meant" pair; they were auto-learned from edits and did harm.
+    pub fn clear_substitutions(&self) -> Result<usize, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("DELETE FROM learned_substitutions", [])
     }
 
     /// Learned ASR substitutions (from_phrase is stored lowercase).
@@ -581,6 +704,33 @@ impl Store {
         Ok(())
     }
 
+    /// Enabled profiles whose exe pattern is contained in `exe_lower`, in match-priority
+    /// order. Same rows the tone matcher would keep, without loading every seeded rule.
+    pub fn get_app_profiles_for_exe(
+        &self,
+        exe_lower: &str,
+    ) -> Result<Vec<AppProfile>, rusqlite::Error> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, exe_pattern, title_pattern, tone, enabled FROM app_profiles
+             WHERE enabled = 1 AND exe_pattern <> '' AND instr(?1, lower(exe_pattern)) > 0
+             ORDER BY
+               CASE WHEN title_pattern = '' THEN 1 ELSE 0 END,
+               length(title_pattern) DESC,
+               exe_pattern COLLATE NOCASE",
+        )?;
+        let rows = stmt.query_map(params![exe_lower], |row| {
+            Ok(AppProfile {
+                id: row.get(0)?,
+                exe_pattern: row.get(1)?,
+                title_pattern: row.get(2)?,
+                tone: row.get(3)?,
+                enabled: row.get::<_, i32>(4)? != 0,
+            })
+        })?;
+        rows.collect()
+    }
+
     pub fn get_app_profiles(&self) -> Result<Vec<AppProfile>, rusqlite::Error> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
@@ -626,27 +776,24 @@ impl Store {
 
     pub fn get_stats(&self) -> Result<Stats, rusqlite::Error> {
         let conn = self.conn.lock().unwrap();
-        let total_entries: i64 = conn.query_row(
-            "SELECT COUNT(*) FROM history",
+        // Word count via SQL space estimate — never materialize every history text.
+        let (total_entries, total_words, days_active): (i64, i64, i64) = conn.query_row(
+            "SELECT
+                COUNT(*),
+                COALESCE(SUM(
+                    CASE
+                        WHEN TRIM(text) = '' THEN 0
+                        ELSE LENGTH(TRIM(text))
+                             - LENGTH(REPLACE(TRIM(text), ' ', ''))
+                             + 1
+                    END
+                ), 0),
+                COUNT(DISTINCT date(created_at))
+             FROM history
+             WHERE status IS NULL",
             [],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )?;
-        let texts: Vec<String> = {
-            let mut stmt = conn.prepare("SELECT text FROM history")?;
-            let rows = stmt.query_map([], |row| row.get(0))?;
-            rows.filter_map(|r| r.ok()).collect()
-        };
-        let total_words: i64 = texts
-            .iter()
-            .map(|t| t.split_whitespace().count() as i64)
-            .sum();
-        let days_active: i64 = conn
-            .query_row(
-                "SELECT COUNT(DISTINCT date(created_at)) FROM history",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap_or(0);
         Ok(Stats {
             total_words,
             total_entries,
@@ -663,7 +810,7 @@ impl Store {
     pub fn get_history_by_id(&self, id: i64) -> Result<Option<HistoryEntry>, rusqlite::Error> {
         let conn = self.conn.lock().unwrap();
         match conn.query_row(
-            "SELECT id, text, app_name, created_at, recording_path FROM history WHERE id = ?1",
+            "SELECT id, text, app_name, created_at, recording_path, status FROM history WHERE id = ?1",
             params![id],
             |row| {
                 Ok(Self::map_history_row(
@@ -672,6 +819,7 @@ impl Store {
                     row.get(2)?,
                     row.get(3)?,
                     row.get(4)?,
+                    row.get(5)?,
                 ))
             },
         ) {
@@ -684,7 +832,7 @@ impl Store {
     pub fn update_history_text(&self, id: i64, text: &str) -> Result<(), rusqlite::Error> {
         let conn = self.conn.lock().unwrap();
         conn.execute(
-            "UPDATE history SET text = ?1 WHERE id = ?2",
+            "UPDATE history SET text = ?1, status = NULL WHERE id = ?2",
             params![text, id],
         )?;
         Ok(())
@@ -824,4 +972,92 @@ pub fn data_dir() -> String {
             .into_owned();
     }
     "maxspeech_data".to_string()
+}
+
+#[cfg(test)]
+mod stats_tests {
+    use super::*;
+
+    fn mem_store() -> Store {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE history (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 text TEXT NOT NULL,
+                 app_name TEXT NOT NULL DEFAULT '',
+                 created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                 recording_path TEXT,
+                 status TEXT
+             );",
+        )
+        .unwrap();
+        Store {
+            conn: Mutex::new(conn),
+        }
+    }
+
+    #[test]
+    fn get_stats_uses_sql_aggregates_not_row_loads() {
+        let store = mem_store();
+        {
+            let conn = store.conn.lock().unwrap();
+            for text in ["one two", "three four five", ""] {
+                conn.execute(
+                    "INSERT INTO history (text, app_name) VALUES (?1, 'test')",
+                    params![text],
+                )
+                .unwrap();
+            }
+            conn.execute(
+                "INSERT INTO history (text, app_name, status) VALUES ('ignored failed', 'test', 'failed')",
+                [],
+            )
+            .unwrap();
+        }
+        let stats = store.get_stats().unwrap();
+        assert_eq!(stats.total_entries, 3);
+        // Space-count estimate: "one two"=2, "three four five"=3, ""=0
+        assert_eq!(stats.total_words, 5);
+        assert!(stats.days_active >= 1);
+    }
+}
+
+#[cfg(test)]
+mod cloud_history_tests {
+    use super::*;
+
+    #[test]
+    fn imports_once_and_never_reuploads_phone_rows() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE history (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 text TEXT NOT NULL,
+                 app_name TEXT NOT NULL DEFAULT '',
+                 created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                 recording_path TEXT,
+                 status TEXT
+             );
+             CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
+             CREATE TABLE app_profiles (id INTEGER PRIMARY KEY AUTOINCREMENT, exe_pattern TEXT NOT NULL, title_pattern TEXT NOT NULL DEFAULT '', tone TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1);",
+        )
+        .unwrap();
+        let store = Store { conn: Mutex::new(conn) };
+        store.migrate().unwrap();
+        store.add_history("typed on pc", "Code").unwrap();
+        let phone = CloudHistoryRow {
+            id: "6a0d796c-7baf-4f94-b52d-dcb64ee1cfca".into(),
+            text: "said on phone".into(),
+            app_name: "Messages".into(),
+            created_at: "2020-01-01 10:00:00".into(),
+        };
+        assert_eq!(store.import_cloud_history(&[phone.clone()]).unwrap(), 1);
+        assert_eq!(store.import_cloud_history(&[phone]).unwrap(), 0);
+        let up = store.history_for_upload(100).unwrap();
+        assert_eq!(up.len(), 1);
+        assert_eq!(up[0].text, "typed on pc");
+        let all = store.get_history("", 10, 0).unwrap();
+        assert_eq!(all.len(), 2);
+        assert_eq!(all.last().unwrap().text, "said on phone");
+    }
 }

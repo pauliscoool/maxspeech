@@ -1,4 +1,4 @@
-const CACHE = "ms-site-v2";
+const CACHE = "ms-site-v5";
 const PRECACHE = ["/", "/styles.css", "/app.js", "/get.css", "/logo.png", "/logo@2x.png"];
 
 self.addEventListener("install", (event) => {

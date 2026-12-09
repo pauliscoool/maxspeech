@@ -10,6 +10,13 @@ pub const MAX_WEEKLY_LIMIT: u64 = 25_000;
 
 pub const OWNER_EMAIL: &str = "pauldimov5@gmail.com";
 
+/// Email the "Continue locally" login stores (mirrors `LOCAL_USER` in `src/lib/auth.ts`).
+pub const LOCAL_ACCOUNT_EMAIL: &str = "local@maxspeech.app";
+
+pub fn is_local_account_email(email: &str) -> bool {
+    email.trim().eq_ignore_ascii_case(LOCAL_ACCOUNT_EMAIL)
+}
+
 pub fn is_owner_email(email: &str) -> bool {
     email.trim().eq_ignore_ascii_case(OWNER_EMAIL)
 }
@@ -58,6 +65,15 @@ impl PlanTier {
             Self::Starter => Some(STARTER_WEEKLY_LIMIT),
             Self::Pro => Some(PRO_WEEKLY_LIMIT),
             Self::Max => Some(MAX_WEEKLY_LIMIT),
+        }
+    }
+
+    /// Longest single recording. Cloud: 5 min, 10 min on Pro and Max. On-device: 5 min for
+    /// everyone (decoded in pieces, so the length never strains the model).
+    pub fn max_take_secs(self, local: bool) -> u64 {
+        match (local, self) {
+            (false, Self::Pro | Self::Max) => 10 * 60,
+            _ => 5 * 60,
         }
     }
 
@@ -269,6 +285,12 @@ mod tests {
         assert_eq!(s.seconds_remaining, None);
         assert!(is_owner_email("  PaulDimov5@gmail.com "));
         assert!(!is_owner_email("other@example.com"));
+    }
+
+    #[test]
+    fn local_account_email_matches_login_screen() {
+        assert!(is_local_account_email(" Local@MaxSpeech.app "));
+        assert!(!is_local_account_email("someone@example.com"));
     }
 
     #[test]

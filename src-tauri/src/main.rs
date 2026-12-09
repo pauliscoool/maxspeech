@@ -1,9 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod audio;
+mod autocorrect;
 mod context;
+mod enhancer;
 mod hotkey;
 mod inject;
+mod local_models;
+mod local_stt;
 mod overlay_win;
 mod pipeline;
 mod plan;
@@ -58,22 +62,51 @@ fn logs_dir() -> std::path::PathBuf {
 }
 
 fn ensure_logs_dir() {
-    let _ = std::fs::create_dir_all(logs_dir());
+    let dir = logs_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    // Plain guide so anyone opening the folder knows which file to read first.
+    let guide = dir.join("README.txt");
+    if !guide.exists() {
+        let _ = std::fs::write(
+            guide,
+            "MaxSpeech logs — start here\r\n\
+             \r\n\
+             session.log   = plain English timeline (start, quit, crash, close)\r\n\
+             maxspeech.log = detailed technical log\r\n\
+             crash.log     = panics / fatal errors only\r\n\
+             diagnose.txt  = snapshot from --diagnose\r\n\
+             \r\n\
+             If the app freezes or closes oddly, send session.log + the last\r\n\
+             lines of maxspeech.log.\r\n",
+        );
+    }
 }
 
-fn append_crash_log(text: &str) {
+fn append_log_file(name: &str, text: &str) {
     ensure_logs_dir();
-    let path = logs_dir().join("crash.log");
-    let stamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S");
-    let line = format!("\n===== {stamp} =====\n{text}\n");
+    let path = logs_dir().join(name);
     let _ = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(&path)
         .and_then(|mut f| {
             use std::io::Write;
-            f.write_all(line.as_bytes())
+            f.write_all(text.as_bytes())
         });
+}
+
+/// Plain-English lifecycle line. Easy to skim after a crash or close.
+fn append_session_log(event: &str) {
+    let stamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S");
+    append_log_file("session.log", &format!("[{stamp}] {event}\n"));
+    log::info!("SESSION: {event}");
+}
+
+fn append_crash_log(text: &str) {
+    let stamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S");
+    let line = format!("\n===== {stamp} =====\n{text}\n");
+    append_log_file("crash.log", &line);
+    append_session_log(&format!("CRASH: {}", text.lines().next().unwrap_or("unknown")));
 }
 
 fn install_panic_hook() {
@@ -215,7 +248,8 @@ fn write_diagnose_report() -> Result<std::path::PathBuf, String> {
     Ok(path)
 }
 
-fn stt_language_from_store(store: &Store) -> String {
+/// Deepgram `language` and its `language_hint`s from settings.
+fn stt_language_from_store(store: &Store) -> (String, Vec<String>) {
     let tier = store
         .get_plan_status()
         .map(|s| s.tier)
@@ -236,7 +270,9 @@ fn stt_language_from_store(store: &Store) -> String {
             .as_deref(),
     );
     let languages = stt::deepgram::effective_languages(multilingual, &languages);
-    stt::deepgram::resolve_language(multilingual, &languages)
+    let language = stt::deepgram::resolve_language(multilingual, &languages);
+    let hints = stt::deepgram::language_hints(&language, &languages);
+    (language, hints)
 }
 
 #[tauri::command]
@@ -279,6 +315,12 @@ async fn set_setting(app: tauri::AppHandle, key: String, value: String) -> Resul
     if free_tier && key == "stt_multilingual" && value == "true" {
         return Err("Multilingual requires Starter or higher.".into());
     }
+    if key == "use_local_model" && value == "true" && !store.fast_speech_allowed() {
+        return Err("Maximus Fast Speech comes with any paid plan.".into());
+    }
+    if key == "use_local_model" && value == "true" && !local_models::status().installed {
+        return Err("Download the local model first.".into());
+    }
     let value = if key == "stt_languages" {
         let langs = stt::deepgram::parse_languages_setting(Some(&value));
         let multi = !free_tier
@@ -294,7 +336,64 @@ async fn set_setting(app: tauri::AppHandle, key: String, value: String) -> Resul
         value
     };
 
-    store.set_setting(&key, &value).map_err(|e| e.to_string())
+    store.set_setting(&key, &value).map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    if key == "mouse_hotkey" {
+        hotkey::mouse_hook::apply(&app);
+    }
+    if key == "restore_clipboard" {
+        inject::set_restore_clipboard(value == "true");
+    }
+    if key == "use_local_model" {
+        local_stt::set_pinned(value == "true");
+    }
+    if key == "autocorrect_enabled" {
+        let on = value == "true";
+        let handle = app.clone();
+        tauri::async_runtime::spawn_blocking(move || autocorrect::set_enabled(&handle, on));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn get_autocorrect_status() -> Result<autocorrect::Status, String> {
+    Ok(autocorrect::status())
+}
+
+#[tauri::command]
+fn autocorrect_accept(id: u64) {
+    autocorrect::accept(id);
+}
+
+#[tauri::command]
+fn autocorrect_dismiss(id: u64, ignore: bool) {
+    autocorrect::dismiss(id, ignore);
+}
+
+#[tauri::command]
+async fn get_autocorrect_excluded(app: tauri::AppHandle) -> Result<Vec<String>, String> {
+    let mut apps: Vec<String> = autocorrect::excluded_apps(&app.state::<Store>()).into_iter().collect();
+    apps.sort();
+    Ok(apps)
+}
+
+#[tauri::command]
+async fn get_autocorrect_ignore(app: tauri::AppHandle) -> Result<Vec<String>, String> {
+    app.state::<Store>().get_autocorrect_ignore().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn add_autocorrect_ignore(app: tauri::AppHandle, word: String) -> Result<(), String> {
+    let word = word.trim();
+    if word.is_empty() {
+        return Err("Enter a word.".into());
+    }
+    app.state::<Store>().add_autocorrect_ignore(word).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn delete_autocorrect_ignore(app: tauri::AppHandle, word: String) -> Result<(), String> {
+    app.state::<Store>().delete_autocorrect_ignore(&word).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -377,10 +476,44 @@ async fn get_history(
     limit: Option<i64>,
     offset: Option<i64>,
 ) -> Result<Vec<store::HistoryEntry>, String> {
-    let store = app.state::<Store>();
-    store
-        .get_history(&search, limit.unwrap_or(10), offset.unwrap_or(0))
-        .map_err(|e| e.to_string())
+    let limit = limit.unwrap_or(10);
+    let offset = offset.unwrap_or(0);
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Store>()
+            .get_history(&search, limit, offset)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn history_for_upload(
+    app: tauri::AppHandle,
+    limit: i64,
+) -> Result<Vec<store::CloudHistoryRow>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Store>().history_for_upload(limit).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn import_cloud_history(
+    app: tauri::AppHandle,
+    rows: Vec<store::CloudHistoryRow>,
+) -> Result<usize, String> {
+    let handle = app.clone();
+    let added = tauri::async_runtime::spawn_blocking(move || {
+        handle.state::<Store>().import_cloud_history(&rows).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    if added > 0 {
+        let _ = app.emit("history-updated", 0);
+    }
+    Ok(added)
 }
 
 #[tauri::command]
@@ -423,7 +556,11 @@ async fn clear_session(app: tauri::AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 async fn get_stats(app: tauri::AppHandle) -> Result<store::Stats, String> {
-    app.state::<Store>().get_stats().map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<Store>().get_stats().map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -493,12 +630,36 @@ async fn get_user_name() -> Result<String, String> {
 }
 
 #[tauri::command]
+fn local_model_status() -> local_models::Status {
+    local_models::status()
+}
+
+#[tauri::command]
+async fn local_model_download(app: tauri::AppHandle) -> Result<(), String> {
+    local_models::download(&app).await
+}
+
+#[tauri::command]
+fn local_model_cancel() {
+    local_models::cancel();
+}
+
+#[tauri::command]
+fn local_model_delete(app: tauri::AppHandle) -> Result<(), String> {
+    local_stt::set_pinned(false);
+    local_models::delete()?;
+    app.state::<Store>()
+        .set_setting("use_local_model", "false")
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 async fn transcribe_file(
     app: tauri::AppHandle,
     path: String,
 ) -> Result<stt::batch::TranscriptionResult, String> {
-    let language = stt_language_from_store(&app.state::<Store>());
-    stt::batch::transcribe_with_language(&path, &language)
+    let (language, hints) = stt_language_from_store(&app.state::<Store>());
+    stt::batch::transcribe_with_language_and_keyterms(&path, &language, &hints, &[])
         .await
         .map_err(|e| e.to_string())
 }
@@ -641,6 +802,19 @@ fn set_overlay_pill_clip(app: tauri::AppHandle, apply: bool) -> Result<(), Strin
     Ok(())
 }
 
+/// Overlay ✓ (toggle mode): finish and paste into the window dictated into.
+#[tauri::command]
+fn overlay_finish(app: tauri::AppHandle) {
+    pipeline::refocus_session_window(&app);
+    pipeline::stop_dictation(&app);
+}
+
+#[tauri::command]
+fn overlay_cancel(app: tauri::AppHandle) {
+    pipeline::refocus_session_window(&app);
+    pipeline::cancel_dictation(&app);
+}
+
 /// Park the overlay off-screen in one main-thread step (no white dismiss flash).
 #[tauri::command]
 fn park_overlay_idle(app: tauri::AppHandle) -> Result<(), String> {
@@ -672,7 +846,7 @@ async fn preview_sound_cue(app: tauri::AppHandle, volume: Option<String>) -> Res
             .flatten()
     });
     let vol = sound::volume_from_setting(label.as_deref());
-    sound::play_cue(sound::CueKind::Start, vol);
+    sound::play_cue(sound::CueKind::Start, vol, pipeline::follows_system_volume(&store));
     Ok(())
 }
 
@@ -681,6 +855,26 @@ async fn preview_sound_cue(app: tauri::AppHandle, volume: Option<String>) -> Res
 /// WebView scrolls the history list via Space key events).
 #[tauri::command]
 async fn remake_dictation(app: tauri::AppHandle, id: i64) -> Result<String, String> {
+    match remake_core(&app, id, None, false).await {
+        Ok((text, _)) => Ok(text),
+        Err(e) => {
+            pipeline::recovery::notify(&app, "Remake failed", &e);
+            Err(e)
+        }
+    }
+}
+
+/// Re-transcribe a saved recording and put the text where the user was dictating.
+/// `auto_target` is the exe that had focus during the original dictation plus the paste
+/// epoch at failure (auto-retry): if focus moved elsewhere, or the user dictated again,
+/// the text goes to the clipboard instead of a random app or a newer dictation.
+/// Returns the text and whether it was pasted.
+async fn remake_core(
+    app: &tauri::AppHandle,
+    id: i64,
+    auto_target: Option<(&str, u64)>,
+    copy_only: bool,
+) -> Result<(String, bool), String> {
     let store = app.state::<Store>();
     let entry = store
         .get_history_by_id(id)
@@ -698,7 +892,7 @@ async fn remake_dictation(app: tauri::AppHandle, id: i64) -> Result<String, Stri
         .clone()
         .ok_or_else(|| "Recording file missing".to_string())?;
 
-    let language = stt_language_from_store(&store);
+    let (language, hints) = stt_language_from_store(&store);
     let dict_terms: Vec<String> = store
         .get_dictionary()
         .unwrap_or_default()
@@ -706,18 +900,28 @@ async fn remake_dictation(app: tauri::AppHandle, id: i64) -> Result<String, Stri
         .map(|w| w.word)
         .collect();
     let keyterms = stt::deepgram::merge_keyterms(dict_terms.clone());
-    let result =
-        stt::batch::transcribe_with_language_and_keyterms(&wav_path, &language, &keyterms)
+    // On-device mode keeps the recording on this machine, same as the live dictation path.
+    let local_only = store.fast_speech_allowed()
+        && (store.is_local_account()
+            || store.get_setting("use_local_model").ok().flatten().as_deref() == Some("true"))
+        && local_stt::usable(std::slice::from_ref(&language));
+    let text = if local_only {
+        let pcm = recording::read_wav_i16(std::path::Path::new(&wav_path)).map_err(|e| e.to_string())?;
+        local_stt::transcribe(pcm).await?.trim().to_string()
+    } else {
+        stt::batch::transcribe_with_language_and_keyterms(&wav_path, &language, &hints, &keyterms)
             .await
-            .map_err(|e| e.to_string())?;
-    let text = result.text.trim().to_string();
+            .map_err(|e| e.to_string())?
+            .text
+            .trim()
+            .to_string()
+    };
     if text.is_empty() {
         return Err("Could not re-transcribe that recording.".into());
     }
 
     let expanded = pipeline::vocab::expand_macros(&text, &store);
 
-    let has_llm = secrets::has_llm_api_key();
     let ai_enhance = store
         .get_setting("ai_enhance")
         .ok()
@@ -726,37 +930,55 @@ async fn remake_dictation(app: tauri::AppHandle, id: i64) -> Result<String, Stri
         .unwrap_or(true);
 
     let multilingual = language == "multi" || pipeline::tone::has_non_latin_script(&expanded);
-    let corrected = if multilingual {
-        expanded.clone()
-    } else {
-        pipeline::tone::local_self_correct(&expanded)
-    };
-    if corrected.trim() != expanded.trim() {
-        pipeline::vocab::learn_name_corrections(&expanded, &corrected, &store);
-        pipeline::learn_substitutions::learn_from_edit(&expanded, &corrected, &store);
-    }
-
     let fg = context::get_foreground_app();
     let tone_name = fg
         .as_ref()
         .and_then(|a| pipeline::tone::get_tone_for_app(a, &store))
         .unwrap_or_else(|| "default".to_string());
+    let corrected = pipeline::tone::local_cleanup(
+        &expanded,
+        &tone_name,
+        language.starts_with("en") && !multilingual,
+    );
 
-    let mut output = if has_llm && ai_enhance {
-        let speed = pipeline::tone::EnhanceSpeed::from_store(&store);
-        pipeline::tone::enhance_dictation_ex(
-            &corrected,
-            &tone_name,
-            false,
+    let mut output = if ai_enhance && expanded.split_whitespace().count() >= 3 {
+        let title = fg.as_ref().map(|a| a.title.clone()).unwrap_or_default();
+        let app_name = fg
+            .as_ref()
+            .map(|a| context::friendly_app_name(&a.exe))
+            .unwrap_or_default();
+        let cleanup_level = pipeline::tone::cleanup_level(&store);
+        let system = pipeline::tone::cleanup_system_prompt_chat(&pipeline::tone::CleanupContext {
+            tone: &tone_name,
+            level: &cleanup_level,
+            app_name: &app_name,
+            window_title: &title,
+            dictionary: &dict_terms,
             multilingual,
-            &dict_terms,
-            speed,
+        });
+        let input = format!("<t>{}</t>", expanded.trim());
+        match pipeline::openai_llm::polish(
+            &system,
+            &input,
+            pipeline::tone::cleanup_timeout(&expanded),
         )
         .await
-        .unwrap_or(corrected.clone())
+        {
+            Ok(reply) => {
+                let reply = reply.replace("<t>", "").replace("</t>", "").trim().to_string();
+                if pipeline::tone::looks_like_edit(&expanded, &reply) {
+                    reply
+                } else {
+                    corrected
+                }
+            }
+            Err(_) => corrected,
+        }
     } else {
         corrected
     };
+
+    output = pipeline::tone::scrub_profanity(&output);
 
     let trailing = store
         .get_setting("trailing_space")
@@ -764,7 +986,7 @@ async fn remake_dictation(app: tauri::AppHandle, id: i64) -> Result<String, Stri
         .flatten()
         .map(|v| v != "false")
         .unwrap_or(true);
-    if trailing && !output.ends_with(' ') {
+    if trailing && !output.is_empty() && !output.ends_with(' ') {
         output.push(' ');
     }
 
@@ -779,19 +1001,24 @@ async fn remake_dictation(app: tauri::AppHandle, id: i64) -> Result<String, Stri
         })
         .unwrap_or(true);
 
-    if fg_is_self {
+    let target_moved = auto_target.is_some_and(|(t, epoch)| {
+        !fg.as_ref().is_some_and(|a| a.exe.eq_ignore_ascii_case(t))
+            || pipeline::dictation_moved_on(app, epoch)
+    });
+    if fg_is_self || target_moved || copy_only {
         // Clicking Remake focuses MaxSpeech — don't type into the WebView.
         inject::copy_text(&saved).map_err(|e| e.to_string())?;
+        return Ok((saved, false));
     } else {
         tokio::time::sleep(std::time::Duration::from_millis(350)).await;
         let inserted = inject::inject_text(&output).map_err(|e| e.to_string())?;
         let pipeline_state = app.state::<pipeline::PipelineState>();
         *pipeline_state.last_insertion.lock().unwrap() = Some(inserted);
     }
-    Ok(saved)
+    Ok((saved, true))
 }
 
-/// Edit a history entry and persist any name-like corrections into the dictionary.
+/// History edits may change meaning, so they must not teach future dictation vocabulary.
 #[tauri::command]
 async fn update_history_text(
     app: tauri::AppHandle,
@@ -799,13 +1026,11 @@ async fn update_history_text(
     text: String,
 ) -> Result<String, String> {
     let store = app.state::<Store>();
-    let entry = store
+    store
         .get_history_by_id(id)
         .map_err(|e| e.to_string())?
         .ok_or_else(|| "Dictation not found".to_string())?;
-    let cleaned = text.trim().to_string();
-    pipeline::vocab::learn_name_corrections(&entry.text, &cleaned, &store);
-    pipeline::learn_substitutions::learn_from_edit(&entry.text, &cleaned, &store);
+    let cleaned = pipeline::tone::scrub_profanity(text.trim());
     store
         .update_history_text(id, &cleaned)
         .map_err(|e| e.to_string())?;
@@ -841,6 +1066,11 @@ fn ensure_default_autostart(app: &tauri::AppHandle) {
 
 fn main() {
     install_panic_hook();
+    ensure_logs_dir();
+    append_session_log(&format!(
+        "Process starting (pid={})",
+        std::process::id()
+    ));
     ensure_logs_dir();
     // Must run before WebView2 / single-instance — the helper is a renamed
     // copy of this exe and must not open the tray app.
@@ -939,12 +1169,18 @@ fn main() {
             clear_secret,
             get_setting,
             set_setting,
+            local_model_status,
+            local_model_download,
+            local_model_cancel,
+            local_model_delete,
             list_microphones,
             get_microphone,
             set_microphone,
             test_microphone,
             complete_onboarding,
             get_history,
+            history_for_upload,
+            import_cloud_history,
             delete_history,
             delete_history_many,
             clear_session,
@@ -974,14 +1210,40 @@ fn main() {
             open_plans_modal,
             set_overlay_pill_clip,
             park_overlay_idle,
+            overlay_finish,
+            overlay_cancel,
             set_overlay_click_through,
             preview_sound_cue,
-            win_update::download_and_run_installer,
+            win_update::install_update,
             remake_dictation,
             update_history_text,
+            enhancer::enhancer_session,
+            enhancer::enhancer_run,
+            enhancer::enhancer_stop,
+            enhancer::enhancer_close,
+            enhancer::enhancer_replace,
+            get_autocorrect_status,
+            autocorrect_accept,
+            autocorrect_dismiss,
+            get_autocorrect_excluded,
+            get_autocorrect_ignore,
+            add_autocorrect_ignore,
+            delete_autocorrect_ignore,
         ])
         .setup(|app| {
             let handle = app.handle().clone();
+            pipeline::vocab::purge_learned_junk(&handle.state::<Store>());
+            let autocorrect_on = handle
+                .state::<Store>()
+                .get_setting("autocorrect_enabled")
+                .ok()
+                .flatten()
+                .as_deref()
+                == Some("true");
+            if autocorrect_on {
+                let h = handle.clone();
+                tauri::async_runtime::spawn_blocking(move || autocorrect::set_enabled(&h, true));
+            }
             log::info!(
                 "MaxSpeech starting; data_dir={} webview2={:?}",
                 store::data_dir(),
@@ -989,8 +1251,14 @@ fn main() {
             );
 
             let show_item = MenuItem::with_id(app, "show", "Open MaxSpeech", true, None::<&str>)?;
+            let copy_last_item =
+                MenuItem::with_id(app, "copy_last", "Copy last transcript", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
+            let menu = Menu::with_items(app, &[&show_item, &copy_last_item, &quit_item])?;
+            inject::set_restore_clipboard(
+                handle.state::<Store>().get_setting("restore_clipboard").ok().flatten().as_deref()
+                    == Some("true"),
+            );
 
             let icon = match app.default_window_icon().cloned() {
                 Some(i) => i,
@@ -1023,7 +1291,22 @@ fn main() {
                                 open_window(app, "settings", "MaxSpeech", 935, 612);
                             }
                         }
+                        "copy_last" => {
+                            // Recovery when a paste missed its field: newest finished dictation.
+                            let last = handle
+                                .state::<Store>()
+                                .get_history("", 20, 0)
+                                .unwrap_or_default()
+                                .into_iter()
+                                .find(|h| h.status.is_none() && !h.text.trim().is_empty());
+                            if let Some(h) = last {
+                                if let Err(e) = inject::copy_text(&h.text) {
+                                    log::warn!("Copy last transcript failed: {e}");
+                                }
+                            }
+                        }
                         "quit" => {
+                            append_session_log("Quit chosen from tray menu");
                             app.exit(0);
                         }
                         _ => {}
@@ -1087,6 +1370,10 @@ fn main() {
                     .unwrap_or(false);
                 if show_at_login {
                     open_window(&handle, "settings", "MaxSpeech", 935, 612);
+                } else {
+                    // Tray-only login: build the window hidden so opening it later is instant.
+                    let warm = handle.clone();
+                    let _ = handle.run_on_main_thread(move || warm_settings_window(&warm));
                 }
             } else {
                 open_window(&handle, "settings", "MaxSpeech", 935, 612);
@@ -1105,6 +1392,13 @@ fn main() {
                 ensure_overlay_window(&warm_ui);
             });
 
+            // Local mode: load the speech model now, not on the first dictation (6-13 s).
+            if local_models::installed()
+                && handle.state::<Store>().get_setting("use_local_model").ok().flatten().as_deref() == Some("true")
+            {
+                local_stt::set_pinned(true);
+            }
+            append_session_log("App ready (hotkeys + tray + overlay warming)");
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -1116,16 +1410,21 @@ fn main() {
                             api.prevent_close();
                             let _ = window.show();
                             let _ = window.set_focus();
+                            append_session_log("Onboarding close blocked (not finished yet)");
                             return;
                         }
                         api.prevent_close();
                         let _ = window.hide();
+                        append_session_log("Onboarding window hidden (app stays in tray)");
                     }
                     "settings" => {
                         api.prevent_close();
                         let _ = window.hide();
+                        append_session_log("Main window hidden (app stays in tray)");
                     }
-                    _ => {}
+                    label => {
+                        append_session_log(&format!("Window '{label}' close requested"));
+                    }
                 }
             }
         })
@@ -1145,12 +1444,24 @@ fn main() {
         }
     };
 
-    app.run(|_app, event| {
-        if let tauri::RunEvent::ExitRequested { api, code, .. } = event {
+    append_session_log(&format!(
+        "App running — logs at {}",
+        logs_dir().display()
+    ));
+
+    app.run(|_app, event| match event {
+        tauri::RunEvent::ExitRequested { api, code, .. } => {
             if code.is_none() {
+                append_session_log("Exit requested without code — staying in tray");
                 api.prevent_exit();
+            } else {
+                append_session_log(&format!("Exit requested (code={code:?})"));
             }
         }
+        tauri::RunEvent::Exit => {
+            append_session_log("App exited cleanly");
+        }
+        _ => {}
     });
 }
 
@@ -1170,6 +1481,10 @@ fn open_window(app: &tauri::AppHandle, label: &str, title: &str, width: u32, hei
     if label != "overlay" {
         builder = builder.background_color(tauri::window::Color(0, 0, 0, 255));
     }
+    // The main window draws its own title bar (src/components/TitleBar.tsx).
+    if label == "settings" {
+        builder = builder.decorations(false);
+    }
     if let Err(e) = builder.build() {
         let msg = format!(
             "Could not open the {label} window:\n{e}\n\n\
@@ -1184,6 +1499,23 @@ fn open_window(app: &tauri::AppHandle, label: &str, title: &str, width: u32, hei
     }
 }
 
+fn warm_settings_window(app: &tauri::AppHandle) {
+    if app.get_webview_window("settings").is_some() {
+        return;
+    }
+    let built = WebviewWindowBuilder::new(app, "settings", WebviewUrl::default())
+        .title("MaxSpeech")
+        .inner_size(935.0, 612.0)
+        .decorations(false)
+        .center()
+        .visible(false)
+        .background_color(tauri::window::Color(0, 0, 0, 255))
+        .build();
+    if let Err(e) = built {
+        log::warn!("Could not pre-build settings window: {e}");
+    }
+}
+
 /// Create the listening overlay on demand. Startup queues this on the next UI
 /// tick so the first hotkey does not have to boot WebView2. If it is still
 /// missing, `show_overlay_fast` creates it *after* mic + Deepgram have started.
@@ -1193,7 +1525,7 @@ pub(crate) fn ensure_overlay_window(app: &tauri::AppHandle) {
     }
     let builder = WebviewWindowBuilder::new(app, "overlay", WebviewUrl::App("index.html?window=overlay".into()))
         .title("MaxSpeech Overlay")
-        .inner_size(148.0, 36.0)
+        .inner_size(overlay_win::PILL_W, overlay_win::PILL_H)
         .decorations(false)
         .transparent(true)
         .always_on_top(true)
@@ -1212,4 +1544,3 @@ pub(crate) fn ensure_overlay_window(app: &tauri::AppHandle) {
         Err(e) => log::warn!("Could not create overlay window: {e}"),
     }
 }
-
