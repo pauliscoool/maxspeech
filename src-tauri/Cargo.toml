@@ -1,6 +1,6 @@
 [package]
 name = "maxspeech"
-version = "0.1.61"
+version = "0.5.28-beta"
 edition = "2021"
 
 [dependencies]
@@ -35,9 +35,14 @@ log = "0.4"
 env_logger = "0.11"
 chrono = { version = "0.4", features = ["serde"] }
 futures-util = "0.3"
+harper-core = "3"
+sha2 = "0.10"
+# On-device speech (Parakeet v3). Shared libs, delay-loaded: see build.rs.
+sherpa-onnx = { version = "=2.0.3", default-features = false, features = ["shared"] }
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.38"
+window-vibrancy = "0.6"
 windows = { version = "0.61", features = [
   "Win32_UI_WindowsAndMessaging",
   "Win32_UI_Controls",
@@ -49,6 +54,14 @@ windows = { version = "0.61", features = [
   "Win32_System_DataExchange",
   "Win32_System_ProcessStatus",
   "Win32_System_Registry",
+  "Win32_System_Com",
+  "Win32_Security",
+  "Win32_UI_Accessibility",
+  "Win32_Media_Audio",
+  "Win32_Media_Audio_Endpoints",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_Variant",
+  "Win32_System_LibraryLoader",
 ] }
 
 [build-dependencies]
@@ -58,10 +71,10 @@ tauri-build = { version = "2", features = [] }
 default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
 
-# Faster iterative release builds (plenty of RAM on this machine).
-# Prefer speed of compiling the installer over max binary size wins.
+# Faster iterative release builds. Thin LTO was OOMing/crashing the MSVC link
+# step on this machine (~15+ min then exit 1); plain opt-level 3 ships reliably.
 [profile.release]
 codegen-units = 8
-lto = "thin"
+lto = false
 opt-level = 3
 strip = true

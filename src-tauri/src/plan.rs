@@ -61,6 +61,15 @@ impl PlanTier {
         }
     }
 
+    /// Longest single recording. Cloud: 5 min, 10 min on Pro and Max. On-device: 5 min for
+    /// everyone (decoded in pieces, so the length never strains the model).
+    pub fn max_take_secs(self, local: bool) -> u64 {
+        match (local, self) {
+            (false, Self::Pro | Self::Max) => 10 * 60,
+            _ => 5 * 60,
+        }
+    }
+
     /// Rolling 24-hour recording cap in seconds. Paid tiers are uncapped by time.
     pub fn daily_seconds_limit(self) -> Option<u64> {
         match self {

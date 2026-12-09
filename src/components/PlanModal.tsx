@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   PLAN_OPTIONS,
   formatWeeklyUsage,
@@ -13,10 +14,13 @@ import {
   isOwnerAccount,
 } from "../lib/planAccess";
 import { updateCloudPlan, type AuthUser } from "../lib/auth";
+import PlanColumns from "./PlanColumns";
 import {
+  pullCloudSettings,
   pushCloudSettings,
   syncAllLocalHistoryIfMax,
 } from "../lib/cloudSync";
+import { supabase } from "../lib/supabase";
 
 export default function PlanModal({
   open,
@@ -52,14 +56,43 @@ export default function PlanModal({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, settingTier, onClose]);
 
+  // Back from the browser after paying: pick up the plan the Stripe webhook just set.
+  useEffect(() => {
+    if (!open) return;
+    const onFocus = () => {
+      void pullCloudSettings()
+        .then(() => invoke<PlanStatus>("get_plan_status"))
+        .then((next) => {
+          setLocalPlan(next);
+          window.dispatchEvent(new Event("maxspeech-plan-changed"));
+          onChanged();
+        })
+        .catch(() => undefined);
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [open, onChanged]);
+
   async function selectTier(tier: PlanTier) {
     if (settingTier || localPlan?.tier === tier) return;
-    if (!canSelectTierWithoutPayment(authUser?.email, tier)) {
-      setPlanMsg(
-        tier === "max"
-          ? "Max isn't available as a free plan — payment checkout is coming soon."
-          : "Payment checkout coming soon for paid plans.",
-      );
+    if (tier !== "free" && !canSelectTierWithoutPayment(authUser?.email, tier)) {
+      // The access token travels in the URL fragment, so it never reaches a server log.
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) {
+        setPlanMsg("Sign in again to upgrade.");
+        return;
+      }
+      try {
+        await openUrl(`https://maxspeech.vercel.app/checkout?tier=${tier}#at=${token}`);
+        setPlanMsg("Checkout opened in your browser. Your plan updates here when you're done.");
+      } catch (e) {
+        setPlanMsg(`Could not open checkout: ${e}`);
+      }
+      return;
+    }
+    if (tier === "free" && !isOwnerAccount(authUser?.email)) {
+      setPlanMsg("To go back to Free, cancel your subscription from the billing page on the website.");
       return;
     }
     setSettingTier(tier);
@@ -96,7 +129,7 @@ export default function PlanModal({
       role="presentation"
     >
       <div
-        className="ms-modal surface-card w-full max-w-md p-5 space-y-4"
+        className="ms-modal surface-card w-full max-w-3xl max-h-[calc(100vh-2rem)] overflow-y-auto p-5 space-y-4"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -117,64 +150,26 @@ export default function PlanModal({
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          {PLAN_OPTIONS.map((opt) => {
-            const active = localPlan?.tier === opt.tier;
-            const busy = settingTier === opt.tier;
-            const allowed = canSelectTierWithoutPayment(authUser?.email, opt.tier);
-            const locked = !active && !allowed;
-            return (
-              <button
-                key={opt.tier}
-                type="button"
-                onClick={() => void selectTier(opt.tier)}
-                disabled={!!settingTier || active || locked}
-                className={`text-left p-3 rounded-2xl transition-all disabled:cursor-default ${
-                  active
-                    ? "bg-[var(--ms-turquoise-glow)] ring-1 ring-[var(--ms-turquoise)]/40"
-                    : locked
-                      ? "opacity-55 text-[var(--ms-text-dim)]"
-                      : "text-[var(--ms-text-dim)] hover:text-[var(--ms-hover-fg)]"
-                }`}
-                style={active ? undefined : { background: "var(--ms-fill-muted)" }}
-              >
-                <div className="flex items-baseline justify-between gap-2">
-                  <div
-                    className={`text-sm font-medium ${
-                      active ? "text-[var(--ms-turquoise)]" : ""
-                    }`}
-                  >
-                    {opt.label}
-                  </div>
-                  <div
-                    className={`text-xs font-semibold ${
-                      active ? "text-[var(--ms-turquoise)]" : "text-[var(--ms-orange)]"
-                    }`}
-                  >
-                    {opt.price}
-                    {opt.tier !== "free" ? <span className="opacity-60">/mo</span> : null}
-                  </div>
-                </div>
-                <div className="text-[11px] mt-1 opacity-80 leading-snug">{opt.limit}</div>
-                <div
-                  className={`text-[10px] mt-2 font-medium ${
-                    active ? "text-[var(--ms-turquoise)]" : "opacity-60"
-                  }`}
-                >
-                  {busy
-                    ? "Switching…"
-                    : active
-                      ? "Current plan"
-                      : locked
-                        ? opt.tier === "max"
-                          ? "Payment soon"
-                          : "Locked"
-                        : "Select"}
-                </div>
-              </button>
-            );
-          })}
-        </div>
+        <PlanColumns
+          current={localPlan?.tier}
+          onSelect={(tier) => void selectTier(tier)}
+          actionFor={(tier) => {
+            const active = localPlan?.tier === tier;
+            const allowed = canSelectTierWithoutPayment(authUser?.email, tier);
+            const locked = !active && !allowed && tier === "free";
+            const label =
+              settingTier === tier
+                ? "Switching…"
+                : active
+                  ? "Current plan"
+                  : locked
+                    ? "Locked"
+                    : !allowed
+                      ? "Upgrade"
+                      : "Select";
+            return { label, disabled: !!settingTier || active || locked };
+          }}
+        />
 
         <p className="text-[11px] text-[var(--ms-text-dim)] leading-relaxed">
           {isOwnerAccount(authUser?.email)

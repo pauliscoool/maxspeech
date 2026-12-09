@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { PageId } from "../Shell";
 import { friendlyAppName } from "../../lib/appNames";
 import ConfirmModal from "../../components/ConfirmModal";
+import AppleSpinner from "../../components/AppleSpinner";
 
 interface HistoryEntry {
   id: number;
@@ -13,11 +14,15 @@ interface HistoryEntry {
   created_at: string;
   recording_path?: string | null;
   can_remake?: boolean;
+  /** "failed" = transcription produced nothing; Retry re-runs it from the saved audio. */
+  status?: string | null;
 }
 
 type BtnState = "idle" | "loading" | "ok";
 
 const PAGE_SIZE = 10;
+const RELOAD_DEBOUNCE_MS = 200;
+const LOADING_TIMEOUT_MS = 8000;
 
 export default function HomePage({
   displayName,
@@ -47,6 +52,9 @@ export default function HomePage({
   const [deleting, setDeleting] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [bulkConfirm, setBulkConfirm] = useState(false);
+  const [selectAsk, setSelectAsk] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [stats, setStats] = useState<{
     total_words: number;
@@ -59,6 +67,13 @@ export default function HomePage({
   const loadingMoreRef = useRef(false);
   const hasMoreRef = useRef(false);
   const entriesLenRef = useRef(0);
+  const searchRef = useRef(search);
+  const onChangedRef = useRef(onChanged);
+  const reloadTimerRef = useRef<number | null>(null);
+  const loadingTimeoutRef = useRef<number | null>(null);
+
+  searchRef.current = search;
+  onChangedRef.current = onChanged;
 
   useEffect(() => {
     if (displayName) {
@@ -68,12 +83,27 @@ export default function HomePage({
     invoke<string>("get_user_name").then(setName).catch(() => {});
   }, [displayName]);
 
-  async function loadPage(offset: number, replace: boolean) {
+  const clearLoadingTimeout = useCallback(() => {
+    if (loadingTimeoutRef.current != null) {
+      window.clearTimeout(loadingTimeoutRef.current);
+      loadingTimeoutRef.current = null;
+    }
+  }, []);
+
+  const loadPage = useCallback(async (offset: number, replace: boolean) => {
     const gen = ++loadGen.current;
     if (replace) {
       setLoading(true);
       loadingMoreRef.current = false;
       setLoadingMore(false);
+      clearLoadingTimeout();
+      loadingTimeoutRef.current = window.setTimeout(() => {
+        if (gen === loadGen.current) {
+          setLoading(false);
+          loadingMoreRef.current = false;
+          setLoadingMore(false);
+        }
+      }, LOADING_TIMEOUT_MS);
     } else {
       if (loadingMoreRef.current || !hasMoreRef.current) return;
       loadingMoreRef.current = true;
@@ -81,7 +111,7 @@ export default function HomePage({
     }
     try {
       const rows = await invoke<HistoryEntry[]>("get_history", {
-        search,
+        search: searchRef.current,
         limit: PAGE_SIZE,
         offset,
       });
@@ -104,50 +134,68 @@ export default function HomePage({
       setHasMore(false);
     } finally {
       if (gen === loadGen.current) {
+        clearLoadingTimeout();
         setLoading(false);
         loadingMoreRef.current = false;
         setLoadingMore(false);
       }
     }
-  }
+  }, [clearLoadingTimeout]);
 
-  function reloadHistory() {
-    void loadPage(0, true);
-    invoke<{
-      total_words: number;
-      total_entries: number;
-      days_active: number;
-      avg_wpm: number;
-    }>("get_stats")
-      .then(setStats)
-      .catch(() => {});
-  }
+  const reloadHistory = useCallback(
+    (immediate = false) => {
+      const run = () => {
+        void loadPage(0, true);
+        invoke<{
+          total_words: number;
+          total_entries: number;
+          days_active: number;
+          avg_wpm: number;
+        }>("get_stats")
+          .then(setStats)
+          .catch(() => {});
+      };
+      if (reloadTimerRef.current != null) {
+        window.clearTimeout(reloadTimerRef.current);
+        reloadTimerRef.current = null;
+      }
+      if (immediate) {
+        run();
+        return;
+      }
+      reloadTimerRef.current = window.setTimeout(run, RELOAD_DEBOUNCE_MS);
+    },
+    [loadPage],
+  );
 
-  function loadMore() {
+  const loadMore = useCallback(() => {
     void loadPage(entriesLenRef.current, false);
-  }
+  }, [loadPage]);
 
+  // Search changes: debounced reload only (listeners live in a stable effect).
   useEffect(() => {
-    const t = window.setTimeout(() => reloadHistory(), 150);
-    return () => window.clearTimeout(t);
-  }, [search]);
+    reloadHistory();
+  }, [search, reloadHistory]);
 
   // Refresh when returning to the app / this page so new dictations show up.
   useEffect(() => {
-    const onFocus = () => reloadHistory();
+    const schedule = () => reloadHistory();
+    const onFocus = () => schedule();
     const onVis = () => {
-      if (document.visibilityState === "visible") reloadHistory();
+      if (document.visibilityState === "visible") schedule();
     };
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVis);
 
     let unlistenFocus: (() => void) | undefined;
     let unlistenHistory: (() => void) | undefined;
+    let unlistenFailed: (() => void) | undefined;
+    let unlistenUpdated: (() => void) | undefined;
     void getCurrentWindow()
       .onFocusChanged(({ payload: focused }) => {
         if (focused) {
-          reloadHistory();
-          onChanged();
+          schedule();
+          onChangedRef.current();
         }
       })
       .then((fn) => {
@@ -155,22 +203,41 @@ export default function HomePage({
       })
       .catch(() => {});
     void listen("history-added", () => {
-      reloadHistory();
-      onChanged();
+      schedule();
+      onChangedRef.current();
     }).then((fn) => {
       unlistenHistory = fn;
     });
+    void listen("history-failed", () => {
+      schedule();
+      onChangedRef.current();
+    }).then((fn) => {
+      unlistenFailed = fn;
+    });
+    void listen("history-updated", () => {
+      schedule();
+      onChangedRef.current();
+    }).then((fn) => {
+      unlistenUpdated = fn;
+    });
 
     // Immediate refresh on mount (e.g. navigating back to Home).
-    reloadHistory();
+    reloadHistory(true);
 
     return () => {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVis);
       unlistenFocus?.();
       unlistenHistory?.();
+      unlistenFailed?.();
+      unlistenUpdated?.();
+      if (reloadTimerRef.current != null) {
+        window.clearTimeout(reloadTimerRef.current);
+        reloadTimerRef.current = null;
+      }
+      clearLoadingTimeout();
     };
-  }, [search, onChanged]);
+  }, [reloadHistory, clearLoadingTimeout]);
 
   // Load the next page when the bottom sentinel scrolls into view.
   useEffect(() => {
@@ -210,7 +277,7 @@ export default function HomePage({
     } catch {
       // ignore
     }
-    const wait = Math.max(0, 450 - (Date.now() - started));
+    const wait = Math.max(0, 120 - (Date.now() - started));
     await new Promise((r) => setTimeout(r, wait));
     setCopyState((s) => ({ ...s, [id]: "ok" }));
     setTimeout(() => {
@@ -247,7 +314,7 @@ export default function HomePage({
     try {
       const text = await invoke<string>("remake_dictation", { id });
       setEntries((prev) =>
-        prev.map((e) => (e.id === id ? { ...e, text } : e)),
+        prev.map((e) => (e.id === id ? { ...e, text, status: null } : e)),
       );
       onChanged();
       setRemakeState((s) => ({ ...s, [id]: "ok" }));
@@ -339,13 +406,6 @@ export default function HomePage({
       </h1>
 
       <div className="relative overflow-hidden rounded-2xl bg-[var(--ms-surface)]">
-        <div
-          className="absolute inset-0 opacity-40 pointer-events-none"
-          style={{
-            background:
-              "radial-gradient(ellipse at 20% 50%, rgba(45,212,191,0.35), transparent 55%), radial-gradient(ellipse at 90% 20%, rgba(249,115,22,0.28), transparent 50%)",
-          }}
-        />
         <div className="relative p-4 sm:p-5 space-y-3">
           <p className="text-sm text-[var(--ms-text-soft)] leading-relaxed">
             Dictate anywhere. Use your hotkey, speak, release — MaxSpeech types into whatever
@@ -404,18 +464,51 @@ export default function HomePage({
             </button>
           </div>
         ) : (
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search…"
-            className="input-field px-3 py-1.5 text-xs w-36 sm:w-44 shrink-0"
-          />
+          <div className="flex items-center gap-2 shrink-0">
+            <div className={`act-search${searchOpen || search ? " is-open" : ""}`}>
+              <button
+                type="button"
+                className="act-search-btn"
+                aria-label="Search"
+                onClick={() => {
+                  setSearchOpen(true);
+                  searchInputRef.current?.focus();
+                }}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden>
+                  <circle className="act-lens" cx="10.5" cy="10.5" r="6" />
+                  <path className="act-handle" d="M15 15l5 5" />
+                </svg>
+              </button>
+              <input
+                ref={searchInputRef}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                onFocus={() => setSearchOpen(true)}
+                onBlur={() => setSearchOpen(false)}
+                placeholder="Search…"
+                tabIndex={searchOpen || search ? 0 : -1}
+              />
+            </div>
+            <button
+              type="button"
+              className="act-select"
+              aria-label="Select transcriptions"
+              onClick={() => setSelectAsk(true)}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden>
+                <rect className="act-box" x="3.5" y="3.5" width="17" height="17" rx="4.5" />
+                <path className="act-tick" d="M8 12.5l3 3 5-6" />
+              </svg>
+              <span className="act-select-label">Select</span>
+            </button>
+          </div>
         )}
       </div>
 
       {loading && entries.length === 0 ? (
-        <div className="surface-card p-8 text-center">
-          <p className="text-xs text-[var(--ms-text-dim)]">Loading…</p>
+        <div className="surface-card p-8 flex items-center justify-center">
+          <AppleSpinner size={24} />
         </div>
       ) : entries.length === 0 ? (
         <div className="surface-card p-8 text-center space-y-2">
@@ -438,10 +531,13 @@ export default function HomePage({
                 const cState = copyState[entry.id] ?? "idle";
                 const rState = remakeState[entry.id] ?? "idle";
                 const isSelected = selected.has(entry.id);
+                const failed = entry.status === "failed";
                 return (
                   <article
                     key={entry.id}
                     className={`surface-card p-3.5 sm:p-4 group ${
+                      failed ? "ring-1 ring-[var(--ms-error)]/40" : ""
+                    } ${
                       selectMode ? "cursor-pointer hover:brightness-[1.03]" : ""
                     } ${
                       selectMode && isSelected
@@ -482,6 +578,17 @@ export default function HomePage({
                             />
                           )}
                           <div className="text-[11px] text-[var(--ms-text-dim)] min-w-0">
+                            {failed && (
+                              <span
+                                className="mr-2 px-1.5 py-0.5 rounded-full text-[10px] font-semibold"
+                                style={{
+                                  background: "rgba(239, 68, 68, 0.15)",
+                                  color: "var(--ms-error)",
+                                }}
+                              >
+                                Failed
+                              </span>
+                            )}
                             {formatTime(entry.created_at)}
                             {entry.app_name ? (
                               <>
@@ -496,7 +603,7 @@ export default function HomePage({
                         {!selectMode && (
                           <div
                             className={`flex gap-1 shrink-0 transition-opacity ${
-                              cState !== "idle" || rState !== "idle"
+                              cState !== "idle" || rState !== "idle" || failed
                                 ? "opacity-100"
                                 : "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto"
                             }`}
@@ -513,7 +620,9 @@ export default function HomePage({
                                     ? "…"
                                     : rState === "ok"
                                       ? "Copied"
-                                      : "Remake"
+                                      : failed
+                                        ? "Retry"
+                                        : "Remake"
                                 }
                                 state={rState}
                                 onClick={() => remake(entry.id)}
@@ -578,7 +687,11 @@ export default function HomePage({
                         </div>
                       ) : (
                         <p
-                          className="text-sm text-[var(--ms-text-soft)] leading-relaxed whitespace-pre-wrap break-words"
+                          className={`text-sm leading-relaxed whitespace-pre-wrap break-words ${
+                            failed
+                              ? "text-[var(--ms-text-dim)] italic"
+                              : "text-[var(--ms-text-soft)]"
+                          }`}
                           onDoubleClick={
                             selectMode ? undefined : () => beginEdit(entry)
                           }
@@ -642,6 +755,17 @@ export default function HomePage({
         onConfirm={confirmDelete}
       />
 
+      <ConfirmModal
+        open={selectAsk}
+        title="Select previous transcriptions?"
+        description="You'll be able to pick transcriptions from your history and delete them. Nothing is removed until you confirm the delete."
+        confirmLabel="Start selecting"
+        onConfirm={() => {
+          setSelectAsk(false);
+          onSelectModeChange?.(true);
+        }}
+        onCancel={() => setSelectAsk(false)}
+      />
       <ConfirmModal
         open={bulkConfirm}
         title={`Delete ${selected.size} dictation${selected.size === 1 ? "" : "s"}?`}

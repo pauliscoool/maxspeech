@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { enable, disable, isEnabled } from "@tauri-apps/plugin-autostart";
 import Toggle from "../../components/Toggle";
+import ConfirmModal from "../../components/ConfirmModal";
 import {
   checkForUpdate,
   formatUpdateFailure,
@@ -13,6 +14,7 @@ import {
   type UpdateInfo,
 } from "../../lib/updater";
 import {
+  maxTakeMinutes,
   tierSupportsMultilingual,
   type PlanStatus,
 } from "../../lib/plan";
@@ -66,14 +68,13 @@ export default function SettingsPage({
   const [openOnLaunch, setOpenOnLaunch] = useState(false);
   const [showLive, setShowLive] = useState(true);
   const [aiEnhance, setAiEnhance] = useState(true);
-  const [enhanceSpeed, setEnhanceSpeed] = useState<"fast" | "thinking" | "ultra">(
-    "thinking",
-  );
+  const [cleanupLevel, setCleanupLevel] = useState<"light" | "medium" | "high">("medium");
   const [soundCue, setSoundCue] = useState(false);
-  const [soundCueVolume, setSoundCueVolume] = useState<"soft" | "medium" | "loud">(
-    "medium",
-  );
+  const [soundCueVolume, setSoundCueVolume] = useState(60);
+  const [soundFollowSystem, setSoundFollowSystem] = useState(true);
   const [insertSpace, setInsertSpace] = useState(true);
+  const [restoreClipboard, setRestoreClipboard] = useState(false);
+  const [mouseHotkey, setMouseHotkey] = useState("");
   const [hotkey, setHotkey] = useState(defaultHotkey());
   const [hotkeyMode, setHotkeyMode] = useState<"hold" | "toggle">("hold");
   const [capturing, setCapturing] = useState(false);
@@ -200,19 +201,19 @@ export default function SettingsPage({
       setShowLive(live !== "false");
       const enhance = await invoke<string>("get_setting", { key: "ai_enhance" });
       setAiEnhance(enhance !== "false");
-      const speed = (await invoke<string>("get_setting", { key: "enhance_speed" })).toLowerCase();
-      setEnhanceSpeed(
-        speed === "fast" || speed === "ultra" ? speed : "thinking",
-      );
+      const level = await invoke<string>("get_setting", { key: "cleanup_level" });
+      setCleanupLevel(level === "light" || level === "high" ? level : "medium");
       const sound = await invoke<string>("get_setting", { key: "sound_cue" });
       setSoundCue(sound === "true");
       const soundVol = await invoke<string>("get_setting", { key: "sound_cue_volume" });
-      const volNorm = (soundVol || "medium").toLowerCase();
-      setSoundCueVolume(
-        volNorm === "soft" || volNorm === "loud" ? volNorm : "medium",
-      );
+      setSoundCueVolume(cueVolumePercent(soundVol));
+      const follow = await invoke<string>("get_setting", { key: "sound_cue_follow_system" });
+      setSoundFollowSystem(follow !== "false");
       const space = await invoke<string>("get_setting", { key: "trailing_space" });
       setInsertSpace(space !== "false");
+      const restore = await invoke<string>("get_setting", { key: "restore_clipboard" });
+      setRestoreClipboard(restore === "true");
+      setMouseHotkey((await invoke<string | null>("get_setting", { key: "mouse_hotkey" })) ?? "");
       const theme = await invoke<string>("get_setting", { key: "ui_theme" });
       setUiTheme(normalizeTheme(theme));
       setHotkey(await invoke<string>("get_hotkey"));
@@ -362,6 +363,18 @@ export default function SettingsPage({
       await invoke("set_setting", { key: "launch_at_startup", value: "true" });
       scheduleCloudSettingsPush();
     }
+  }
+
+  function saveCueVolume(value: number) {
+    void invoke("set_setting", { key: "sound_cue_volume", value: String(value) }).then(() => {
+      scheduleCloudSettingsPush();
+      void invoke("preview_sound_cue", { volume: String(value) });
+    });
+  }
+
+  async function applyMouseHotkey(value: string) {
+    setMouseHotkey(value);
+    await invoke("set_setting", { key: "mouse_hotkey", value });
   }
 
   async function toggleBool(
@@ -566,7 +579,7 @@ export default function SettingsPage({
             <ModeBtn
               active={hotkeyMode === "hold"}
               title="Press & hold"
-              desc="Hold to talk, release to finish"
+              desc="Hold to talk, release to finish. Double-tap for hands-free, Esc cancels"
               onClick={() => applyMode("hold")}
             />
             <ModeBtn
@@ -575,6 +588,32 @@ export default function SettingsPage({
               desc="Tap start, tap again to stop"
               onClick={() => applyMode("toggle")}
             />
+          </div>
+          <div className="text-xs text-[var(--ms-text-dim)] mt-3 mb-2 px-1">
+            Mouse button (works like the hotkey)
+          </div>
+          <div className="grid grid-cols-4 gap-2">
+            {(
+              [
+                ["", "Off"],
+                ["middle", "Middle"],
+                ["x1", "Side 4"],
+                ["x2", "Side 5"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value || "off"}
+                type="button"
+                onClick={() => void applyMouseHotkey(value)}
+                className={`min-h-[44px] rounded-xl text-sm transition-colors ${
+                  mouseHotkey === value
+                    ? "bg-[var(--ms-turquoise)]/15 text-[var(--ms-turquoise)]"
+                    : "bg-[var(--ms-surface)] text-[var(--ms-text-soft)] hover:text-[var(--ms-text)]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         </div>
       </section>
@@ -698,37 +737,36 @@ export default function SettingsPage({
             <div className="settings-row-text">
               <div className="settings-row-title">AI enhance</div>
               <div className="settings-row-desc">
-                {aiEnhance
-                  ? enhanceSpeed === "fast"
-                    ? "Fast: lighter cleanup, at least ~20% snappier than Thinking."
-                    : enhanceSpeed === "ultra"
-                      ? "Ultra: stronger model, slower, more thorough rewrite."
-                      : "Thinking: today’s default enhance (same as before)."
-                  : "Clean grammar, fillers, and self-corrections."}
+                {!aiEnhance
+                  ? "Keep your words; clean punctuation, hesitations, and clear corrections."
+                  : cleanupLevel === "light"
+                    ? "Light: fixes misheard words, ums and punctuation. Never rewords."
+                    : cleanupLevel === "high"
+                      ? "High: also smooths phrasing and grammar into clean writing."
+                      : "Fixes misheard words, filler, capitals and lists using the surrounding app."}
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               {aiEnhance ? (
-                <div className="sound-vol-seg" role="group" aria-label="Enhance speed">
-                  {(
-                    [
-                      ["fast", "Fast"],
-                      ["thinking", "Thinking"],
-                      ["ultra", "Ultra"],
-                    ] as const
-                  ).map(([value, label]) => (
+                <div
+                  className="seg"
+                  role="radiogroup"
+                  aria-label="AI enhance strength"
+                  style={{ "--seg-i": Math.max(0, CLEANUP_LEVELS.findIndex(([v]) => v === cleanupLevel)), "--seg-n": CLEANUP_LEVELS.length } as CSSProperties}
+                >
+                  <span className="seg-thumb" aria-hidden />
+                  {CLEANUP_LEVELS.map(([value, label]) => (
                     <button
                       key={value}
                       type="button"
-                      className={`sound-vol-opt${
-                        enhanceSpeed === value ? " is-active" : ""
-                      }`}
+                      role="radio"
+                      aria-checked={cleanupLevel === value}
+                      className={`seg-opt${cleanupLevel === value ? " is-active" : ""}`}
                       onClick={() => {
-                        setEnhanceSpeed(value);
-                        void invoke("set_setting", {
-                          key: "enhance_speed",
-                          value,
-                        }).then(() => scheduleCloudSettingsPush());
+                        setCleanupLevel(value);
+                        void invoke("set_setting", { key: "cleanup_level", value }).then(() =>
+                          scheduleCloudSettingsPush(),
+                        );
                       }}
                     >
                       {label}
@@ -749,6 +787,14 @@ export default function SettingsPage({
             checked={insertSpace}
             onChange={() => toggleBool("trailing_space", insertSpace, setInsertSpace)}
           />
+          <SettingsToggle
+            title="Restore clipboard after paste"
+            desc="Put back what you had copied about 1.5 s after each dictation. Leave off if a chat app ever pastes your old clipboard."
+            checked={restoreClipboard}
+            onChange={() =>
+              toggleBool("restore_clipboard", restoreClipboard, setRestoreClipboard)
+            }
+          />
           <div className="settings-row">
             <div className="settings-row-text">
               <div className="settings-row-title">Start / stop sound</div>
@@ -758,35 +804,19 @@ export default function SettingsPage({
             </div>
             <div className="flex items-center gap-2 shrink-0">
               {soundCue ? (
-                <div className="sound-vol-seg" role="group" aria-label="Sound cue volume">
-                  {(
-                    [
-                      ["soft", "Soft"],
-                      ["medium", "Med"],
-                      ["loud", "Loud"],
-                    ] as const
-                  ).map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      className={`sound-vol-opt${
-                        soundCueVolume === value ? " is-active" : ""
-                      }`}
-                      onClick={() => {
-                        setSoundCueVolume(value);
-                        void invoke("set_setting", {
-                          key: "sound_cue_volume",
-                          value,
-                        }).then(() => {
-                          scheduleCloudSettingsPush();
-                          void invoke("preview_sound_cue", { volume: value });
-                        });
-                      }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+                <input
+                  type="range"
+                  className="sound-vol-slider"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={soundCueVolume}
+                  aria-label="Sound cue volume"
+                  title={`${soundCueVolume}%`}
+                  onChange={(e) => setSoundCueVolume(Number(e.currentTarget.value))}
+                  onPointerUp={(e) => saveCueVolume(Number(e.currentTarget.value))}
+                  onKeyUp={(e) => saveCueVolume(Number(e.currentTarget.value))}
+                />
               ) : null}
               <Toggle
                 checked={soundCue}
@@ -800,7 +830,7 @@ export default function SettingsPage({
                     scheduleCloudSettingsPush();
                     if (next) {
                       void invoke("preview_sound_cue", {
-                        volume: soundCueVolume,
+                        volume: String(soundCueVolume),
                       });
                     }
                   });
@@ -809,12 +839,30 @@ export default function SettingsPage({
               />
             </div>
           </div>
+          {soundCue ? (
+            <SettingsToggle
+              title="Quieter when PC volume is high"
+              desc="The louder your PC is turned up, the softer the chime plays"
+              checked={soundFollowSystem}
+              onChange={() => {
+                const next = !soundFollowSystem;
+                setSoundFollowSystem(next);
+                void invoke("set_setting", {
+                  key: "sound_cue_follow_system",
+                  value: next ? "true" : "false",
+                }).then(() => {
+                  scheduleCloudSettingsPush();
+                  void invoke("preview_sound_cue", { volume: String(soundCueVolume) });
+                });
+              }}
+            />
+          ) : null}
           <SettingsToggle
             title="Multilingual"
             desc={
               tierSupportsMultilingual(plan?.tier)
                 ? "Code-switch between languages in one dictation (pick up to 5). Off = one language."
-                : "Starter+ only. Free plan can use one language at a time."
+                : "Pro and Max only. Free plan can use one language at a time."
             }
             checked={sttMultilingual && tierSupportsMultilingual(plan?.tier)}
             onChange={() => void toggleMultilingual()}
@@ -833,7 +881,12 @@ export default function SettingsPage({
                   : "Speech recognition language for live dictation. Free plan: one language."}
               </div>
             </div>
-            <div className="lang-chip-grid">
+            {sttMultilingual && tierSupportsMultilingual(plan?.tier) ? (
+              <div className="lang-count">
+                {sttLanguages.length} of {MAX_STT_LANGUAGES} selected
+              </div>
+            ) : null}
+            <div className="lang-grid">
               {STT_LANGUAGES.map((lang) => {
                 const multiOn =
                   sttMultilingual && tierSupportsMultilingual(plan?.tier);
@@ -844,16 +897,18 @@ export default function SettingsPage({
                   <button
                     key={lang.code}
                     type="button"
-                    className={`lang-chip${active ? " is-active" : ""}${lockedOut ? " is-disabled" : ""}`}
+                    role={multiOn ? "checkbox" : "radio"}
+                    aria-checked={active}
+                    className={`lang-opt${active ? " is-active" : ""}`}
                     disabled={lockedOut}
                     onClick={() => void toggleSttLanguage(lang.code)}
-                    title={
-                      lang.multi
-                        ? `${lang.label} · code-switch ready`
-                        : `${lang.label} · best as primary / single`
-                    }
                   >
-                    {lang.label}
+                    <span className="lang-opt-label">{lang.label}</span>
+                    <span className="lang-opt-check" aria-hidden>
+                      <svg viewBox="0 0 16 16" width="10" height="10">
+                        <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </span>
                   </button>
                 );
               })}
@@ -863,24 +918,28 @@ export default function SettingsPage({
             <div className="settings-row-text">
               <div className="settings-row-title">Max recording</div>
               <div className="settings-row-desc">
-                Hard cap: 2 minutes wall-clock per session
+                Per recording on your plan. On-device: 5 minutes.
               </div>
             </div>
             <span className="text-sm text-[var(--ms-turquoise)] font-medium shrink-0">
-              2 min
+              {maxTakeMinutes(plan?.tier)} min
             </span>
           </div>
         </div>
       </section>
 
+      {/* Phase 2: shown once the local engines are wired. */}
+      <LocalModelSection />
+
       {/* Theme */}
       <section className="space-y-2.5">
         <h2 className="settings-section-title">Theme</h2>
         <div className="settings-group p-3">
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-3">
             {THEME_OPTIONS.map((opt) => (
-              <ModeBtn
+              <ThemeCard
                 key={opt.id}
+                theme={opt.id}
                 active={uiTheme === opt.id}
                 title={opt.label}
                 desc={opt.desc}
@@ -937,12 +996,14 @@ export default function SettingsPage({
             <button
               onClick={runUpdateCheck}
               disabled={checkingUpdate || updating}
-              className="px-3.5 py-1.5 text-xs rounded-full text-[var(--ms-text-dim)] hover:text-[var(--ms-hover-fg)] transition-colors disabled:opacity-50 shrink-0"
-              style={{ background: "var(--ms-fill-muted)" }}
+              className={`update-check-btn${checkingUpdate ? " is-busy" : ""}`}
+              aria-busy={checkingUpdate}
             >
-              {checkingUpdate ? "Checking…" : "Check"}
+              {checkingUpdate ? <span className="ms-spinner" aria-hidden /> : null}
+              {checkingUpdate ? "Checking" : "Check"}
             </button>
           </div>
+          {checkingUpdate ? <div className="update-scan" aria-hidden /> : null}
 
           {updateInfo && (
             <div className="mx-3 mb-3 rounded-2xl bg-[var(--ms-turquoise-glow)] p-3 space-y-3">
@@ -957,8 +1018,9 @@ export default function SettingsPage({
               <button
                 onClick={applyUpdate}
                 disabled={updating}
-                className="btn-primary px-4 py-2 text-xs"
+                className="btn-primary px-4 py-2 text-xs inline-flex items-center gap-2"
               >
+                {updating ? <span className="ms-spinner" aria-hidden /> : null}
                 {updating
                   ? updatePct != null && updatePct >= 100
                     ? "Restarting…"
@@ -1044,7 +1106,7 @@ export default function SettingsPage({
             <div>
               <div className="text-sm font-medium text-[var(--ms-text)]">Delete history</div>
               <p className="text-[11px] text-[var(--ms-text-dim)] mt-1 leading-relaxed">
-                Pick dictations on Home and remove them in bulk.
+                Pick transcriptions on Home and delete them in bulk.
               </p>
             </div>
             <button
@@ -1053,13 +1115,212 @@ export default function SettingsPage({
               className="w-full px-4 py-2.5 text-xs font-semibold rounded-full transition-colors text-[var(--ms-error)] hover:bg-[var(--ms-error)]/15"
               style={{ background: "rgba(239,68,68,0.1)" }}
             >
-              Select chats to delete
+              Select transcriptions to delete
             </button>
           </div>
         </div>
       </section>
     </div>
   );
+}
+
+type LocalModelStatus = {
+  total_bytes: number;
+  installed_bytes: number;
+  installed: boolean;
+  downloading: boolean;
+};
+
+const mb = (bytes: number) =>`${Math.round(bytes / 1_000_000)} MB`;
+
+/** Optional on-device speech + cleanup. Size is shown before download; cloud stays the fallback. */
+function LocalModelSection() {
+  const [status, setStatus] = useState<LocalModelStatus | null>(null);
+  const [useLocal, setUseLocal] = useState(false);
+  const [done, setDone] = useState(0);
+  const [error, setError] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const refresh = async () => {
+    const s = await invoke<LocalModelStatus>("local_model_status");
+    setStatus(s);
+    setDone(s.installed_bytes);
+    setUseLocal(s.installed && (await invoke<string>("get_setting", { key: "use_local_model" })) === "true");
+  };
+
+  useEffect(() => {
+    void refresh();
+    const un = listen<{ done: number; total: number }>("local-model-progress", (e) => setDone(e.payload.done));
+    return () => {
+      void un.then((f) => f());
+    };
+  }, []);
+
+  if (!status) return null;
+  const downloading = status.downloading;
+  const pct = status.total_bytes ? Math.min(100, Math.round((done / status.total_bytes) * 100)) : 0;
+
+  const download = async () => {
+    setError("");
+    setStatus({ ...status, downloading: true });
+    try {
+      await invoke("local_model_download");
+    } catch (e) {
+      setError(String(e));
+    }
+    await refresh();
+  };
+
+  const remove = async () => {
+    setConfirmDelete(false);
+    setError("");
+    try {
+      await invoke("local_model_delete");
+    } catch (e) {
+      setError(String(e));
+    }
+    await refresh();
+  };
+
+  const toggle = async () => {
+    const next = !useLocal;
+    try {
+      await invoke("set_setting", { key: "use_local_model", value: next ? "true" : "false" });
+      setUseLocal(next);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  return (
+    <section className="space-y-2.5">
+      <h2 className="settings-section-title">On-device model</h2>
+      <div className="settings-group">
+        <SettingsToggle
+          title="Use local model"
+          desc={
+            status.installed
+              ? "Transcribe on this PC instead of the cloud. When you're offline it's used automatically, even with this off."
+              : "Download the model below to dictate without internet."
+          }
+          checked={useLocal}
+          onChange={() => void toggle()}
+          disabled={!status.installed}
+        />
+        <div className="settings-row settings-row-stack">
+          <div className="settings-row-text">
+            <div className="settings-row-title">Model files · {mb(status.total_bytes)}</div>
+            <div className="settings-row-desc">
+              Parakeet v3 speech model: English and 24 European languages (including Russian,
+              Ukrainian and Bulgarian). Your dictionary, snippets and style still apply. Other
+              languages keep using the cloud. Checked before use.
+            </div>
+          </div>
+          {downloading ? (
+            <div className="flex items-center gap-3">
+              <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ background: "var(--ms-fill-muted)" }}>
+                <div className="h-full bg-[var(--ms-turquoise)]" style={{ width: `${pct}%` }} />
+              </div>
+              <span className="text-xs tabular-nums shrink-0">
+                {mb(done)} / {mb(status.total_bytes)}
+              </span>
+              <button type="button" className="btn-primary px-4 py-2 text-xs" onClick={() => void invoke("local_model_cancel")}>
+                Cancel
+              </button>
+            </div>
+          ) : status.installed ? (
+            <button type="button" className="btn-danger-soft px-4 py-2 text-xs self-start" onClick={() => setConfirmDelete(true)}>
+              Delete ({mb(status.total_bytes)})
+            </button>
+          ) : (
+            <button type="button" className="btn-primary px-4 py-2 text-xs self-start" onClick={() => void download()}>
+              {status.installed_bytes > 0
+                ? `Resume download (${mb(status.total_bytes - status.installed_bytes)} left)`
+                : `Download (${mb(status.total_bytes)})`}
+            </button>
+          )}
+          {error ? <div className="text-xs text-[var(--ms-orange)]">{error}</div> : null}
+        </div>
+      </div>
+      <ConfirmModal
+        open={confirmDelete}
+        title="Delete the on-device model?"
+        description={`This removes ${mb(status.total_bytes)} of speech model files from this PC. Dictation falls back to the cloud, and you can't dictate offline until you download it again.`}
+        confirmLabel="Delete"
+        destructive
+        onCancel={() => setConfirmDelete(false)}
+        onConfirm={() => void remove()}
+      />
+    </section>
+  );
+}
+
+const CLEANUP_LEVELS = [
+  ["light", "Light"],
+  ["medium", "Med"],
+  ["high", "High"],
+] as const;
+
+/** A tiny live mock of the app, rendered with the theme's own colors via a scoped data-theme. */
+function ThemeCard({
+  theme,
+  active,
+  title,
+  desc,
+  onClick,
+}: {
+  theme: UiTheme;
+  active: boolean;
+  title: string;
+  desc: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`theme-card${active ? " is-active" : ""}`}
+    >
+      <div className="theme-preview" data-theme={theme} aria-hidden>
+        <div className="tp-side">
+          <i className="tp-logo" />
+          <i className="tp-nav is-on" />
+          <i className="tp-nav" />
+          <i className="tp-nav" />
+          <i className="tp-nav" />
+        </div>
+        <div className="tp-main">
+          <i className="tp-heading" />
+          <div className="tp-panel">
+            <div className="tp-row">
+              <i className="tp-line" />
+              <i className="tp-switch is-on" />
+            </div>
+            <div className="tp-row">
+              <i className="tp-line is-short" />
+              <i className="tp-switch" />
+            </div>
+          </div>
+          <i className="tp-button" />
+        </div>
+      </div>
+      <div className="theme-card-text">
+        <span className="theme-card-title">{title}</span>
+        <span className="theme-card-desc">{desc}</span>
+      </div>
+    </button>
+  );
+}
+
+/** Saved value is 0-100; older builds saved soft/medium/loud. */
+function cueVolumePercent(raw: string | null | undefined): number {
+  const v = (raw || "").trim().toLowerCase();
+  const n = Number(v);
+  if (v && Number.isFinite(n)) return Math.min(100, Math.max(0, Math.round(n)));
+  if (v === "soft" || v === "low" || v === "quiet") return 30;
+  if (v === "loud" || v === "high") return 100;
+  return 60;
 }
 
 function SettingsToggle({
