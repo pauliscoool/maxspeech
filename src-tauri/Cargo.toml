@@ -1,6 +1,6 @@
 [package]
 name = "maxspeech"
-version = "0.5.30-beta"
+version = "0.5.31-beta"
 edition = "2021"
 
 [dependencies]

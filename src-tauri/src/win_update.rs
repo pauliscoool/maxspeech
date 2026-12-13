@@ -116,8 +116,6 @@ fn looks_like_pe(path: &Path) -> bool {
 
 #[cfg(windows)]
 fn spawn_reinstaller(installer: &Path) -> Result<(), String> {
-    use std::os::windows::process::CommandExt;
-
     let relaunch = std::env::current_exe().ok();
     let helper = match write_helper_exe() {
         Ok(p) => p,
@@ -136,10 +134,7 @@ fn spawn_reinstaller(installer: &Path) -> Result<(), String> {
     if let Some(exe) = relaunch.as_ref() {
         cmd.arg("--relaunch").arg(exe);
     }
-    const FLAGS: u32 = CREATE_BREAKAWAY_FROM_JOB | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW;
-    cmd.creation_flags(FLAGS)
-        .spawn()
-        .map_err(|e| format!("Could not launch installer: {e}"))?;
+    spawn_detached(&mut cmd)?;
     append_update_log(&format!(
         "spawned reinstaller {} for {}",
         helper.display(),
@@ -161,8 +156,6 @@ fn write_helper_exe() -> Result<PathBuf, String> {
 
 #[cfg(windows)]
 fn spawn_cmd_reinstaller(installer: &Path, relaunch: Option<&Path>) -> Result<(), String> {
-    use std::os::windows::process::CommandExt;
-
     let script = std::env::temp_dir().join(format!(
         "MaxSpeech-reinstaller-{}.cmd",
         std::process::id()
@@ -186,7 +179,7 @@ fn spawn_cmd_reinstaller(installer: &Path, relaunch: Option<&Path>) -> Result<()
          timeout /t 2 /nobreak >nul\r\n\
          taskkill /F /IM maxspeech.exe >nul 2>&1\r\n\
          timeout /t 2 /nobreak >nul\r\n\
-         \"%INSTALLER%\" /S /UPDATE\r\n\
+         \"%INSTALLER%\" /P /UPDATE\r\n\
          if errorlevel 1 goto fail\r\n\
          timeout /t 3 /nobreak >nul\r\n\
          tasklist /FI \"IMAGENAME eq maxspeech.exe\" | find /I \"maxspeech.exe\" >nul\r\n\
@@ -205,12 +198,23 @@ fn spawn_cmd_reinstaller(installer: &Path, relaunch: Option<&Path>) -> Result<()
         UPDATE_FAILED_MESSAGE.replace('\'', ""),
     );
     std::fs::write(&script, body).map_err(|e| format!("Could not prepare updater: {e}"))?;
-    const FLAGS: u32 = CREATE_BREAKAWAY_FROM_JOB | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW;
-    std::process::Command::new("cmd.exe")
-        .args(["/C", &script.to_string_lossy()])
-        .creation_flags(FLAGS)
-        .spawn()
-        .map_err(|e| format!("Could not launch installer: {e}"))?;
+    let mut cmd = std::process::Command::new("cmd.exe");
+    cmd.args(["/C", &script.to_string_lossy()]);
+    spawn_detached(&mut cmd)
+}
+
+/// Breakaway fails with "Access is denied" when our job object forbids it
+/// (seen in update.log 2026-12-09), so retry without it instead of giving up.
+#[cfg(windows)]
+fn spawn_detached(cmd: &mut std::process::Command) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    const BASE: u32 = CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW;
+    if let Err(e) = cmd.creation_flags(BASE | CREATE_BREAKAWAY_FROM_JOB).spawn() {
+        append_update_log(&format!("spawn with job breakaway failed ({e}); retrying without"));
+        cmd.creation_flags(BASE)
+            .spawn()
+            .map_err(|e| format!("Could not launch installer: {e}"))?;
+    }
     Ok(())
 }
 
@@ -241,11 +245,11 @@ fn apply_update_helper(args: &[String]) -> Result<(), String> {
     }
 
     append_update_log(&format!(
-        "running silent installer {}",
+        "running installer (passive) {}",
         parsed.installer.display()
     ));
     let status = std::process::Command::new(&parsed.installer)
-        .args(["/S", "/UPDATE"])
+        .args(["/P", "/UPDATE"])
         .status()
         .map_err(|e| format!("Could not launch installer: {e}"))?;
     append_update_log(&format!("installer exited {status}"));
