@@ -34,12 +34,12 @@ fn rms(window: &[i16]) -> f64 {
 /// True when the recording is long enough and loud enough to have held speech,
 /// so an accidental tap or a silent mic doesn't clutter History with failures.
 pub fn has_speech(pcm: &[i16]) -> bool {
-    let rate = WAV_SAMPLE_RATE as usize;
-    let window = rate * WINDOW_MS / 1000;
-    if window == 0 || (pcm.len() as f64) < rate as f64 * MIN_SECS {
-        return false;
-    }
-    pcm.chunks(window)
+    (pcm.len() as f64) >= WAV_SAMPLE_RATE as f64 * MIN_SECS && has_voice(pcm)
+}
+
+/// ~300 ms at speech level, at any length: a short last word passes, a click or two doesn't.
+pub fn has_voice(pcm: &[i16]) -> bool {
+    pcm.chunks(WAV_SAMPLE_RATE as usize * WINDOW_MS / 1000)
         .filter(|w| rms(w) > VOICE_RMS)
         .count()
         >= MIN_VOICE_WINDOWS
@@ -231,7 +231,7 @@ pub fn spawn_full_recovery(app: tauri::AppHandle, history_id: i64) {
 
 #[cfg(test)]
 mod tests {
-    use super::{has_speech, retry_transcribe};
+    use super::{has_speech, has_voice, retry_transcribe};
 
     /// Live check: re-transcribe one of the user's saved recordings.
     /// cargo test retry_live -- --ignored --nocapture
@@ -260,6 +260,10 @@ mod tests {
         assert!(!has_speech(&[]));
         assert!(!has_speech(&vec![0i16; 16_000]));
         assert!(!has_speech(&vec![3000i16; 4_000])); // loud but only 0.25s
+        assert!(has_voice(&vec![3000i16; 6_400]), "a 0.4 s word");
+        let mut clicks = vec![0i16; 16_000];
+        clicks[..3_200].fill(3000);
+        assert!(!has_voice(&clicks), "two 100 ms blips");
     }
 
     #[test]

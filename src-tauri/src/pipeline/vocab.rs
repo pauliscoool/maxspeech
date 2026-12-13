@@ -4,7 +4,7 @@ use std::collections::HashSet;
 const COMMON_WORDS: &str = include_str!("../../../shared/dictation/common_words.txt");
 const PURGE_KEY: &str = "dictionary_purge_v1";
 
-fn common_words() -> HashSet<String> {
+pub fn common_words() -> HashSet<String> {
     COMMON_WORDS
         .lines()
         .filter(|l| !l.trim_start().starts_with('#'))
@@ -92,6 +92,23 @@ mod tests {
     }
 
     use super::super::faithful::expand_explicit;
+
+    #[test]
+    fn plural_s_glued_onto_a_dictionary_acronym_slides_back() {
+        let dict = vec!["MD".to_string()];
+        assert_eq!(
+            expand_explicit("Save it on your agent SMD, please.", &dict, &[]),
+            "Save it on your agents MD, please."
+        );
+        assert_eq!(expand_explicit("in the agent SMD", &dict, &[]), "in the agents MD");
+        // An everyday word before it, a real "SMD" in the dictionary, or no MD entry: unchanged.
+        assert_eq!(expand_explicit("it said SMD Like", &dict, &[]), "it said SMD Like");
+        assert_eq!(
+            expand_explicit("the agent SMD", &["MD".into(), "SMD".into()], &[]),
+            "the agent SMD"
+        );
+        assert_eq!(expand_explicit("the agent SMD", &[], &[]), "the agent SMD");
+    }
 
     #[test]
     fn ordinary_words_and_product_guesses_are_unchanged() {
