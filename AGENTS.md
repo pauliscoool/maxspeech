@@ -10,6 +10,10 @@ Guidance for AI coding agents (Cursor, Claude Code, Windsurf, Copilot Chat, etc.
 - GitHub: https://github.com/pauliscoool/maxspeech  
 - Cloud auth/settings: dedicated Supabase project **MaxSpeech** (`eqvmjmejcwkrylqyglfm`) — not Maximus-Dev
 
+## Branches and PRs
+
+One branch and PR per task. Before changing anything, check the current branch and PR (`git status -sb`, `gh pr list`). If the new work is a different task, branch off `master` and open its own PR (or switch to the PR it belongs to). Never pile unrelated work onto the PR the session started on.
+
 ## Stack
 
 | Layer | Tech |
