@@ -5,6 +5,8 @@ import Shell from "./windows/Shell";
 import Onboarding from "./windows/Onboarding";
 import AuthPanel from "./components/AuthPanel";
 import ErrorBoundary from "./components/ErrorBoundary";
+import AppleSpinner from "./components/AppleSpinner";
+import WindowFrame from "./components/TitleBar";
 import { loadAndApplyTheme } from "./lib/theme";
 import { getSessionUser, onAuthChange, type AuthUser } from "./lib/auth";
 import { pullCloudSettings } from "./lib/cloudSync";
@@ -33,6 +35,12 @@ function initialView(): View {
 }
 
 export default function App() {
+  // The main window has no native title bar; onboarding keeps its own.
+  const inner = <AppInner />;
+  return initialView() === "shell" ? <WindowFrame>{inner}</WindowFrame> : inner;
+}
+
+function AppInner() {
   const [view, setView] = useState<View>(initialView);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -98,8 +106,8 @@ export default function App() {
 
   if (!authReady) {
     return (
-      <div className="flex h-screen items-center justify-center bg-[var(--ms-bg)] text-[var(--ms-text-dim)] text-sm">
-        Loading…
+      <div className="flex h-full flex-col items-center justify-center gap-3 bg-[var(--ms-bg)]">
+        <AppleSpinner size={28} />
       </div>
     );
   }
@@ -107,15 +115,7 @@ export default function App() {
   // Shell requires a signed-in account (onboarding handles its own account step)
   if (view === "shell" && !authUser) {
     return (
-      <div className="flex items-center justify-center h-screen bg-[var(--ms-bg)] text-[var(--ms-text)] relative overflow-hidden">
-        <div
-          className="pointer-events-none absolute -left-24 bottom-0 w-72 h-72 rounded-full blur-3xl opacity-30"
-          style={{ background: "radial-gradient(circle, var(--ms-orange), transparent 70%)" }}
-        />
-        <div
-          className="pointer-events-none absolute -right-20 top-0 w-80 h-80 rounded-full blur-3xl opacity-25"
-          style={{ background: "radial-gradient(circle, var(--ms-turquoise), transparent 70%)" }}
-        />
+      <div className="flex items-center justify-center h-full bg-[var(--ms-bg)] text-[var(--ms-text)] relative overflow-hidden">
         <div className="relative z-10 p-8 w-full flex justify-center page-enter">
           <AuthPanel
             onAuthed={(u) => {

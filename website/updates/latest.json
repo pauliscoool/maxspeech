@@ -1,16 +1,16 @@
 {
-    "url":  "https://maxspeech.vercel.app/downloads/MaxSpeech_x64-setup.exe",
-    "filename":  "MaxSpeech_0.1.61_x64-setup.exe",
-    "size":  5671657,
-    "version":  "0.1.61",
-    "notes":  "MaxSpeech 0.1.61 - Windows installer (downloads WebView2 only if missing)",
-    "github":  "https://github.com/pauliscoool/maxspeech/releases/latest",
-    "sha256":  "eb6d99245cfdbfaba60858d111469a4d0a4dd917df556d492c9fce6a6b716194",
-    "platforms":  {
-                      "linux":  "https://maxspeech.vercel.app/downloads/MaxSpeech_0.1.1_amd64.AppImage",
-                      "macos":  "https://maxspeech.vercel.app/mac",
-                      "android":  "https://maxspeech.vercel.app/android",
-                      "windows":  "https://maxspeech.vercel.app/downloads/MaxSpeech_x64-setup.exe"
-                  },
-    "download":  "https://maxspeech.vercel.app/downloads/MaxSpeech_x64-setup.exe"
+  "size": 14732108,
+  "notes": "MaxSpeech 0.5.31-beta - Windows installer (downloads WebView2 only if missing)",
+  "github": "https://github.com/pauliscoool/maxspeech/releases/latest",
+  "download": "https://maxspeech.vercel.app/downloads/MaxSpeech_x64-setup.exe",
+  "platforms": {
+    "android": "https://maxspeech.vercel.app/android",
+    "windows": "https://maxspeech.vercel.app/downloads/MaxSpeech_x64-setup.exe",
+    "linux": "https://maxspeech.vercel.app/downloads/MaxSpeech_0.1.1_amd64.AppImage",
+    "macos": "https://maxspeech.vercel.app/mac"
+  },
+  "url": "https://maxspeech.vercel.app/downloads/MaxSpeech_x64-setup.exe",
+  "version": "0.5.31-beta",
+  "filename": "MaxSpeech_0.5.31-beta_x64-setup.exe",
+  "sha256": "d8ae962399606cde1bea38d293c3fdf8981ff33268b68deafd5bec348510a569"
 }

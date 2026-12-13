@@ -307,7 +307,7 @@ export default function ProfilePage({
             <button
               type="button"
               onClick={() => setLogoutOpen(true)}
-              className="w-full px-4 py-2.5 text-sm font-semibold rounded-full bg-[var(--ms-error)] text-white hover:brightness-110 transition-all shadow-[0_0_18px_rgba(239,68,68,0.35)]"
+              className="btn-danger-soft w-full px-4 py-2.5 text-sm"
             >
               Log out
             </button>

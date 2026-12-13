@@ -11,11 +11,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_updater::UpdaterExt;
 
-pub const WEBSITE_WINDOWS: &str = "https://maxspeech.vercel.app/windows";
-pub const WEBSITE_INSTALLER: &str =
-    "https://maxspeech.vercel.app/downloads/MaxSpeech_x64-setup.exe";
-pub const UPDATE_FAILED_MESSAGE: &str = "Update failed. Please go to https://maxspeech.vercel.app and install the latest version. If that doesn't work, this issue will be resolved soon.";
+pub const WEBSITE_WINDOWS: &str = "https://maxspeech.maximus-dev.com/#download";
+pub const UPDATE_FAILED_MESSAGE: &str = "The update didn't go through. Please install the latest version from https://maxspeech.maximus-dev.com";
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -42,176 +41,68 @@ pub fn run_if_reinstaller() {
     std::process::exit(code);
 }
 
+/// Downloads the newest version from our server (the plugin checks its signature
+/// against the key in tauri.conf.json), then hands it to the reinstaller.
 #[tauri::command]
-pub async fn download_and_run_installer(app: AppHandle, url: String) -> Result<(), String> {
-    download_and_run_installer_inner(app, url).await
+pub async fn install_update(app: AppHandle) -> Result<(), String> {
+    let result = install_update_inner(&app).await;
+    if let Err(e) = &result {
+        append_update_log(&format!("update failed: {e}"));
+    }
+    result
 }
 
-async fn download_and_run_installer_inner(app: AppHandle, url: String) -> Result<(), String> {
-    let mut urls = installer_url_fallbacks(&url);
-    let mut last_err = String::new();
-    let mut path: Option<PathBuf> = None;
+async fn install_update_inner(app: &AppHandle) -> Result<(), String> {
+    let update = app
+        .updater()
+        .map_err(|e| e.to_string())?
+        .check()
+        .await
+        .map_err(|e| format!("Update check failed: {e}"))?
+        .ok_or("You're already on the latest version.")?;
+    append_update_log(&format!("downloading {} from {}", update.version, update.download_url));
 
-    for candidate in urls.drain(..) {
-        append_update_log(&format!("downloading {candidate}"));
-        match download_installer(&app, &candidate).await {
-            Ok(p) => {
-                path = Some(p);
-                break;
-            }
-            Err(e) => {
-                append_update_log(&format!("download failed: {e}"));
-                last_err = e;
-            }
-        }
-    }
+    let mut received = 0u64;
+    let mut last_pct = -1;
+    let bytes = update
+        .download(
+            |chunk, total| {
+                received += chunk as u64;
+                let Some(total) = total.filter(|t| *t > 0) else { return };
+                let pct = (received * 100 / total).min(99) as i32;
+                if pct != last_pct {
+                    last_pct = pct;
+                    let _ = app.emit("installer-download-progress", pct);
+                }
+            },
+            || {},
+        )
+        .await
+        .map_err(|e| format!("Download failed: {e}"))?;
 
-    let path = path.ok_or_else(|| {
-        if last_err.is_empty() {
-            UPDATE_FAILED_MESSAGE.to_string()
-        } else {
-            format!("{UPDATE_FAILED_MESSAGE} ({last_err})")
-        }
-    })?;
-
-    #[cfg(target_os = "windows")]
-    if !looks_like_pe(&path) {
-        let _ = std::fs::remove_file(&path);
-        return Err(format!(
-            "{UPDATE_FAILED_MESSAGE} (downloaded file was not an installer)"
-        ));
-    }
-
-    #[cfg(target_os = "windows")]
+    #[cfg(windows)]
     {
+        let dir = std::env::temp_dir().join(format!("MaxSpeech-update-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).map_err(|e| format!("Could not write installer: {e}"))?;
+        let path = dir.join("MaxSpeech_x64-setup.exe");
+        std::fs::write(&path, &bytes).map_err(|e| format!("Could not write installer: {e}"))?;
+        let _ = app.emit("installer-download-progress", 100);
         tokio::time::sleep(Duration::from_millis(400)).await;
         spawn_reinstaller(&path)?;
         for (_, w) in app.webview_windows() {
             let _ = w.hide();
         }
-        // Give the helper time to open a wait-handle on this PID, then quit so
-        // NSIS can overwrite the binary. Do not return Ok — that would let the
-        // UI think we are done while this process still locks the exe.
+        // Let the helper open a wait-handle on this PID, then quit so NSIS can
+        // overwrite the binary.
         tokio::time::sleep(Duration::from_millis(800)).await;
         std::process::exit(0);
     }
 
-    #[cfg(target_os = "macos")]
+    #[cfg(not(windows))]
     {
-        std::process::Command::new("open")
-            .arg(&path)
-            .spawn()
-            .map_err(|e| format!("Could not open installer: {e}"))?;
-        Ok(())
+        update.install(bytes).map_err(|e| format!("Install failed: {e}"))?;
+        app.restart();
     }
-
-    #[cfg(target_os = "linux")]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if path.extension().and_then(|e| e.to_str()) == Some("AppImage") {
-            let mut perms = std::fs::metadata(&path)
-                .map_err(|e| e.to_string())?
-                .permissions();
-            perms.set_mode(0o755);
-            std::fs::set_permissions(&path, perms).map_err(|e| e.to_string())?;
-            std::process::Command::new(&path)
-                .spawn()
-                .map_err(|e| format!("Could not launch AppImage: {e}"))?;
-            tokio::time::sleep(Duration::from_millis(600)).await;
-            app.exit(0);
-        } else {
-            std::process::Command::new("xdg-open")
-                .arg(&path)
-                .spawn()
-                .map_err(|e| format!("Could not open installer: {e}"))?;
-        }
-        Ok(())
-    }
-
-    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-    {
-        let _ = (app, path);
-        Err(UPDATE_FAILED_MESSAGE.to_string())
-    }
-}
-
-fn installer_url_fallbacks(preferred: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let push = |list: &mut Vec<String>, url: &str| {
-        let trimmed = url.trim();
-        if trimmed.is_empty() {
-            return;
-        }
-        if !list.iter().any(|u| u == trimmed) {
-            list.push(trimmed.to_string());
-        }
-    };
-    push(&mut out, preferred);
-    push(&mut out, WEBSITE_INSTALLER);
-    out
-}
-
-async fn download_installer(app: &AppHandle, url: &str) -> Result<PathBuf, String> {
-    use futures_util::StreamExt;
-
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::limited(8))
-        .build()
-        .map_err(|e| format!("Download failed: {e}"))?;
-    let response = client
-        .get(url)
-        .header(
-            reqwest::header::USER_AGENT,
-            "MaxSpeech-Updater/1.0 (https://maxspeech.vercel.app)",
-        )
-        .send()
-        .await
-        .map_err(|e| format!("Download failed: {e}"))?;
-
-    if !response.status().is_success() {
-        return Err(format!("Download failed: HTTP {}", response.status()));
-    }
-
-    let total = response.content_length().unwrap_or(0);
-    let filename = url
-        .rsplit('/')
-        .next()
-        .and_then(|s| {
-            let clean = s.split('?').next().unwrap_or(s);
-            if clean.is_empty() {
-                None
-            } else {
-                Some(clean)
-            }
-        })
-        .unwrap_or("MaxSpeech-update.bin");
-
-    let dir = std::env::temp_dir().join(format!("MaxSpeech-update-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).map_err(|e| format!("Could not write installer: {e}"))?;
-    let path = dir.join(filename);
-
-    {
-        let mut file =
-            std::fs::File::create(&path).map_err(|e| format!("Could not write installer: {e}"))?;
-        let mut downloaded: u64 = 0;
-        let mut stream = response.bytes_stream();
-        let _ = app.emit("installer-download-progress", 0i32);
-
-        while let Some(chunk) = stream.next().await {
-            let chunk = chunk.map_err(|e| format!("Download interrupted: {e}"))?;
-            file.write_all(&chunk)
-                .map_err(|e| format!("Could not write installer: {e}"))?;
-            downloaded += chunk.len() as u64;
-            if total > 0 {
-                let pct = ((downloaded * 100) / total).min(99) as i32;
-                let _ = app.emit("installer-download-progress", pct);
-            }
-        }
-        file.flush()
-            .map_err(|e| format!("Could not finish installer write: {e}"))?;
-    }
-    let _ = app.emit("installer-download-progress", 100u32);
-    Ok(path)
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -225,8 +116,6 @@ fn looks_like_pe(path: &Path) -> bool {
 
 #[cfg(windows)]
 fn spawn_reinstaller(installer: &Path) -> Result<(), String> {
-    use std::os::windows::process::CommandExt;
-
     let relaunch = std::env::current_exe().ok();
     let helper = match write_helper_exe() {
         Ok(p) => p,
@@ -245,10 +134,7 @@ fn spawn_reinstaller(installer: &Path) -> Result<(), String> {
     if let Some(exe) = relaunch.as_ref() {
         cmd.arg("--relaunch").arg(exe);
     }
-    const FLAGS: u32 = CREATE_BREAKAWAY_FROM_JOB | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW;
-    cmd.creation_flags(FLAGS)
-        .spawn()
-        .map_err(|e| format!("Could not launch installer: {e}"))?;
+    spawn_detached(&mut cmd)?;
     append_update_log(&format!(
         "spawned reinstaller {} for {}",
         helper.display(),
@@ -270,8 +156,6 @@ fn write_helper_exe() -> Result<PathBuf, String> {
 
 #[cfg(windows)]
 fn spawn_cmd_reinstaller(installer: &Path, relaunch: Option<&Path>) -> Result<(), String> {
-    use std::os::windows::process::CommandExt;
-
     let script = std::env::temp_dir().join(format!(
         "MaxSpeech-reinstaller-{}.cmd",
         std::process::id()
@@ -295,7 +179,7 @@ fn spawn_cmd_reinstaller(installer: &Path, relaunch: Option<&Path>) -> Result<()
          timeout /t 2 /nobreak >nul\r\n\
          taskkill /F /IM maxspeech.exe >nul 2>&1\r\n\
          timeout /t 2 /nobreak >nul\r\n\
-         \"%INSTALLER%\" /S /UPDATE\r\n\
+         \"%INSTALLER%\" /P /UPDATE\r\n\
          if errorlevel 1 goto fail\r\n\
          timeout /t 3 /nobreak >nul\r\n\
          tasklist /FI \"IMAGENAME eq maxspeech.exe\" | find /I \"maxspeech.exe\" >nul\r\n\
@@ -314,12 +198,23 @@ fn spawn_cmd_reinstaller(installer: &Path, relaunch: Option<&Path>) -> Result<()
         UPDATE_FAILED_MESSAGE.replace('\'', ""),
     );
     std::fs::write(&script, body).map_err(|e| format!("Could not prepare updater: {e}"))?;
-    const FLAGS: u32 = CREATE_BREAKAWAY_FROM_JOB | CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW;
-    std::process::Command::new("cmd.exe")
-        .args(["/C", &script.to_string_lossy()])
-        .creation_flags(FLAGS)
-        .spawn()
-        .map_err(|e| format!("Could not launch installer: {e}"))?;
+    let mut cmd = std::process::Command::new("cmd.exe");
+    cmd.args(["/C", &script.to_string_lossy()]);
+    spawn_detached(&mut cmd)
+}
+
+/// Breakaway fails with "Access is denied" when our job object forbids it
+/// (seen in update.log 2026-12-09), so retry without it instead of giving up.
+#[cfg(windows)]
+fn spawn_detached(cmd: &mut std::process::Command) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    const BASE: u32 = CREATE_NEW_PROCESS_GROUP | CREATE_NO_WINDOW;
+    if let Err(e) = cmd.creation_flags(BASE | CREATE_BREAKAWAY_FROM_JOB).spawn() {
+        append_update_log(&format!("spawn with job breakaway failed ({e}); retrying without"));
+        cmd.creation_flags(BASE)
+            .spawn()
+            .map_err(|e| format!("Could not launch installer: {e}"))?;
+    }
     Ok(())
 }
 
@@ -350,11 +245,11 @@ fn apply_update_helper(args: &[String]) -> Result<(), String> {
     }
 
     append_update_log(&format!(
-        "running silent installer {}",
+        "running installer (passive) {}",
         parsed.installer.display()
     ));
     let status = std::process::Command::new(&parsed.installer)
-        .args(["/S", "/UPDATE"])
+        .args(["/P", "/UPDATE"])
         .status()
         .map_err(|e| format!("Could not launch installer: {e}"))?;
     append_update_log(&format!("installer exited {status}"));
@@ -549,13 +444,6 @@ mod tests {
             parsed.relaunch.unwrap(),
             PathBuf::from("C:\\MaxSpeech\\maxspeech.exe")
         );
-    }
-
-    #[test]
-    fn installer_fallbacks_include_website() {
-        let urls = installer_url_fallbacks("https://example.com/MaxSpeech_x64-setup.exe");
-        assert_eq!(urls[0], "https://example.com/MaxSpeech_x64-setup.exe");
-        assert!(urls.iter().any(|u| u == WEBSITE_INSTALLER));
     }
 
     #[test]

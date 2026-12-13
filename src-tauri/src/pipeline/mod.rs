@@ -1,5 +1,8 @@
+pub mod agent_llm;
 pub mod commands;
-pub mod learn_substitutions;
+pub mod faithful;
+pub mod openai_llm;
+pub mod recovery;
 pub mod tone;
 pub mod vocab;
 
@@ -7,38 +10,52 @@ use crate::audio::AudioCapture;
 use crate::context;
 use crate::inject::{self, LastInsertion};
 use crate::recording::{self, MAX_REMAKE_RECORDINGS, WAV_SAMPLE_RATE};
-use crate::secrets;
 use crate::store::Store;
 use crate::stt::deepgram::{self, DeepgramConfig, TranscriptChunk};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
 use tokio::sync::mpsc;
 
-/// Hard cap for a single push-to-talk session.
-const MAX_RECORDING: Duration = Duration::from_secs(120);
+/// Heads-up this long before the cap so a long take isn't cut off mid-sentence.
+const CAP_WARNING: Duration = Duration::from_secs(60);
+/// Shorter dictations are pasted with local cleanup only; the model adds nothing there.
+const AI_MIN_WORDS: usize = 3;
+
+/// Never cut the mic sooner than this after release (capture + WASAPI buffer latency).
+const TRAIL_MIN_MS: u64 = 120;
+/// Silence after release that means the speaker is finished.
+const TRAIL_QUIET_MS: u64 = 130;
 
 pub struct PipelineState {
     pub active: Mutex<bool>,
     pub last_insertion: Mutex<Option<LastInsertion>>,
-    /// Previous paste text if the new recording started within the learn window.
-    pending_learn_from: Mutex<Option<String>>,
     stop_tx: Mutex<Option<mpsc::Sender<()>>>,
     audio_capture: Mutex<AudioCapture>,
     /// Wall-clock start of the current recording session.
     started_at: Mutex<Option<Instant>>,
     /// Duration of the session that just stopped (for trail / enhance decisions).
     last_session_secs: Mutex<f64>,
+    released_at: Mutex<Option<Instant>>,
     /// Bumped on each start/stop so orphaned max-length timers cannot kill a newer session.
     session_gen: Mutex<u64>,
     /// Bumped only when a *new* recording starts. A finishing enhance/inject from an
     /// older recording skips paste if this no longer matches (prevents half+half).
+    /// Re-checked inside inject after the modifier wait so mid-wait starts cancel.
     paste_epoch: Mutex<u64>,
     /// 16 kHz mono PCM for the active session (Remake cache).
     session_pcm: Mutex<Option<Arc<Mutex<Vec<i16>>>>>,
     /// Foreground app captured at hotkey-down (tone + history must use this, not
     /// whatever is focused after enhance finishes).
     session_fg: Mutex<Option<context::ForegroundApp>>,
+    /// Window focused at hotkey-down, so overlay ✓/✗ clicks can hand focus back.
+    session_hwnd: Mutex<isize>,
+    /// Deepgram returned any words for the current session.
+    heard_text: AtomicBool,
+    /// Paste token of a session the user cancelled or that held no speech; its
+    /// pipeline must end silently (no paste, no history, no failure toast).
+    discarded_paste: Mutex<u64>,
 }
 
 impl Default for PipelineState {
@@ -46,15 +63,18 @@ impl Default for PipelineState {
         Self {
             active: Mutex::new(false),
             last_insertion: Mutex::new(None),
-            pending_learn_from: Mutex::new(None),
             stop_tx: Mutex::new(None),
             audio_capture: Mutex::new(AudioCapture::new()),
             started_at: Mutex::new(None),
             last_session_secs: Mutex::new(0.0),
+            released_at: Mutex::new(None),
             session_gen: Mutex::new(0),
             paste_epoch: Mutex::new(0),
             session_pcm: Mutex::new(None),
             session_fg: Mutex::new(None),
+            session_hwnd: Mutex::new(0),
+            heard_text: AtomicBool::new(false),
+            discarded_paste: Mutex::new(0),
         }
     }
 }
@@ -70,11 +90,19 @@ fn focus_login_ui(app: &tauri::AppHandle) {
 }
 
 fn show_overlay_fast(app: &tauri::AppHandle) {
+    show_overlay_with(app, false);
+}
+
+/// `controls`: toggle-mode pill with ✗ / ✓ buttons (wider, clickable).
+fn show_overlay_with(app: &tauri::AppHandle, controls: bool) {
     // Hotkey path runs on a worker thread — WebView2/DWM clears only stick on the
     // UI thread. Queue there; fall back to inline if scheduling fails.
     let app2 = app.clone();
-    if app.run_on_main_thread(move || show_overlay_fast_inner(&app2)).is_err() {
-        show_overlay_fast_inner(app);
+    if app
+        .run_on_main_thread(move || show_overlay_fast_inner(&app2, controls))
+        .is_err()
+    {
+        show_overlay_fast_inner(app, controls);
     }
 }
 
@@ -95,8 +123,7 @@ fn hide_overlay_fast(app: &tauri::AppHandle) {
 }
 
 fn hide_overlay_if_current(app: &tauri::AppHandle, paste_token: u64) {
-    let current = *app.state::<PipelineState>().paste_epoch.lock().unwrap();
-    if current != paste_token {
+    if !paste_still_current(app, paste_token) {
         return;
     }
     hide_overlay_fast(app);
@@ -105,7 +132,7 @@ fn hide_overlay_if_current(app: &tauri::AppHandle, paste_token: u64) {
 /// Bottom-center pill slot on the monitor under the cursor (falls back to
 /// primary). Recomputed every hotkey — a OnceLock left Ctrl+Win stuck on the
 /// first screen forever, and `current_monitor()` is wrong while parked off-screen.
-fn overlay_listening_slot(w: &tauri::WebviewWindow) -> (i32, i32) {
+fn overlay_listening_slot(w: &tauri::WebviewWindow, pill_w: f64) -> (i32, i32) {
     let monitor = w
         .cursor_position()
         .ok()
@@ -117,8 +144,8 @@ fn overlay_listening_slot(w: &tauri::WebviewWindow) -> (i32, i32) {
         let scale = monitor.scale_factor();
         let size = monitor.size();
         let origin = monitor.position();
-        let pill_w = (148.0 * scale).round() as i32;
-        let pill_h = (36.0 * scale).round() as i32;
+        let pill_w = (pill_w * scale).round() as i32;
+        let pill_h = (crate::overlay_win::PILL_H * scale).round() as i32;
         let margin = (48.0 * scale).round() as i32;
         (
             origin.x + (size.width as i32 - pill_w) / 2,
@@ -129,16 +156,16 @@ fn overlay_listening_slot(w: &tauri::WebviewWindow) -> (i32, i32) {
     }
 }
 
-fn show_overlay_fast_inner(app: &tauri::AppHandle) {
+fn show_overlay_fast_inner(app: &tauri::AppHandle, controls: bool) {
     // Only create a WebView2 here if startup pre-warm missed. Callers start
     // mic + Deepgram *before* this so a cold overlay cannot steal the first seconds.
     let cold = app.get_webview_window("overlay").is_none();
     crate::ensure_overlay_window(app);
     if let Some(w) = app.get_webview_window("overlay") {
-        let (x, y) = overlay_listening_slot(&w);
+        let (x, y) = overlay_listening_slot(&w, crate::overlay_win::pill_width(controls));
         // Clip while still parked, then one SetWindowPos — never reveal a
         // rectangular HWND for a frame.
-        crate::overlay_win::reveal_listening(&w, x, y);
+        crate::overlay_win::reveal_listening(&w, x, y, controls);
     }
     if cold {
         replay_listening_for_late_overlay(app);
@@ -157,11 +184,13 @@ fn replay_listening_for_late_overlay(app: &tauri::AppHandle) {
                 return;
             }
             let _ = app.emit("dictation-state", "listening");
+            // Toggle mode's ✗/✓ too, or a cold overlay is wide and clickable with no buttons.
+            let _ = app.emit("dictation-controls", crate::hotkey::get_hotkey_mode(&app) == "toggle");
         }
     });
 }
 
-fn is_signed_in(store: &Store) -> bool {
+pub(crate) fn is_signed_in(store: &Store) -> bool {
     // Must be explicitly unlocked by the UI after a real login / Continue locally.
     // Stale account_email alone must not allow hotkey dictation on the login screen.
     let unlocked = store
@@ -226,6 +255,46 @@ fn spawn_mic_start(
     }
 }
 
+/// Build the OpenAI cleanup system prompt for this session (no network yet).
+fn prepare_cleanup_prompt(
+    app: &tauri::AppHandle,
+    dictionary: &[String],
+    multilingual: bool,
+) -> Option<String> {
+    let store = app.try_state::<Store>()?;
+    let enabled = store
+        .get_setting("ai_enhance")
+        .ok()
+        .flatten()
+        .map(|v| v != "false")
+        .unwrap_or(true);
+    if !enabled {
+        return None;
+    }
+    if !crate::secrets::has_llm_api_key() {
+        log::warn!("AI enhance on but no LLM API key — polish will be skipped");
+        return None;
+    }
+    let fg = app.state::<PipelineState>().session_fg.lock().unwrap().clone();
+    let app_name = fg
+        .as_ref()
+        .map(|a| context::friendly_app_name(&a.exe))
+        .unwrap_or_default();
+    let tone_name = fg
+        .as_ref()
+        .and_then(|a| tone::get_tone_for_app(a, &store))
+        .unwrap_or_else(|| "default".to_string());
+    let title = fg.as_ref().map(|a| a.title.clone()).unwrap_or_default();
+    Some(tone::cleanup_system_prompt_chat(&tone::CleanupContext {
+        tone: &tone_name,
+        level: &tone::cleanup_level(&store),
+        app_name: &app_name,
+        window_title: &title,
+        dictionary,
+        multilingual,
+    }))
+}
+
 pub fn start_dictation(app: &tauri::AppHandle) {
     let state = app.state::<PipelineState>();
     {
@@ -274,6 +343,22 @@ pub fn start_dictation(app: &tauri::AppHandle) {
         }
     }
 
+    // Local account is Fast Speech only (never the cloud keys); it needs a paid plan and the model.
+    if let Some(store) = app.try_state::<Store>().filter(|s| s.is_local_account()) {
+        let body = if !store.fast_speech_allowed() {
+            Some("Maximus Fast Speech comes with any paid plan. Sign in to use the cloud.")
+        } else if !crate::local_models::status().installed {
+            Some("Download Maximus Fast Speech in Settings to dictate on this device.")
+        } else {
+            None
+        };
+        if let Some(body) = body {
+            recovery::notify(app, "Maximus Fast Speech", body);
+            *state.active.lock().unwrap() = false;
+            return;
+        }
+    }
+
     let session_id = {
         let mut gen = state.session_gen.lock().unwrap();
         *gen = gen.wrapping_add(1);
@@ -285,26 +370,11 @@ pub fn start_dictation(app: &tauri::AppHandle) {
         *epoch
     };
     *state.started_at.lock().unwrap() = Some(Instant::now());
+    *state.released_at.lock().unwrap() = None;
     // Snapshot focus now — enhance/history must not use a later app switch.
     *state.session_fg.lock().unwrap() = context::get_foreground_app();
-    {
-        let last = state.last_insertion.lock().unwrap();
-        let pending = last.as_ref().and_then(|ins| {
-            if learn_substitutions::elapsed_within_window(ins.pasted_at.elapsed()) {
-                Some(ins.text.clone())
-            } else {
-                None
-            }
-        });
-        *state.pending_learn_from.lock().unwrap() = pending;
-    }
-
-    let remaining_cap = plan_status
-        .as_ref()
-        .and_then(|s| s.seconds_remaining)
-        .map(|s| Duration::from_secs(s.max(1)))
-        .unwrap_or(MAX_RECORDING)
-        .min(MAX_RECORDING);
+    *state.session_hwnd.lock().unwrap() = context::foreground_hwnd();
+    state.heard_text.store(false, Ordering::SeqCst);
     let free_time_cap = plan_status
         .as_ref()
         .and_then(|s| s.daily_seconds_limit)
@@ -314,10 +384,6 @@ pub fn start_dictation(app: &tauri::AppHandle) {
         .map(|s| s.tier)
         .unwrap_or(crate::plan::PlanTier::Free);
 
-    log::info!(
-        "Dictation started session={session_id} paste={paste_token} (max {}s wall-clock)",
-        remaining_cap.as_secs()
-    );
 
     let keywords: Vec<String> = app
         .try_state::<Store>()
@@ -375,17 +441,61 @@ pub fn start_dictation(app: &tauri::AppHandle) {
         })
         .unwrap_or_else(|| (false, vec!["en".to_string()]));
     let language = deepgram::resolve_language(multilingual, &languages);
-    log::info!("STT language={language} multilingual={multilingual} selected={languages:?}");
+    let language_hints = deepgram::language_hints(&language, &languages);
+    log::info!("STT language={language} hints={language_hints:?} multilingual={multilingual} selected={languages:?}");
     let language_for_pipeline = language.clone();
+    // On-device speech: the user's switch, or the automatic fallback when the cloud is unreachable.
+    let local_ok = app
+        .try_state::<Store>()
+        .map(|s| s.fast_speech_allowed())
+        .unwrap_or(false)
+        && crate::local_stt::usable(&languages);
+    let local_first = local_ok
+        && app
+            .try_state::<Store>()
+            .map(|s| {
+                s.is_local_account()
+                    || s.get_setting("use_local_model").ok().flatten().as_deref() == Some("true")
+            })
+            .unwrap_or(false);
+    if local_ok {
+        crate::local_stt::prewarm();
+    }
+    log::info!("Local speech: available={local_ok} preferred={local_first}");
+
+    // Per-take cap by plan and engine; Free also stops when its daily seconds run out.
+    let max_take = Duration::from_secs(plan_tier.max_take_secs(local_first));
+    let remaining_cap = plan_status
+        .as_ref()
+        .and_then(|s| s.seconds_remaining)
+        .map(|s| Duration::from_secs(s.max(1)))
+        .unwrap_or(max_take)
+        .min(max_take);
+    let quota_stop = free_time_cap && remaining_cap < max_take;
+    log::info!(
+        "Dictation started session={session_id} paste={paste_token} (max {}s wall-clock)",
+        remaining_cap.as_secs()
+    );
+
+    // On-device takes stay on the device: built-in cleanup only, no cloud AI pass.
+    let cleanup_prompt = if local_first {
+        None
+    } else {
+        prepare_cleanup_prompt(app, &keywords, language_for_pipeline == "multi")
+    };
 
     // Empty api_key → stream_audio tries cached / user / app fallback keys.
     let config = DeepgramConfig {
         api_key: String::new(),
-        keywords: deepgram::merge_keyterms(keywords),
+        keywords: deepgram::merge_keyterms(keywords.clone()),
         language,
+        language_hints: language_hints.clone(),
         ..Default::default()
     };
 
+    let retry_keyterms = config.keywords.clone();
+    let stt_error: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+    let stream_complete = Arc::new(std::sync::atomic::AtomicBool::new(true));
     let session_pcm: Arc<Mutex<Vec<i16>>> = Arc::new(Mutex::new(Vec::new()));
     *state.session_pcm.lock().unwrap() = Some(session_pcm.clone());
 
@@ -403,23 +513,71 @@ pub fn start_dictation(app: &tauri::AppHandle) {
             if let Ok(mut buf) = pcm_tee.lock() {
                 buf.extend_from_slice(&chunk);
             }
-            if audio_tx.send(chunk).is_err() {
-                break;
-            }
+            // A dead STT socket must not stop the local recording: Remake and the
+            // batch retry need the whole take, not just the part before the drop.
+            let _ = audio_tx.send(chunk);
         }
     });
 
     // Deepgram TLS/WS and WASAPI must start immediately — overlapping overlay
     // paint / WebView2 creation. stream_audio drains PCM during the handshake
     // so the first seconds are not dropped.
-    let app_for_stt = app.clone();
+    let stt_error_writer = stt_error.clone();
+    let stream_complete_writer = stream_complete.clone();
+    if local_first {
+        // No cloud stream: pieces are decoded on-device while the user talks, so release
+        // only waits for the last few seconds. Any failure re-decodes the whole take after.
+        let pcm_src = session_pcm.clone();
+        let complete = stream_complete.clone();
+        let mut audio_rx = audio_rx;
+        let mut stop_rx = stop_rx;
+        tauri::async_runtime::spawn(async move {
+            let mut done = 0usize;
+            let mut failed = false;
+            loop {
+                tokio::select! {
+                    chunk = audio_rx.recv() => if chunk.is_none() { break },
+                    _ = stop_rx.recv() => break,
+                }
+                if failed {
+                    continue;
+                }
+                let piece = pcm_src.lock().ok().and_then(|buf| {
+                    crate::local_stt::next_cut(&buf, done).map(|cut| (cut, buf[done..cut].to_vec()))
+                });
+                if let Some((cut, piece)) = piece {
+                    failed = !send_local_piece(&transcript_tx, piece).await;
+                    done = cut;
+                }
+            }
+            // Let the mic's last queued chunks land in the recording before it is read.
+            tokio::time::sleep(Duration::from_millis(60)).await;
+            let tail = pcm_src.lock().map(|b| b.get(done..).unwrap_or_default().to_vec()).unwrap_or_default();
+            if failed || !send_local_piece(&transcript_tx, tail).await {
+                complete.store(false, std::sync::atomic::Ordering::SeqCst);
+            }
+            drop(transcript_tx);
+        });
+    } else {
     tauri::async_runtime::spawn(async move {
-        if let Err(e) = deepgram::stream_audio(config, audio_rx, transcript_tx, stop_rx).await {
-            log::error!("Deepgram stream error: {e}");
-            let _ = app_for_stt.emit("dictation-error", format!("STT error: {e}"));
-            let _ = app_for_stt.emit("dictation-state", "error");
+        match deepgram::stream_audio(config, audio_rx, transcript_tx, stop_rx).await {
+            Ok(true) => {}
+            Ok(false) => {
+                log::warn!("Deepgram stream incomplete — will re-transcribe from the recording");
+                stream_complete_writer.store(false, std::sync::atomic::Ordering::SeqCst);
+            }
+            Err(e) => {
+                // No error pill here: the recording continues and the batch retry /
+                // failure notification after release report the outcome.
+                log::error!("Deepgram stream error: {e}");
+                if let Ok(mut slot) = stt_error_writer.lock() {
+                    *slot = Some(e.to_string());
+                }
+                stream_complete_writer.store(false, std::sync::atomic::Ordering::SeqCst);
+            }
         }
     });
+    }
 
     let mic_pref = app
         .try_state::<Store>()
@@ -431,8 +589,25 @@ pub fn start_dictation(app: &tauri::AppHandle) {
     play_sound_cue(app, crate::sound::CueKind::Start);
 
     // Overlay last: connecting bars until this session's audio-level events.
+    // Toggle mode has no key to release, so the pill gets ✗ / ✓ buttons.
+    let controls = crate::hotkey::get_hotkey_mode(app) == "toggle";
+    let _ = app.emit("dictation-controls", controls);
     let _ = app.emit("dictation-state", "listening");
-    show_overlay_fast(app);
+    show_overlay_with(app, controls);
+    crate::hotkey::arm_escape(app);
+
+    // Long takes: warn a minute before the cap (not when Free's daily quota is what stops it).
+    if !quota_stop && remaining_cap > CAP_WARNING * 2 {
+        let app_warn = app.clone();
+        let warn_at = remaining_cap - CAP_WARNING;
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(warn_at).await;
+            let state = app_warn.state::<PipelineState>();
+            if *state.session_gen.lock().unwrap() == session_id && *state.active.lock().unwrap() {
+                let _ = app_warn.emit("dictation-error", "1 minute left in this recording");
+            }
+        });
+    }
 
     // Auto-stop after remaining Free time (or 2 min max). Bound to session_id so a
     // previous session's sleep cannot kill a newer recording (common in toggle mode).
@@ -464,20 +639,29 @@ pub fn start_dictation(app: &tauri::AppHandle) {
             "Max recording length reached after {:.1}s (session={session_id}) — stopping",
             elapsed.as_secs_f64()
         );
-        let msg = if free_time_cap {
-            "Free limit: 2 minutes every 24 hours — stopping"
+        let msg = if quota_stop {
+            "Free limit: 2 minutes every 24 hours — stopping".to_string()
         } else {
-            "Max length: 2 minutes — stopping"
+            format!("Max length: {} minutes — stopping and transcribing", max_take.as_secs() / 60)
         };
         let _ = app_timeout.emit("dictation-error", msg);
         stop_dictation(&app_timeout);
     });
 
+    // This session's own buffer: the shared slot may already belong to a newer session.
+    let session_pcm_task = session_pcm.clone();
     let app_handle = app.clone();
     tauri::async_runtime::spawn(async move {
+        let mut cleanup_system = cleanup_prompt;
         let mut final_text = String::new();
         let mut last_interim = String::new();
         while let Some(chunk) = transcript_rx.recv().await {
+            if !chunk.text.trim().is_empty() && paste_still_current(&app_handle, paste_token) {
+                app_handle
+                    .state::<PipelineState>()
+                    .heard_text
+                    .store(true, Ordering::SeqCst);
+            }
             let _ = app_handle.emit(
                 "transcript",
                 serde_json::json!({ "text": chunk.text, "is_final": chunk.is_final }),
@@ -490,6 +674,12 @@ pub fn start_dictation(app: &tauri::AppHandle) {
         let interim = last_interim.trim();
         if !interim.is_empty() {
             text = merge_trailing_interim(&text, interim);
+        }
+
+        if *app_handle.state::<PipelineState>().discarded_paste.lock().unwrap() == paste_token {
+            log::info!("Session paste={paste_token} cancelled — discarding");
+            clear_session_pcm_if_current(&app_handle, paste_token);
+            return;
         }
 
         // Bill wall-clock recording time even if this session produced no text.
@@ -509,19 +699,7 @@ pub fn start_dictation(app: &tauri::AppHandle) {
             let _ = store.record_duration(duration_secs);
         }
 
-        if text.is_empty() {
-            {
-                let state = app_handle.state::<PipelineState>();
-                *state.session_pcm.lock().unwrap() = None;
-            }
-            hide_overlay_if_current(&app_handle, paste_token);
-            emit_state_if_current(&app_handle, paste_token, "idle");
-            return;
-        }
-
-        // Don't flash "Enhancing…" until we know we'll actually call the LLM.
-        // Paste happens after enhance — showing Enhancing while only doing local
-        // cleanup/paste is confusing (text already looks "done" to the user).
+        // Paste uses local cleanup first; AI enhance may replace in place afterward.
 
         let fg = {
             let state = app_handle.state::<PipelineState>();
@@ -533,7 +711,132 @@ pub fn start_dictation(app: &tauri::AppHandle) {
             .map(|a| context::friendly_app_name(&a.exe))
             .unwrap_or_else(|| "Unknown".to_string());
 
-        if let Some(cmd_result) = commands::check_command(&text) {
+        let mut text = text;
+        let mut recover_full = false;
+        // Newer dictation already owns the mic — drop agent + skip expensive recovery.
+        if !paste_still_current(&app_handle, paste_token) {
+            log::info!(
+                "Aborting post-stream work for stale paste={paste_token} (newer dictation started)"
+            );
+            drop(cleanup_system.take());
+            return;
+        }
+        let stream_incomplete = !stream_complete.load(std::sync::atomic::Ordering::SeqCst);
+        if text.is_empty() || stream_incomplete {
+            let pcm: Vec<i16> = session_pcm_task
+                .lock()
+                .map(|g| g.clone())
+                .unwrap_or_default();
+            if text.is_empty() && !recovery::has_speech(&pcm) {
+                // Accidental tap or silent mic — nothing worth keeping.
+                clear_session_pcm_if_current(&app_handle, paste_token);
+                hide_overlay_if_current(&app_handle, paste_token);
+                emit_state_if_current(&app_handle, paste_token, "idle");
+                return;
+            }
+
+            if !paste_still_current(&app_handle, paste_token) {
+                log::info!(
+                    "Skipping batch retry for stale paste={paste_token}"
+                );
+                drop(cleanup_system.take());
+                return;
+            }
+
+            if !local_first {
+                log::warn!("Live transcript empty or incomplete — retrying from recording");
+            }
+            let retry = recovery::transcribe_cloud_or_local(
+                &pcm,
+                &language_for_pipeline,
+                &language_hints,
+                &retry_keyterms,
+                local_first,
+                local_ok,
+                stt_error.lock().map(|g| g.is_some()).unwrap_or(false),
+            );
+            // With partial text in hand, don't hold the paste for a slow upload:
+            // paste what we have and finish the full transcript in the background.
+            let retried = if text.is_empty() {
+                retry.await
+            } else {
+                tokio::time::timeout(PARTIAL_RETRY_WAIT, retry)
+                    .await
+                    .unwrap_or_else(|_| Err("Transcription timed out".into()))
+            };
+            // ✗ pressed while the batch retry ran: no failed entry, toast, or auto-paste.
+            if *app_handle.state::<PipelineState>().discarded_paste.lock().unwrap() == paste_token {
+                clear_session_pcm_if_current(&app_handle, paste_token);
+                return;
+            }
+            match retried {
+                Ok(recovered) => {
+                    log::info!("Recovered dictation via batch retry ({} chars)", recovered.len());
+                    text = recovered;
+                }
+                Err(reason) if !text.is_empty() => {
+                    log::warn!("Batch retry failed, using partial live transcript: {reason}");
+                    // On-device takes must never leave the machine, so no cloud recovery for them.
+                    recover_full = !local_first;
+                }
+                Err(reason) if reason == recovery::NO_SPEECH => {
+                    // Noise (cough, keyboard) with no words: treat as silence, not a failure.
+                    log::info!("Batch retry heard no words — dismissing quietly");
+                    clear_session_pcm_if_current(&app_handle, paste_token);
+                    hide_overlay_if_current(&app_handle, paste_token);
+                    emit_state_if_current(&app_handle, paste_token, "idle");
+                    return;
+                }
+                Err(reason) => {
+                    let stream_err = stt_error.lock().ok().and_then(|g| g.clone());
+                    let detail = stream_err
+                        .map(|e| format!("Transcription failed: {e}"))
+                        .unwrap_or(reason);
+                    let failed_id = recovery::save_failed(&app_handle, &app_name, &detail, &pcm);
+                    clear_session_pcm_if_current(&app_handle, paste_token);
+                    if paste_still_current(&app_handle, paste_token) {
+                        let _ = app_handle.emit(
+                            "dictation-error",
+                            "Failed to transcribe — retrying in 5 seconds",
+                        );
+                    }
+                    emit_state_if_current(&app_handle, paste_token, "error");
+                    recovery::notify(
+                        &app_handle,
+                        "Failed to transcribe",
+                        "Bad connection? Retrying in 5 seconds.",
+                    );
+                    if let Some(hid) = failed_id {
+                        recovery::spawn_auto_retry(
+                            app_handle.clone(),
+                            hid,
+                            fg.as_ref().map(|a| a.exe.clone()),
+                        );
+                    }
+                    return;
+                }
+            }
+        }
+
+        if !local_first && language_for_pipeline == "multi" && deepgram::off_language(&text, &language_hints) {
+            // Multi guessed a language the user never picked: redo it in their main language.
+            let primary = language_hints.first().cloned().unwrap_or_else(|| "en".into());
+            let pcm: Vec<i16> = session_pcm_task.lock().map(|g| g.clone()).unwrap_or_default();
+            match recovery::retry_transcribe(&pcm, &primary, &[], &retry_keyterms).await {
+                Ok(redo) => {
+                    log::warn!("Off-language transcript redone as {primary} ({} chars)", redo.len());
+                    text = redo;
+                }
+                Err(e) => log::warn!("Off-language redo failed, keeping transcript: {e}"),
+            }
+        }
+
+        let command = if language_for_pipeline.starts_with("en") && !tone::has_non_latin_script(&text) {
+            commands::check_command(&text)
+        } else {
+            None
+        };
+        if let Some(cmd_result) = command {
             let pipeline_state = app_handle.state::<PipelineState>();
             let still_current = {
                 let epoch = pipeline_state.paste_epoch.lock().unwrap();
@@ -544,38 +847,74 @@ pub fn start_dictation(app: &tauri::AppHandle) {
                 // Do not emit idle — a newer listening session may already own the UI.
                 return;
             }
+            let epoch_alive = || paste_still_current(&app_handle, paste_token);
             match cmd_result {
                 commands::CommandResult::ScratchThat => {
                     let last = pipeline_state.last_insertion.lock().unwrap();
-                    if let Some(ins) = last.as_ref() {
-                        let _ = inject::undo_insertion(ins);
+                    match last.as_ref() {
+                        Some(ins) if insertion_is_fresh(ins) => {
+                            let _ = inject::undo_insertion(ins);
+                        }
+                        Some(_) => log::info!("Scratch that ignored: last insertion is stale"),
+                        None => log::info!("Scratch that ignored: nothing inserted yet"),
                     }
                 }
-                commands::CommandResult::Rewrite(instruction) => {
+                cmd @ commands::CommandResult::Rewrite(_) => {
                     let old_text = {
                         let last = pipeline_state.last_insertion.lock().unwrap();
-                        last.as_ref().map(|ins| (ins.text.clone(), ins.char_count))
+                        last.as_ref()
+                            .filter(|ins| insertion_is_fresh(ins))
+                            .map(|ins| (ins.text.clone(), ins.char_count))
                     };
                     if let Some((old, count)) = old_text {
+                        let body = old.trim_end();
+                        let trailing = &old[body.len()..];
                         // Rewrite first — never delete the prior paste until we have
                         // something to replace it with (LLM failure used to wipe text).
-                        match tone::rewrite_with_llm(&old, &instruction).await {
+                        let produced: Result<String, String> = match &cmd {
+                            commands::CommandResult::Rewrite(request) => {
+                                emit_state_if_current(&app_handle, paste_token, "processing");
+                                tone::rewrite_with_llm(body, request)
+                                    .await
+                                    .map_err(|e| e.to_string())
+                            }
+                            _ => unreachable!("outer pattern only admits Rewrite"),
+                        };
+                        match produced {
                             Ok(rewritten) => {
+                                let rewritten = format!(
+                                    "{}{}",
+                                    tone::scrub_profanity(rewritten.trim_end()),
+                                    trailing
+                                );
+                                if !epoch_alive() {
+                                    log::info!(
+                                        "Skipping rewrite inject for stale paste={paste_token}"
+                                    );
+                                    return;
+                                }
                                 let _ = inject::undo_insertion(&LastInsertion {
                                     text: old.clone(),
                                     char_count: count,
                                     pasted_at: Instant::now(),
                                 });
-                                match inject::inject_text(&rewritten) {
+                                match inject::inject_text_if(&rewritten, epoch_alive) {
                                     Ok(new_ins) => {
                                         *pipeline_state.last_insertion.lock().unwrap() =
                                             Some(new_ins);
+                                    }
+                                    Err(e) if e.to_string().contains("cancelled") => {
+                                        log::info!(
+                                            "Rewrite inject cancelled (stale paste={paste_token})"
+                                        );
                                     }
                                     Err(e) => {
                                         log::warn!(
                                             "Rewrite inject failed after undo, restoring original: {e}"
                                         );
-                                        if let Ok(restored) = inject::inject_text(&old) {
+                                        if let Ok(restored) =
+                                            inject::inject_text_if(&old, epoch_alive)
+                                        {
                                             *pipeline_state.last_insertion.lock().unwrap() =
                                                 Some(restored);
                                         }
@@ -584,132 +923,64 @@ pub fn start_dictation(app: &tauri::AppHandle) {
                             }
                             Err(e) => {
                                 log::warn!("Rewrite LLM failed; leaving original text: {e}");
+                                let _ = app_handle.emit(
+                                    "dictation-error",
+                                    "Couldn't rewrite — original text kept",
+                                );
                             }
                         }
+                    } else {
+                        log::info!("Transform ignored: no recent insertion to edit");
                     }
                 }
                 commands::CommandResult::InsertText(t) => {
-                    if let Ok(ins) = inject::inject_text(&t) {
-                        *pipeline_state.last_insertion.lock().unwrap() = Some(ins);
+                    let t = tone::scrub_profanity(&t);
+                    match inject::inject_text_if(&t, epoch_alive) {
+                        Ok(ins) => {
+                            let mut last = pipeline_state.last_insertion.lock().unwrap();
+                            // Keep the dictation this extends so "make it formal" / "scratch
+                            // that" after "new line" still act on it, not on the bare break.
+                            let merged = match last.take() {
+                                Some(prev) if insertion_is_fresh(&prev) => LastInsertion {
+                                    text: format!("{}{}", prev.text, ins.text),
+                                    char_count: prev.char_count + ins.char_count,
+                                    pasted_at: ins.pasted_at,
+                                },
+                                _ => ins,
+                            };
+                            *last = Some(merged);
+                        }
+                        Err(e) if e.to_string().contains("cancelled") => {
+                            log::info!(
+                                "Command inject cancelled (stale paste={paste_token})"
+                            );
+                        }
+                        Err(e) => log::warn!("Command inject failed: {e}"),
                     }
                 }
             }
         } else {
             let store = app_handle.state::<Store>();
-            let expanded = vocab::expand_macros(&text, &store);
+            let expanded = faithful::fix_slang(&vocab::expand_macros(&text, &store));
 
             // Multilingual / non-Latin: skip English-only local heuristics that
             // can chop or mangle code-switched transcripts (e.g. Russian→English).
             let multilingual_session =
                 language_for_pipeline == "multi" || tone::has_non_latin_script(&expanded);
-            let corrected = if multilingual_session {
-                expanded.clone()
-            } else {
-                tone::local_self_correct(&expanded)
-            };
-
-            // Whisper Flow–style: remember name fixes from spoken self-corrections.
-            if corrected.trim() != expanded.trim() {
-                vocab::learn_name_corrections(&expanded, &corrected, &store);
-                learn_substitutions::learn_from_edit(&expanded, &corrected, &store);
+            let tone_name = fg
+                .as_ref()
+                .and_then(|a| tone::get_tone_for_app(a, &store))
+                .unwrap_or_else(|| "default".to_string());
+            let corrected = tone::local_cleanup(
+                &expanded,
+                &tone_name,
+                language_for_pipeline.starts_with("en") && !multilingual_session,
+            );
+            if corrected.is_empty() {
+                drop(cleanup_system.take());
+                emit_state_if_current(&app_handle, paste_token, "idle");
+                return;
             }
-
-            let has_llm_key = secrets::has_llm_api_key();
-            let ai_enhance = store
-                .get_setting("ai_enhance")
-                .ok()
-                .flatten()
-                .map(|v| v != "false")
-                .unwrap_or(true);
-            let enhance_speed = tone::EnhanceSpeed::from_store(&store);
-
-            // Short hold: paste fast with local cleanup only. Full LLM
-            // enhance is reserved for longer dictations where the lag is worth it.
-            // Fast skips more often; Ultra almost always runs the model.
-            let session_secs = *app_handle
-                .state::<PipelineState>()
-                .last_session_secs
-                .lock()
-                .unwrap();
-            let quick_session = session_secs < enhance_speed.quick_skip_secs();
-
-            let word_count = corrected.split_whitespace().count();
-            let mut enhance_ran = false;
-            // Multilingual / code-switch: keep Deepgram text as-is. The English
-            // Grammarly pass was compounding ASR mistakes into fluent wrong prose
-            // ("build function" stayed "blood function" or got rewritten further).
-            let will_call_llm = language_for_pipeline != "multi"
-                && has_llm_key
-                && ai_enhance
-                && !quick_session;
-            if will_call_llm {
-                emit_state_if_current(&app_handle, paste_token, "processing");
-            }
-
-            let mut final_output = if language_for_pipeline == "multi" {
-                log::info!("Skipping AI enhance for multilingual session");
-                corrected
-            } else if quick_session {
-                log::info!(
-                    "Quick session ({session_secs:.1}s) — local cleanup only, skip LLM"
-                );
-                enhance_ran = corrected.trim() != expanded.trim();
-                corrected
-            } else if has_llm_key && ai_enhance {
-                let tone_name = fg
-                    .as_ref()
-                    .and_then(|a| tone::get_tone_for_app(a, &store))
-                    .unwrap_or_else(|| "default".to_string());
-                let dict_terms: Vec<String> = store
-                    .get_dictionary()
-                    .unwrap_or_default()
-                    .into_iter()
-                    .map(|w| w.word)
-                    .collect();
-                match tone::enhance_dictation_ex(
-                    &corrected,
-                    &tone_name,
-                    word_count >= enhance_speed.long_word_threshold(),
-                    multilingual_session,
-                    &dict_terms,
-                    enhance_speed,
-                )
-                .await
-                {
-                    Ok(out) => {
-                        log::info!("AI enhance ok ({} → {} chars)", corrected.len(), out.len());
-                        enhance_ran = true;
-                        out
-                    }
-                    Err(e) => {
-                        log::warn!("AI enhance failed, using local correction: {e}");
-                        // Local cleanup still counts when enhance is on
-                        enhance_ran = corrected.trim() != expanded.trim();
-                        corrected
-                    }
-                }
-            } else {
-                if !has_llm_key && ai_enhance {
-                    log::info!("AI enhance on but no LLM key — local self-correct only");
-                    enhance_ran = corrected.trim() != expanded.trim();
-                }
-                corrected
-            };
-
-            // Prefer a real sentence end over ASR's trailing comma/semicolon.
-            // Skip multilingual so we don't impose English punctuation habits.
-            if language_for_pipeline != "multi" && !multilingual_session {
-                let tone_for_punct = fg
-                    .as_ref()
-                    .and_then(|a| tone::get_tone_for_app(a, &store))
-                    .unwrap_or_else(|| "default".to_string());
-                final_output =
-                    tone::normalize_terminal_punctuation(&final_output, &tone_for_punct);
-            }
-
-            let original_for_toast = expanded.trim().to_string();
-            let enhanced_for_toast = final_output.trim().to_string();
-            let text_changed = original_for_toast != enhanced_for_toast;
 
             let trailing = store
                 .get_setting("trailing_space")
@@ -717,86 +988,121 @@ pub fn start_dictation(app: &tauri::AppHandle) {
                 .flatten()
                 .map(|v| v != "false")
                 .unwrap_or(true);
-            if trailing && !final_output.ends_with(' ') {
-                final_output.push(' ');
+            let mut quick = tone::scrub_profanity(&corrected);
+            if trailing && !quick.is_empty() && !quick.ends_with(' ') {
+                quick.push(' ');
             }
 
             let pipeline_state = app_handle.state::<PipelineState>();
-            // If the user started a newer recording while we were enhancing, skip
-            // paste so two injections don't land as "half, then half".
-            let still_current = {
-                let epoch = pipeline_state.paste_epoch.lock().unwrap();
-                *epoch == paste_token
-            };
-            if !still_current {
+            if *pipeline_state.discarded_paste.lock().unwrap() == paste_token {
+                log::info!("Skipping paste for cancelled session paste={paste_token}");
+                drop(cleanup_system.take());
+                return;
+            }
+            if !paste_still_current(&app_handle, paste_token) {
                 log::info!(
                     "Skipping paste for stale session paste={paste_token} (newer dictation started)"
                 );
-                // Do not emit idle — that would hide the newer session's listening pill.
+                drop(cleanup_system.take());
                 return;
             }
 
-            if let Ok(ins) = inject::inject_text(&final_output) {
-                let prev = pipeline_state.pending_learn_from.lock().unwrap().take();
-                if let Some(prev_text) = prev {
-                    learn_substitutions::learn_from_redictate(
-                        &prev_text,
-                        &final_output,
-                        &store,
-                    );
+            // Paste local cleanup immediately — do not wait on the LLM or storage.
+            let epoch_alive = || paste_still_current(&app_handle, paste_token);
+            let pasted_ok = match inject::inject_text_if(&quick, epoch_alive) {
+                Ok(ins) => {
+                    if let Some(released) = *pipeline_state.released_at.lock().unwrap() {
+                        log::info!(
+                            "Dictation release_to_paste_ms={}",
+                            released.elapsed().as_millis()
+                        );
+                    }
+                    *pipeline_state.last_insertion.lock().unwrap() = Some(ins);
+                    true
                 }
-                *pipeline_state.last_insertion.lock().unwrap() = Some(ins);
-            }
+                Err(e) if e.to_string().contains("cancelled") => {
+                    log::info!(
+                        "Paste cancelled mid-inject for stale session paste={paste_token}"
+                    );
+                    drop(cleanup_system.take());
+                    return;
+                }
+                Err(e) => {
+                    log::warn!("Paste failed: {e}");
+                    let _ = inject::copy_text(&quick);
+                    let _ = app_handle.emit(
+                        "dictation-error",
+                        "Couldn't paste — text copied, press Ctrl+V",
+                    );
+                    emit_state_if_current(&app_handle, paste_token, "error");
+                    false
+                }
+            };
 
-            // Grammarly-like toast before WAV I/O so it isn't delayed by Remake save.
-            let show_enhance_toast = ai_enhance && enhance_ran && text_changed;
-            if show_enhance_toast {
-                let _ = app_handle.emit(
-                    "dictation-enhanced",
-                    serde_json::json!({
-                        "original": original_for_toast,
-                        "enhanced": enhanced_for_toast,
-                    }),
-                );
-            } else {
-                // Paste is done — park instantly. Don't linger on "Done" while history saves.
-                hide_overlay_if_current(&app_handle, paste_token);
-            }
+            // User-facing path is done: park the pill before enhance / history.
+            hide_overlay_if_current(&app_handle, paste_token);
             emit_state_if_current(&app_handle, paste_token, "idle");
 
-            let history_text = final_output.trim_end().to_string();
-            if let Ok(hid) = store.add_history(&history_text, &app_name) {
-                // Persist local Remake WAV (newest 10 only).
-                let pcm = {
-                    let state = app_handle.state::<PipelineState>();
-                    let taken = state.session_pcm.lock().unwrap().take();
-                    match taken {
-                        Some(arc) => arc.lock().map(|g| g.clone()).unwrap_or_default(),
-                        None => Vec::new(),
-                    }
-                };
-                if !pcm.is_empty() {
-                    let path = recording::wav_path_for_history_id(hid);
-                    if let Err(e) = recording::write_wav_i16(&path, &pcm, WAV_SAMPLE_RATE) {
-                        log::warn!("Failed to save Remake recording: {e}");
-                    } else {
-                        let path_str = path.to_string_lossy().into_owned();
-                        let _ = store.set_history_recording_path(hid, Some(&path_str));
-                        if let Err(e) = store.prune_recordings(MAX_REMAKE_RECORDINGS) {
-                            log::warn!("prune_recordings: {e}");
+            let words = expanded.split_whitespace().count();
+            let mut history_text = quick.trim_end().to_string();
+
+            // Enhance for history only — never undo+repaste.
+            // In-place replace erased/rewrote the field and re-pasted into empty
+            // agent chat boxes after the user had already hit Enter/send.
+            if pasted_ok {
+                if let Some(system) = cleanup_system.take().filter(|_| words >= AI_MIN_WORDS) {
+                    let started = Instant::now();
+                    let input = format!("<t>{}</t>", expanded.trim());
+                    match openai_llm::polish(
+                        &system,
+                        &input,
+                        tone::cleanup_timeout(&expanded),
+                    )
+                    .await
+                    {
+                        Ok(reply) => {
+                            let reply = tone::scrub_profanity(
+                                &reply.replace("<t>", "").replace("</t>", "").trim(),
+                            );
+                            if tone::looks_like_edit(&expanded, &reply) {
+                                let mut enhanced = reply;
+                                if trailing
+                                    && !enhanced.is_empty()
+                                    && !enhanced.ends_with(' ')
+                                {
+                                    enhanced.push(' ');
+                                }
+                                if enhanced != quick {
+                                    history_text = enhanced.trim_end().to_string();
+                                    log::info!(
+                                        "AI cleanup kept quick paste; history updated ({} → {} chars, {} ms)",
+                                        quick.len(),
+                                        enhanced.len(),
+                                        started.elapsed().as_millis()
+                                    );
+                                }
+                            } else {
+                                log::warn!("AI cleanup reply off-size, keeping quick paste");
+                            }
+                        }
+                        Err(e) => {
+                            log::warn!("AI cleanup failed, keeping quick paste: {e}");
                         }
                     }
                 }
-
-                let _ = app_handle.emit(
-                    "history-added",
-                    serde_json::json!({
-                        "id": hid,
-                        "text": history_text,
-                        "app_name": app_name,
-                    }),
-                );
+            } else {
+                drop(cleanup_system.take());
             }
+
+            // Local history + Remake WAV + UI/cloud event — never on the paste path.
+            spawn_persist_history(
+                app_handle.clone(),
+                paste_token,
+                history_text,
+                app_name,
+                session_pcm_task.clone(),
+                recover_full,
+            );
             return;
         }
 
@@ -805,16 +1111,110 @@ pub fn start_dictation(app: &tauri::AppHandle) {
     });
 }
 
+const PARTIAL_RETRY_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// Backspace-based undo/rewrite is only safe while the cursor is still right after our paste;
+/// after this long the user has likely clicked or typed elsewhere.
+const LAST_INSERTION_TTL: std::time::Duration = std::time::Duration::from_secs(300);
+
+fn insertion_is_fresh(ins: &LastInsertion) -> bool {
+    ins.pasted_at.elapsed() < LAST_INSERTION_TTL
+}
+
+/// SQLite history + Remake WAV + `history-added` (Supabase listens in the UI).
+/// Always spawned after paste so storage never delays inject.
+fn spawn_persist_history(
+    app: tauri::AppHandle,
+    paste_token: u64,
+    history_text: String,
+    app_name: String,
+    session_pcm: Arc<Mutex<Vec<i16>>>,
+    recover_full: bool,
+) {
+    tauri::async_runtime::spawn(async move {
+        let Some(store) = app.try_state::<Store>() else {
+            clear_session_pcm_if_current(&app, paste_token);
+            return;
+        };
+        let Ok(hid) = store.add_history(&history_text, &app_name) else {
+            clear_session_pcm_if_current(&app, paste_token);
+            return;
+        };
+        let pcm = session_pcm.lock().map(|g| g.clone()).unwrap_or_default();
+        clear_session_pcm_if_current(&app, paste_token);
+        if !pcm.is_empty() {
+            let path = recording::wav_path_for_history_id(hid);
+            if let Err(e) = recording::write_wav_i16(&path, &pcm, WAV_SAMPLE_RATE) {
+                log::warn!("Failed to save Remake recording: {e}");
+            } else {
+                let path_str = path.to_string_lossy().into_owned();
+                let _ = store.set_history_recording_path(hid, Some(&path_str));
+                if let Err(e) = store.prune_recordings(MAX_REMAKE_RECORDINGS) {
+                    log::warn!("prune_recordings: {e}");
+                }
+                if recover_full {
+                    recovery::spawn_full_recovery(app.clone(), hid);
+                }
+            }
+        }
+        let _ = app.emit(
+            "history-added",
+            serde_json::json!({
+                "id": hid,
+                "text": history_text,
+                "app_name": app_name,
+            }),
+        );
+    });
+}
+
+/// True while this paste token is still the newest recording start (even if ✗ discarded it).
+fn epoch_current(app: &tauri::AppHandle, paste_token: u64) -> bool {
+    *app.state::<PipelineState>().paste_epoch.lock().unwrap() == paste_token
+}
+
+/// True while this session may still paste or drive the overlay: newest, and not ✗-cancelled.
+fn paste_still_current(app: &tauri::AppHandle, paste_token: u64) -> bool {
+    epoch_current(app, paste_token)
+        && *app.state::<PipelineState>().discarded_paste.lock().unwrap() != paste_token
+}
+
+/// Drop the shared Remake buffer only if a newer session hasn't replaced it.
+fn clear_session_pcm_if_current(app: &tauri::AppHandle, paste_token: u64) {
+    if epoch_current(app, paste_token) {
+        *app.state::<PipelineState>().session_pcm.lock().unwrap() = None;
+    }
+}
+
+/// Paste epoch now, so a later auto-retry can tell whether the user dictated again.
+pub(crate) fn current_paste_epoch(app: &tauri::AppHandle) -> u64 {
+    *app.state::<PipelineState>().paste_epoch.lock().unwrap()
+}
+
+/// A dictation is recording, or one started after `epoch`: an auto-retry must not paste into it.
+pub(crate) fn dictation_moved_on(app: &tauri::AppHandle, epoch: u64) -> bool {
+    let state = app.state::<PipelineState>();
+    let active = *state.active.lock().unwrap();
+    active || *state.paste_epoch.lock().unwrap() != epoch
+}
+
 /// Only the current paste epoch may drive overlay state — prevents a finishing
 /// session from flipping a newer listening UI to idle (hotkey "stuck" feel).
 fn emit_state_if_current(app: &tauri::AppHandle, paste_token: u64, state: &str) {
-    let pipeline = app.state::<PipelineState>();
-    let current = *pipeline.paste_epoch.lock().unwrap();
-    if current == paste_token {
+    if paste_still_current(app, paste_token) {
         let _ = app.emit("dictation-state", state);
     } else {
-        log::debug!("Skip stale dictation-state '{state}' paste={paste_token} current={current}");
+        log::debug!("Skip stale or cancelled dictation-state '{state}' paste={paste_token}");
     }
+}
+
+/// "Quieter when PC volume is high" — on unless the user turned it off.
+pub fn follows_system_volume(store: &Store) -> bool {
+    store
+        .get_setting("sound_cue_follow_system")
+        .ok()
+        .flatten()
+        .map_or(true, |v| v != "false")
 }
 
 fn play_sound_cue(app: &tauri::AppHandle, kind: crate::sound::CueKind) {
@@ -837,7 +1237,7 @@ fn play_sound_cue(app: &tauri::AppHandle, kind: crate::sound::CueKind) {
             .flatten()
             .as_deref(),
     );
-    crate::sound::play_cue(kind, vol);
+    crate::sound::play_cue(kind, vol, follows_system_volume(&store));
 }
 
 pub fn stop_dictation(app: &tauri::AppHandle) {
@@ -848,7 +1248,15 @@ pub fn stop_dictation(app: &tauri::AppHandle) {
     }
     *active = false;
     drop(active);
+    *state.released_at.lock().unwrap() = Some(Instant::now());
     play_sound_cue(app, crate::sound::CueKind::Stop);
+    let app_esc = app.clone();
+    // Off the caller thread (unregister hops to the main thread); a newer take keeps its Esc.
+    std::thread::spawn(move || {
+        if !*app_esc.state::<PipelineState>().active.lock().unwrap() {
+            crate::hotkey::disarm_escape(&app_esc);
+        }
+    });
 
     let elapsed_secs = state
         .started_at
@@ -864,15 +1272,26 @@ pub fn stop_dictation(app: &tauri::AppHandle) {
         *gen
     };
 
-    // Keep capturing after hotkey-up. People release during the last syllable,
-    // and 140–280ms was still chopping endings. Snappy paste matters less than
-    // hearing the full phrase.
-    let trail_ms: u64 = if elapsed_secs < 5.0 { 520 } else { 800 };
+    // Keep capturing after hotkey-up: people release during the last syllable. A fixed
+    // wait either chops endings or makes every take pay for the worst case, so stop as
+    // soon as the mic has been quiet for TRAIL_QUIET_MS (after TRAIL_MIN_MS), capped.
+    let trail_max_ms: u64 = if elapsed_secs < 5.0 { 320 } else { 420 };
+    *state.released_at.lock().unwrap() = Some(Instant::now());
 
     let stop_tx = state.stop_tx.lock().unwrap().take();
     let app_trail = app.clone();
     tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(Duration::from_millis(trail_ms)).await;
+        let released = Instant::now();
+        loop {
+            let waited = released.elapsed().as_millis() as u64;
+            if waited >= trail_max_ms
+                || (waited >= TRAIL_MIN_MS && crate::audio::silent_for(TRAIL_QUIET_MS))
+            {
+                log::info!("Trail ended {waited}ms after release");
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(15)).await;
+        }
         let state = app_trail.state::<PipelineState>();
         // Don't tear down a newer session that started during the trail.
         if !*state.active.lock().unwrap() && *state.session_gen.lock().unwrap() == stop_gen {
@@ -883,7 +1302,57 @@ pub fn stop_dictation(app: &tauri::AppHandle) {
         }
     });
 
-    log::info!("Dictation stopped after {elapsed_secs:.1}s ({trail_ms}ms trail)");
+    log::info!("Dictation stopped after {elapsed_secs:.1}s (trail up to {trail_max_ms}ms)");
+    let paste_token = *state.paste_epoch.lock().unwrap();
+    // Nothing said: no voice on the mic and no words from Deepgram. Vanish now
+    // instead of spinning the thinking wave while the stream drains.
+    let heard_voice = state
+        .session_pcm
+        .lock()
+        .unwrap()
+        .as_ref()
+        .and_then(|a| a.lock().ok().map(|g| recovery::heard_voice(&g)))
+        .unwrap_or(false);
+    if !heard_voice && !state.heard_text.load(Ordering::SeqCst) {
+        // Hide now, but let the stream decide: a soft word Deepgram does catch still pastes.
+        log::info!("No speech detected — dismissing overlay");
+        hide_overlay_if_current(app, paste_token);
+        emit_state_if_current(app, paste_token, "idle");
+        return;
+    }
+    // Thinking wave only while Deepgram drains — paste runs before enhance.
+    emit_state_if_current(app, paste_token, "processing");
+}
+
+/// Double-tap in hold mode: keep recording with no key held; the pill gets ✗ / ✓.
+pub fn enter_hands_free(app: &tauri::AppHandle) {
+    log::info!("Double-tap — hands-free until the next tap");
+    let _ = app.emit("dictation-controls", true);
+    show_overlay_with(app, true);
+}
+
+/// Overlay ✗ (toggle mode): stop recording and throw the take away.
+pub fn cancel_dictation(app: &tauri::AppHandle) {
+    let paste_token = *app.state::<PipelineState>().paste_epoch.lock().unwrap();
+    stop_dictation(app);
+    discard_session(app, paste_token);
+}
+
+/// Hand focus back to the window the user was dictating into (overlay clicks
+/// can take it), so the paste lands in the right place.
+pub fn refocus_session_window(app: &tauri::AppHandle) {
+    let hwnd = *app.state::<PipelineState>().session_hwnd.lock().unwrap();
+    inject::focus_window(hwnd);
+}
+
+fn discard_session(app: &tauri::AppHandle, paste_token: u64) {
+    let state = app.state::<PipelineState>();
+    if *state.paste_epoch.lock().unwrap() != paste_token {
+        return;
+    }
+    *state.discarded_paste.lock().unwrap() = paste_token;
+    hide_overlay_fast(app);
+    let _ = app.emit("dictation-state", "idle");
 }
 
 fn invalidate_session(state: &PipelineState) {
@@ -902,6 +1371,23 @@ fn invalidate_session(state: &PipelineState) {
 /// When Deepgram finalizes a *prefix* of the current interim (common ~3s
 /// windows), keep the leftover tail so a dropped follow-up message cannot
 /// wipe the rest of the utterance.
+/// Decode one piece on-device and pass its text on as a final transcript chunk.
+async fn send_local_piece(tx: &mpsc::UnboundedSender<TranscriptChunk>, pcm: Vec<i16>) -> bool {
+    if pcm.len() < 1_600 {
+        return true;
+    }
+    match crate::local_stt::transcribe(pcm).await {
+        Ok(text) => {
+            let _ = tx.send(TranscriptChunk { text, is_final: true });
+            true
+        }
+        Err(e) => {
+            log::warn!("Local speech piece failed: {e}");
+            false
+        }
+    }
+}
+
 fn apply_transcript_chunk(
     final_text: &mut String,
     last_interim: &mut String,
@@ -932,21 +1418,44 @@ fn apply_transcript_chunk(
         } else {
             String::new()
         };
-        if !final_text.is_empty() && !final_text.ends_with(' ') {
-            final_text.push(' ');
-        }
-        final_text.push_str(t);
-        final_text.push(' ');
+        push_final(final_text, t);
         *last_interim = rest;
         return;
     }
 
+    push_final(final_text, t);
+    last_interim.clear();
+}
+
+/// Words that continue a sentence: Deepgram capitalizes the first word of each finalized segment,
+/// so one that follows a pause mid-sentence ("... the store | And then ...") must be lowercased.
+const CONTINUATION: &[&str] = &[
+    "and", "but", "so", "because", "or", "the", "a", "an", "to", "of", "that", "which", "then", "if",
+    "when", "while", "with", "for", "in", "on", "at", "as", "is", "are", "was", "were", "it", "this",
+    "we", "they", "you", "he", "she", "my", "your", "our", "their", "also", "just", "not", "do",
+    "does", "did", "have", "has", "had", "can", "could", "would", "should", "will", "from", "by",
+];
+
+fn push_final(final_text: &mut String, segment: &str) {
     if !final_text.is_empty() && !final_text.ends_with(' ') {
         final_text.push(' ');
     }
-    final_text.push_str(t);
+    let prev = final_text.trim_end();
+    let mid_sentence = !prev.is_empty() && !prev.ends_with(['.', '?', '!', '…', ':', '\n']);
+    let first = segment.split_whitespace().next().unwrap_or("");
+    let bare: String = first.chars().filter(|c| c.is_alphabetic()).collect();
+    let capitalized_only_first = bare.chars().next().is_some_and(char::is_uppercase)
+        && bare.chars().skip(1).all(char::is_lowercase);
+    if mid_sentence && capitalized_only_first && CONTINUATION.contains(&bare.to_lowercase().as_str()) {
+        let mut chars = segment.chars();
+        if let Some(c) = chars.next() {
+            final_text.extend(c.to_lowercase());
+            final_text.push_str(chars.as_str());
+        }
+    } else {
+        final_text.push_str(segment);
+    }
     final_text.push(' ');
-    last_interim.clear();
 }
 
 /// True when `full` is `prefix`, or `prefix` plus a non-alphanumeric break
@@ -994,6 +1503,38 @@ fn merge_trailing_interim(final_text: &str, interim: &str) -> String {
     }
 
     format!("{text} {interim}")
+}
+
+#[cfg(test)]
+mod seam_tests {
+    use super::{apply_transcript_chunk, push_final};
+
+    fn join(parts: &[&str]) -> String {
+        let (mut text, mut interim) = (String::new(), String::new());
+        for p in parts {
+            apply_transcript_chunk(&mut text, &mut interim, p, true);
+        }
+        text.trim().to_string()
+    }
+
+    #[test]
+    fn lowercases_continuation_after_a_mid_sentence_pause() {
+        assert_eq!(join(&["I went to the store", "And then I left."]), "I went to the store and then I left.");
+    }
+
+    #[test]
+    fn keeps_capitals_after_sentence_ends_names_and_i() {
+        assert_eq!(join(&["I went home.", "And then I left."]), "I went home. And then I left.");
+        assert_eq!(join(&["I talked to", "Sarah about it"]), "I talked to Sarah about it");
+        assert_eq!(join(&["we agreed that", "I should go"]), "we agreed that I should go");
+    }
+
+    #[test]
+    fn push_final_into_empty_text_is_untouched() {
+        let mut t = String::new();
+        push_final(&mut t, "And so it begins");
+        assert_eq!(t, "And so it begins ");
+    }
 }
 
 #[cfg(test)]
@@ -1125,5 +1666,91 @@ mod interim_merge_tests {
         ]);
         assert!(text.contains("first ten seconds"));
         assert!(text.contains("after the pause"));
+    }
+}
+
+#[cfg(test)]
+mod local_step_bench {
+    use super::*;
+
+    /// Times the synchronous post-transcript steps against the real local DB (read-only calls).
+    /// cargo test --release --bin maxspeech local_step_bench -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn time_local_steps() {
+        let store = Store::new().expect("store");
+        let text = "So I was thinking that we should probably move the meeting to Thursday, um, actually no wait, Friday, because Sarah is out and the numbers are not ready yet. We can also look at the quarterly report and I mean the budget forecast for the next three months, and then send a summary to the whole team by end of day.";
+        let app = context::ForegroundApp { exe: "chrome.exe".into(), title: "Gmail - Inbox - Google Chrome".into() };
+        let n = 50u32;
+        let time = |label: &str, f: &dyn Fn()| {
+            f(); // warm
+            let t = Instant::now();
+            for _ in 0..n {
+                f();
+            }
+            println!("STEP {label}: {:.3} ms/call", t.elapsed().as_secs_f64() * 1000.0 / n as f64);
+        };
+        println!("STEP app_profiles rows: {}", store.get_app_profiles().unwrap().len());
+        let dict = store.get_dictionary().unwrap();
+        println!("STEP dictionary rows: {}", dict.len());
+        println!("STEP dictionary: {:?}", dict.iter().map(|d| d.word.clone()).collect::<Vec<_>>());
+        println!("STEP macros rows: {}", store.get_macros().unwrap().len());
+        let subs = store.get_substitutions().unwrap();
+        println!("STEP substitutions rows: {}", subs.len());
+        println!("STEP substitutions: {:?}", subs);
+        for sample in [
+            "so i think if we go then it is right and also do it because what you said is sure not the next thing",
+            "there are people in the rooms and it failed after seconds so look at the side of the desktop",
+        ] {
+            println!("STEP EXPAND in : {sample}");
+            println!("STEP EXPAND out: {}", vocab::expand_macros(sample, &store));
+        }
+        // The SQL-filtered lookup must pick exactly what the old load-everything loop picked.
+        let reference = |app: &context::ForegroundApp| -> Option<String> {
+            let exe = app.exe.to_lowercase();
+            let title = app.title.to_lowercase();
+            let mut best: Option<(usize, String)> = None;
+            for p in store.get_app_profiles().unwrap() {
+                if !p.enabled { continue; }
+                let pe = p.exe_pattern.to_lowercase();
+                if pe.is_empty() || !exe.contains(&pe) { continue; }
+                let pt = p.title_pattern.to_lowercase();
+                if !(pt.is_empty() || title.contains(&pt)) { continue; }
+                let score = if pt.is_empty() { 0 } else { 1_000 + pt.len() };
+                match best {
+                    Some((b, _)) if score <= b => {}
+                    _ => best = Some((score, p.tone.clone())),
+                }
+            }
+            best.map(|(_, t)| t)
+        };
+        for (exe, title) in [
+            ("chrome.exe", "Gmail - Inbox - Google Chrome"),
+            ("chrome.exe", "ChatGPT - Google Chrome"),
+            ("Code.exe", "main.rs - Visual Studio Code"),
+            ("slack.exe", "general - Slack"),
+            ("WINWORD.EXE", "Document1 - Word"),
+            ("notepad.exe", "Untitled - Notepad"),
+            ("claude.exe", "Claude"),
+            ("unknownapp.exe", "x"),
+        ] {
+            let app = context::ForegroundApp { exe: exe.into(), title: title.into() };
+            assert_eq!(tone::get_tone_for_app(&app, &store), reference(&app), "{exe} / {title}");
+        }
+        println!("STEP tone lookup matches reference for all sample apps");
+        time("expand_macros", &|| {
+            let _ = vocab::expand_macros(text, &store);
+        });
+        time("get_tone_for_app", &|| {
+            let _ = tone::get_tone_for_app(&app, &store);
+        });
+        time("get_plan_status", &|| {
+            let _ = store.get_plan_status();
+        });
+        time("get_setting x4", &|| {
+            for k in ["ai_enhance", "trailing_space", "enhance_speed", "sound_cue_volume"] {
+                let _ = store.get_setting(k);
+            }
+        });
     }
 }

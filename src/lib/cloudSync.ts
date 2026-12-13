@@ -2,15 +2,17 @@ import { invoke } from "@tauri-apps/api/core";
 import { supabase } from "./supabase";
 import type { PlanTier } from "./plan";
 import { showAccountSavedToast } from "./toast";
+import { isOwnerAccount } from "./planAccess";
 
 /** Local settings keys mirrored to Supabase `user_settings.settings`. */
 export const SYNC_SETTING_KEYS = [
   "show_live_transcript",
   "ai_enhance",
-  "enhance_speed",
+  "cleanup_level",
   "trailing_space",
   "sound_cue",
   "sound_cue_volume",
+  "sound_cue_follow_system",
   "ui_theme",
   "launch_at_startup",
   "open_window_on_launch",
@@ -472,57 +474,110 @@ function pickPersistedPlan(
   return local || cloud;
 }
 
-export type HistoryPayload = {
-  id: number;
-  text: string;
-  app_name: string;
-  created_at?: string;
-};
-
-/** Cloud history sync — Max plan only (also enforced by RLS). */
-export async function pushHistoryIfMax(entry: HistoryPayload): Promise<void> {
+/** Signed-in user id when history may sync: Max plan, or the owner (Max by email, like the rest of the app). */
+async function historySyncUser(): Promise<string | null> {
   const { data: session } = await supabase.auth.getSession();
-  const uid = session.session?.user?.id;
-  if (!uid) return;
-
+  const user = session.session?.user;
+  if (!user) return null;
+  if (isOwnerAccount(user.email)) return user.id;
   const { data: profile } = await supabase
     .from("profiles")
     .select("plan_tier")
-    .eq("id", uid)
+    .eq("id", user.id)
     .maybeSingle();
-
-  if (profile?.plan_tier !== "max") return;
-
-  const { error } = await supabase.from("dictation_history").insert({
-    user_id: uid,
-    local_id: entry.id,
-    text: entry.text,
-    app_name: entry.app_name,
-    created_at: entry.created_at || new Date().toISOString(),
-  });
-  if (error && !/duplicate|unique/i.test(error.message)) {
-    console.warn("pushHistoryIfMax:", error.message);
-  }
+  return profile?.plan_tier === "max" ? user.id : null;
 }
 
-export async function syncAllLocalHistoryIfMax(): Promise<void> {
-  const { data: session } = await supabase.auth.getSession();
-  const uid = session.session?.user?.id;
+/** `id`: local id (as text) going up, Supabase UUID coming down. */
+type CloudHistoryRow = { id: string; text: string; app_name: string; created_at: string };
+
+// ponytail: newest 1000 rows each way; page with .range() if anyone outgrows it.
+const HISTORY_WINDOW = 1000;
+
+/** Supabase timestamptz -> SQLite `YYYY-MM-DD HH:MM:SS` UTC, the format local rows use. */
+export function toSqliteUtc(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? new Date().toISOString().replace("T", " ").slice(0, 19)
+    : d.toISOString().replace("T", " ").slice(0, 19);
+}
+
+/**
+ * Two-way history sync with `dictation_history` (Max plan; RLS enforces it too).
+ * Desktop rows go up with their positive local id, phone rows use negative ids,
+ * so each side uploads what the server lacks and pulls only the other side's rows.
+ */
+let historySync: Promise<void> | null = null;
+let historySyncedAt = 0;
+let historySyncAgain = false;
+
+/**
+ * One run at a time (overlapping runs would upload the same rows twice). Background calls are
+ * throttled to every 30 s; `force` (a new dictation) always runs, after any run in flight.
+ */
+export function syncAllLocalHistoryIfMax(force = false): Promise<void> {
+  if (historySync) {
+    if (force) historySyncAgain = true;
+    return historySync;
+  }
+  if (!force && Date.now() - historySyncedAt < 30_000) return Promise.resolve();
+  historySync = syncHistoryOnce().finally(() => {
+    historySync = null;
+    historySyncedAt = Date.now();
+    if (historySyncAgain) {
+      historySyncAgain = false;
+      void syncAllLocalHistoryIfMax(true);
+    }
+  });
+  return historySync;
+}
+
+async function syncHistoryOnce(): Promise<void> {
+  const uid = await historySyncUser();
   if (!uid) return;
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("plan_tier")
-    .eq("id", uid)
-    .maybeSingle();
-  if (profile?.plan_tier !== "max") return;
-
   try {
-    const rows = await invoke<
-      { id: number; text: string; app_name: string; created_at: string }[]
-    >("get_history", { search: "", limit: 200, offset: 0 });
-    for (const row of rows) {
-      await pushHistoryIfMax(row);
+    const mine = await invoke<CloudHistoryRow[]>("history_for_upload", { limit: HISTORY_WINDOW });
+    const { data: up, error: upErr } = await supabase
+      .from("dictation_history")
+      .select("local_id")
+      .eq("user_id", uid)
+      .gt("local_id", 0)
+      .order("local_id", { ascending: false })
+      .limit(HISTORY_WINDOW);
+    if (upErr) throw upErr;
+    const have = new Set((up ?? []).map((r: { local_id: number }) => r.local_id));
+    const missing = mine
+      .filter((r) => !have.has(Number(r.id)))
+      .map((r) => ({
+        user_id: uid,
+        local_id: Number(r.id),
+        text: r.text,
+        app_name: r.app_name,
+        created_at: r.created_at.includes("T") ? r.created_at : `${r.created_at.replace(" ", "T")}Z`,
+      }));
+    if (missing.length) {
+      const { error } = await supabase.from("dictation_history").insert(missing);
+      if (error && !/duplicate|unique/i.test(error.message)) throw error;
+    }
+
+    const { data: phone, error: pullErr } = await supabase
+      .from("dictation_history")
+      .select("id,text,app_name,created_at")
+      .eq("user_id", uid)
+      .lt("local_id", 0)
+      .order("created_at", { ascending: false })
+      .limit(HISTORY_WINDOW);
+    if (pullErr) throw pullErr;
+    if (phone?.length) {
+      await invoke<number>("import_cloud_history", {
+        rows: phone.map((r: CloudHistoryRow) => ({
+          id: String(r.id),
+          text: r.text,
+          app_name: r.app_name || "Phone",
+          created_at: toSqliteUtc(r.created_at),
+        })),
+      });
     }
   } catch (e) {
     console.warn("syncAllLocalHistoryIfMax:", e);

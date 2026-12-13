@@ -77,7 +77,9 @@ Var WixMode
 Var OldMainBinaryName
 
 Name "${PRODUCTNAME}"
-BrandingText "${COPYRIGHT}"
+BrandingText "${PRODUCTNAME} ${VERSION}"
+; Show the file log on the progress page (in-app updates run with /P so users see it).
+ShowInstDetails show
 OutFile "${OUTFILE}"
 
 ; We don't actually use this value as default install path,

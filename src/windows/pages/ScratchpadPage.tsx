@@ -1,7 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
+const SCRATCHPAD_KEY = "maxspeech_scratchpad";
 
 export default function ScratchpadPage() {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => localStorage.getItem(SCRATCHPAD_KEY) ?? "");
+
+  useEffect(() => {
+    localStorage.setItem(SCRATCHPAD_KEY, text);
+  }, [text]);
 
   return (
     <div className="page-shell h-full flex flex-col gap-4 !max-w-none">

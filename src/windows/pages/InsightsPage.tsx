@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { formatWeeklyUsage, weeklyUsagePct, usageMeterTitle, usageResetHint, type PlanStatus } from "../../lib/plan";
+import { formatWeeklyUsage, weeklyUsagePct, usageMeterTitle, usageResetHint, usageTone, type PlanStatus } from "../../lib/plan";
 
 interface Stats {
   total_words: number;
@@ -47,11 +47,8 @@ export default function InsightsPage() {
               </div>
             </div>
             <div
-              className={`text-3xl font-semibold tabular-nums tracking-tight ${
-                !plan.can_dictate
-                  ? "text-[var(--ms-orange)]"
-                  : "text-[var(--ms-turquoise)]"
-              }`}
+              className="text-3xl font-semibold tabular-nums tracking-tight"
+              style={{ color: usageTone(pct, plan.can_dictate), transition: "color 0.3s ease" }}
             >
               {formatWeeklyUsage(plan)}
             </div>
@@ -61,12 +58,8 @@ export default function InsightsPage() {
             style={{ background: "var(--ms-fill-track)" }}
           >
             <div
-              className={`h-full rounded-full transition-[width] duration-150 ease-out ${
-                !plan.can_dictate
-                  ? "bg-[var(--ms-orange)]"
-                  : "bg-[var(--ms-turquoise)]"
-              }`}
-              style={{ width: `${pct ?? 0}%` }}
+              className="h-full rounded-full transition-[width,background-color] duration-150 ease-out"
+              style={{ width: `${pct ?? 0}%`, background: usageTone(pct, plan.can_dictate) }}
             />
           </div>
         </div>

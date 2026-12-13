@@ -1421,6 +1421,29 @@ button.ms-overlay-pill {
   }
 }
 
+/* Phone: one clear download button, no secondary platform grid, no scenario demos. */
+@media (max-width: 719px) {
+  .hero-copy .logo-word,
+  .hero-copy .lede,
+  .hero-copy .cta-row {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+
+  .cta-auto,
+  .cta-platforms,
+  .install-help,
+  #scenarios,
+  #playground .section-lede,
+  .playground-hint {
+    display: none !important;
+  }
+
+  .hero {
+    padding-bottom: 1.5rem;
+  }
+}
+
 @media (max-width: 380px) {
   .cta-platforms {
     grid-template-columns: 1fr;
