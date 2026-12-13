@@ -154,10 +154,44 @@ pub fn expand_explicit(text: &str, dictionary: &[String], snippets: &[(String, S
     for (trigger, expansion) in ordered {
         result = replace_phrase(&result, trigger, expansion);
     }
+    for term in dictionary.iter().map(|s| s.trim()) {
+        let glued = format!("S{term}");
+        if (2..=4).contains(&term.len())
+            && term.chars().all(|c| c.is_ascii_uppercase())
+            && result.contains(&glued)
+            && !dictionary.iter().any(|d| d.trim().eq_ignore_ascii_case(&glued))
+        {
+            result = unglue_plural_s(&result, term, &super::vocab::common_words());
+        }
+    }
     for term in dictionary.iter().filter(|s| !s.trim().is_empty()) {
         result = replace_phrase(&result, term.trim(), term.trim());
     }
     result
+}
+
+/// The on-device model can't be steered toward dictionary words and hears "agents MD" as
+/// "agent SMD": the plural "s" slides onto a short acronym. Slide it back, unless the word
+/// before is an everyday one ("it said SMD" stays).
+fn unglue_plural_s(text: &str, acronym: &str, common: &std::collections::HashSet<String>) -> String {
+    let glued = format!("S{acronym}");
+    let mut out: Vec<String> = Vec::new();
+    for word in text.split(' ') {
+        let core = word.trim_end_matches(|c: char| !c.is_alphanumeric());
+        let prev = out.last().map(String::as_str).unwrap_or("");
+        if core == glued
+            && prev.chars().count() >= 3
+            && prev.chars().all(char::is_alphabetic)
+            && !prev.ends_with(['s', 'S'])
+            && !common.contains(&prev.to_lowercase())
+        {
+            out.last_mut().expect("prev word").push('s');
+            out.push(format!("{acronym}{}", &word[core.len()..]));
+        } else {
+            out.push(word.to_string());
+        }
+    }
+    out.join(" ")
 }
 
 fn weekday(word: &str) -> bool {

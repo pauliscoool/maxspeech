@@ -53,6 +53,8 @@ pub struct PipelineState {
     session_hwnd: Mutex<isize>,
     /// Deepgram returned any words for the current session.
     heard_text: AtomicBool,
+    /// The current session is decoded on-device.
+    local_take: AtomicBool,
     /// Paste token of a session the user cancelled or that held no speech; its
     /// pipeline must end silently (no paste, no history, no failure toast).
     discarded_paste: Mutex<u64>,
@@ -74,6 +76,7 @@ impl Default for PipelineState {
             session_fg: Mutex::new(None),
             session_hwnd: Mutex::new(0),
             heard_text: AtomicBool::new(false),
+            local_take: AtomicBool::new(false),
             discarded_paste: Mutex::new(0),
         }
     }
@@ -461,6 +464,7 @@ pub fn start_dictation(app: &tauri::AppHandle) {
     if local_ok {
         crate::local_stt::prewarm();
     }
+    state.local_take.store(local_first, Ordering::SeqCst);
     log::info!("Local speech: available={local_ok} preferred={local_first}");
 
     // Per-take cap by plan and engine; Free also stops when its daily seconds run out.
@@ -534,6 +538,9 @@ pub fn start_dictation(app: &tauri::AppHandle) {
         tauri::async_runtime::spawn(async move {
             let mut done = 0usize;
             let mut failed = false;
+            // Pieces are joined here and sent once: a seam fix needs the piece before it.
+            let mut text = String::new();
+            let common = vocab::common_words();
             loop {
                 tokio::select! {
                     chunk = audio_rx.recv() => if chunk.is_none() { break },
@@ -546,16 +553,22 @@ pub fn start_dictation(app: &tauri::AppHandle) {
                     crate::local_stt::next_cut(&buf, done).map(|cut| (cut, buf[done..cut].to_vec()))
                 });
                 if let Some((cut, piece)) = piece {
-                    failed = !send_local_piece(&transcript_tx, piece).await;
+                    match decode_local_piece(piece).await {
+                        Some(t) => crate::local_stt::join_piece(&mut text, &t, &common),
+                        None => failed = true,
+                    }
                     done = cut;
                 }
             }
             // Let the mic's last queued chunks land in the recording before it is read.
             tokio::time::sleep(Duration::from_millis(60)).await;
             let tail = pcm_src.lock().map(|b| b.get(done..).unwrap_or_default().to_vec()).unwrap_or_default();
-            if failed || !send_local_piece(&transcript_tx, tail).await {
-                complete.store(false, std::sync::atomic::Ordering::SeqCst);
+            let tail_text = if failed { None } else { decode_local_piece(tail).await };
+            match tail_text {
+                Some(t) => crate::local_stt::join_piece(&mut text, &t, &common),
+                None => complete.store(false, std::sync::atomic::Ordering::SeqCst),
             }
+            let _ = transcript_tx.send(TranscriptChunk { text, is_final: true });
             drop(transcript_tx);
         });
     } else {
@@ -1316,6 +1329,10 @@ pub fn stop_dictation(app: &tauri::AppHandle) {
     if !heard_voice && !state.heard_text.load(Ordering::SeqCst) {
         // Hide now, but let the stream decide: a soft word Deepgram does catch still pastes.
         log::info!("No speech detected — dismissing overlay");
+        if state.local_take.load(Ordering::SeqCst) {
+            // The on-device model makes "Yeah." out of a click; only Deepgram's soft-word catch is trusted.
+            *state.discarded_paste.lock().unwrap() = paste_token;
+        }
         hide_overlay_if_current(app, paste_token);
         emit_state_if_current(app, paste_token, "idle");
         return;
@@ -1371,19 +1388,18 @@ fn invalidate_session(state: &PipelineState) {
 /// When Deepgram finalizes a *prefix* of the current interim (common ~3s
 /// windows), keep the leftover tail so a dropped follow-up message cannot
 /// wipe the rest of the utterance.
-/// Decode one piece on-device and pass its text on as a final transcript chunk.
-async fn send_local_piece(tx: &mpsc::UnboundedSender<TranscriptChunk>, pcm: Vec<i16>) -> bool {
-    if pcm.len() < 1_600 {
-        return true;
+/// Decode one piece on-device; None if the model failed.
+async fn decode_local_piece(pcm: Vec<i16>) -> Option<String> {
+    // Parakeet invents words ("Yeah.") from a click or silence, and a silent tail still costs
+    // seconds to decode: only pieces with voice in them go to the model.
+    if !recovery::has_voice(&pcm) {
+        return Some(String::new());
     }
     match crate::local_stt::transcribe(pcm).await {
-        Ok(text) => {
-            let _ = tx.send(TranscriptChunk { text, is_final: true });
-            true
-        }
+        Ok(text) => Some(text),
         Err(e) => {
             log::warn!("Local speech piece failed: {e}");
-            false
+            None
         }
     }
 }
