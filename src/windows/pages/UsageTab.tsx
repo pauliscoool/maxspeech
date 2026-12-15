@@ -69,7 +69,7 @@ export default function UsageTab({
           setPeopleErr(
             e instanceof Error
               ? e.message
-              : "Could not load accounts. Apply supabase/owner-admin.sql if this is only your row.",
+              : "Could not load accounts.",
           );
         }
       });

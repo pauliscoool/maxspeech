@@ -1,18 +1,28 @@
-import { supabase, type Profile } from "./supabase";
+import {
+  api,
+  currentSession,
+  getProfile,
+  oauthSignIn,
+  onSessionChange,
+  passwordSignIn,
+  signOutAccount,
+  signUpRequest,
+  type OAuthProvider,
+} from "./account";
 import type { PlanTier } from "./plan";
-import { pullCloudSettings, pushCloudSettings } from "./cloudSync";
+import { pullCloudSettings } from "./cloudSync";
 
 export type AuthUser = {
   id: string;
   email: string;
   username: string;
   planTier: PlanTier;
-  /** True when using offline/local mode (no Supabase session). */
+  /** True when using offline/local mode (no account session). */
   local?: boolean;
 };
 
 const LOCAL_SESSION_KEY = "maxspeech_local_session";
-/** Never block the shell on a slow/offline Supabase refresh. */
+/** Never block the shell on a slow/offline account server. */
 const CLOUD_SESSION_TIMEOUT_MS = 8_000;
 
 const LOCAL_USER: AuthUser = {
@@ -105,74 +115,48 @@ export async function getSessionUser(): Promise<AuthUser | null> {
     return restored;
   }
 
-  const { data, error } = await Promise.race([
-    supabase.auth.getSession(),
-    new Promise<{ data: { session: null }; error: null }>((resolve) => {
-      window.setTimeout(
-        () => resolve({ data: { session: null }, error: null }),
-        CLOUD_SESSION_TIMEOUT_MS,
-      );
-    }),
-  ]);
-  if (!error && data.session?.user) {
+  const cloud = await cloudUser();
+  if (cloud) {
     clearLocalUser();
-    const u = data.session.user;
-    const profile = await ensureProfile(
-      u.id,
-      u.email ?? "",
-      (u.user_metadata?.username as string | undefined) ?? null,
-    );
-    await unlockDictation(profile.email);
-    return {
-      id: profile.id,
-      email: profile.email,
-      username: profile.username,
-      planTier: profile.plan_tier,
-    };
+    await unlockDictation(cloud.email);
+    return cloud;
   }
 
   return null;
 }
 
-export async function ensureProfile(
-  id: string,
-  email: string,
-  usernameHint: string | null,
-): Promise<Profile> {
-  const { data: existing } = await supabase
-    .from("profiles")
-    .select("*")
-    .eq("id", id)
-    .maybeSingle();
-
-  if (existing) {
-    return existing as Profile;
+/** The signed-in account with its server plan. Offline keeps the account with the plan this PC last had. */
+async function cloudUser(): Promise<AuthUser | null> {
+  const s = currentSession();
+  if (!s) return null;
+  try {
+    const p = await Promise.race([
+      getProfile(),
+      new Promise<never>((_, reject) =>
+        window.setTimeout(() => reject(new Error("timeout")), CLOUD_SESSION_TIMEOUT_MS),
+      ),
+    ]);
+    return { id: p.id, email: p.email, username: p.username, planTier: p.plan_tier };
+  } catch (e) {
+    if ((e as { status?: number }).status === 401) return null;
+    let planTier: PlanTier = "free";
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      planTier = (await invoke<{ tier: PlanTier }>("get_plan_status")).tier ?? "free";
+    } catch {
+      /* ignore */
+    }
+    return { id: s.user.id, email: s.user.email, username: s.user.username, planTier };
   }
+}
 
-  const username = (usernameHint?.trim() || usernameFromEmail(email)).slice(0, 64);
-  const { data, error } = await supabase
-    .from("profiles")
-    .upsert(
-      {
-        id,
-        email,
-        username,
-        plan_tier: "free",
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "id" },
-    )
-    .select("*")
-    .single();
-
-  if (error) throw new Error(error.message);
-
-  await supabase.from("user_settings").upsert(
-    { user_id: id, settings: {}, updated_at: new Date().toISOString() },
-    { onConflict: "user_id" },
-  );
-
-  return data as Profile;
+async function finishCloudSignIn(): Promise<AuthUser> {
+  clearLocalUser();
+  const user = await cloudUser();
+  if (!user) throw new Error("Sign in failed.");
+  await unlockDictation(user.email);
+  await pullCloudSettings();
+  return user;
 }
 
 export async function signUp(
@@ -182,51 +166,11 @@ export async function signUp(
 ): Promise<{ user: AuthUser; needsEmailConfirm: boolean }> {
   const cleanEmail = email.trim().toLowerCase();
   const cleanUser = username.trim().slice(0, 64) || usernameFromEmail(cleanEmail);
-
-  const { data, error } = await supabase.auth.signUp({
-    email: cleanEmail,
-    password,
-    options: {
-      data: { username: cleanUser },
-      emailRedirectTo: "https://maxspeech.vercel.app/reset",
-    },
-  });
-  if (error) throw new Error(error.message);
-  if (!data.user) throw new Error("Sign up failed — no user returned.");
-
-  // Existing accounts return a user with empty identities and no session.
-  if (
-    !data.session &&
-    Array.isArray(data.user.identities) &&
-    data.user.identities.length === 0
-  ) {
-    throw new Error("Account already exists — sign in instead.");
-  }
-
-  const needsEmailConfirm = !data.session;
-  if (!data.session) {
-    return {
-      user: {
-        id: data.user.id,
-        email: cleanEmail,
-        username: cleanUser,
-        planTier: "free",
-      },
-      needsEmailConfirm: true,
-    };
-  }
-
-  const profile = await ensureProfile(data.user.id, cleanEmail, cleanUser);
-  await unlockDictation(profile.email);
-  await pushCloudSettings();
+  await signUpRequest(cleanEmail, password, cleanUser);
+  // The server answers the same for new and existing emails; the account works once the email link is opened.
   return {
-    user: {
-      id: profile.id,
-      email: profile.email,
-      username: profile.username,
-      planTier: profile.plan_tier,
-    },
-    needsEmailConfirm,
+    user: { id: "", email: cleanEmail, username: cleanUser, planTier: "free" },
+    needsEmailConfirm: true,
   };
 }
 
@@ -234,39 +178,20 @@ export async function signIn(
   email: string,
   password: string,
 ): Promise<AuthUser> {
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email: email.trim().toLowerCase(),
-    password,
-  });
-  if (error) {
-    const msg = error.message.toLowerCase();
-    if (msg.includes("invalid login") || msg.includes("invalid credentials")) {
-      throw new Error("Wrong email or password.");
-    }
-    throw new Error(error.message);
-  }
-  if (!data.user) throw new Error("Sign in failed.");
+  await passwordSignIn(email.trim().toLowerCase(), password);
+  return finishCloudSignIn();
+}
 
-  clearLocalUser();
-  const profile = await ensureProfile(
-    data.user.id,
-    data.user.email ?? email,
-    (data.user.user_metadata?.username as string | undefined) ?? null,
-  );
-  await unlockDictation(profile.email);
-  await pullCloudSettings();
-  return {
-    id: profile.id,
-    email: profile.email,
-    username: profile.username,
-    planTier: profile.plan_tier,
-  };
+/** Google or GitHub in the browser; same account as email sign-in when the email matches. */
+export async function signInWithProvider(provider: OAuthProvider): Promise<AuthUser> {
+  await oauthSignIn(provider);
+  return finishCloudSignIn();
 }
 
 export async function signOut(): Promise<void> {
   clearLocalUser();
   await lockDictation();
-  await supabase.auth.signOut();
+  await signOutAccount();
 }
 
 async function persistAccountEmail(email: string): Promise<void> {
@@ -302,20 +227,22 @@ export async function lockDictation(): Promise<void> {
   }
 }
 
+/** Only the owner can change a plan without paying (Stripe sets everyone else's on the server). */
 export async function updateCloudPlan(tier: PlanTier): Promise<void> {
-  const { data: session } = await supabase.auth.getSession();
-  const uid = session.session?.user?.id;
+  const uid = currentSession()?.user.id;
   if (!uid) return;
-  await supabase
-    .from("profiles")
-    .update({ plan_tier: tier, updated_at: new Date().toISOString() })
-    .eq("id", uid);
+  await api(`/api/admin/people/${uid}`, {
+    method: "PATCH",
+    body: JSON.stringify({ plan_tier: tier }),
+  }).catch((e: { status?: number }) => {
+    if (e.status !== 403) throw e;
+  });
 }
 
 export function onAuthChange(cb: (user: AuthUser | null) => void): () => void {
-  const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+  return onSessionChange((session) => {
     void (async () => {
-      if (!session?.user) {
+      if (!session) {
         const local = readLocalUser();
         if (local) {
           await unlockDictation(local.email);
@@ -332,31 +259,15 @@ export function onAuthChange(cb: (user: AuthUser | null) => void): () => void {
         cb(null);
         return;
       }
-      try {
-        clearLocalUser();
-        const profile = await ensureProfile(
-          session.user.id,
-          session.user.email ?? "",
-          (session.user.user_metadata?.username as string | undefined) ?? null,
-        );
-        await unlockDictation(profile.email);
-        cb({
-          id: profile.id,
-          email: profile.email,
-          username: profile.username,
-          planTier: profile.plan_tier,
-        });
-      } catch {
-        const local = readLocalUser();
-        if (local) {
-          await unlockDictation(local.email);
-          cb(local);
-        } else {
-          await lockDictation();
-          cb(null);
-        }
+      clearLocalUser();
+      const user = await cloudUser();
+      if (user) {
+        await unlockDictation(user.email);
+        cb(user);
+      } else {
+        await lockDictation();
+        cb(null);
       }
     })();
   });
-  return () => data.subscription.unsubscribe();
 }

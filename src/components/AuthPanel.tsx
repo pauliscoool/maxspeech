@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { signIn, signUp, lockDictation, type AuthUser } from "../lib/auth";
+import { signIn, signInWithProvider, signUp, lockDictation, type AuthUser } from "../lib/auth";
+import { requestPasswordReset, type OAuthProvider } from "../lib/account";
 
 export default function AuthPanel({
   onAuthed,
@@ -38,6 +39,38 @@ export default function AuthPanel({
         const user = await signIn(email, password);
         onAuthed(user);
       }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function withProvider(provider: OAuthProvider) {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    setInfo("Finish signing in in your browser…");
+    try {
+      onAuthed(await signInWithProvider(provider));
+    } catch (err) {
+      setInfo("");
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function forgotPassword() {
+    if (busy) return;
+    if (!email.trim()) {
+      setError("Type your email above first.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      setInfo(await requestPasswordReset(email.trim()));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -104,9 +137,18 @@ export default function AuthPanel({
             placeholder="••••••••"
             className="w-full px-3 py-2.5 rounded-xl bg-[var(--ms-surface)] border border-[var(--ms-border)] text-sm outline-none focus:border-[var(--ms-turquoise)]"
             required
-            minLength={6}
+            minLength={8}
           />
         </label>
+        {mode === "login" && (
+          <button
+            type="button"
+            onClick={() => void forgotPassword()}
+            className="text-xs text-[var(--ms-turquoise)] hover:underline"
+          >
+            Forgot password?
+          </button>
+        )}
 
         {error && <p className="text-sm text-[var(--ms-error)]">{error}</p>}
         {info && <p className="text-sm text-[var(--ms-turquoise)]">{info}</p>}
@@ -119,6 +161,20 @@ export default function AuthPanel({
           {busy ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}
         </button>
       </form>
+
+      <div className="grid grid-cols-2 gap-2">
+        {(["google", "github"] as const).map((provider) => (
+          <button
+            key={provider}
+            type="button"
+            disabled={busy}
+            onClick={() => void withProvider(provider)}
+            className="min-h-11 px-4 py-2.5 rounded-xl bg-[var(--ms-surface)] border border-[var(--ms-border)] text-sm hover:border-[var(--ms-turquoise)] disabled:opacity-50"
+          >
+            {provider === "google" ? "Google" : "GitHub"}
+          </button>
+        ))}
+      </div>
 
       <p className="text-center text-sm text-[var(--ms-text-dim)]">
         {mode === "login" ? (
