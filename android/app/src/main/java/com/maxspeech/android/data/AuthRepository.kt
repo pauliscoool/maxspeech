@@ -1,6 +1,8 @@
 package com.maxspeech.android.data
 
 import android.content.Context
+import android.net.Uri
+import android.util.Base64
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -8,12 +10,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.concurrent.TimeUnit
 
 private val Context.authStore by preferencesDataStore("maxspeech_auth")
@@ -27,6 +33,7 @@ data class AuthUser(
     val accessToken: String? = null,
 )
 
+/** Shared MaxSpeech / Maximus Dev accounts on the VPS (replaced Supabase Auth). */
 class AuthRepository(
     private val context: Context,
     private val settings: SettingsRepository,
@@ -35,6 +42,9 @@ class AuthRepository(
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
+
+    /** The server treats a reused refresh token as stolen, so only one refresh may run at a time. */
+    private val refreshLock = Mutex()
 
     val user: Flow<AuthUser?> = context.authStore.data.map { prefs ->
         val id = prefs[Keys.id] ?: return@map null
@@ -55,48 +65,42 @@ class AuthRepository(
         if (!clean.contains("@") || password.isBlank()) {
             throw IllegalStateException("Enter your email and password.")
         }
-        val body = JSONObject()
-            .put("email", clean)
-            .put("password", password)
-            .toString()
-        val req = authRequest("auth/v1/token?grant_type=password", body)
-        val json = execute(req)
-        val sessionUser = json.optJSONObject("user")
-            ?: throw IllegalStateException("Sign in failed — try again.")
+        val json = execute(post("auth/login", JSONObject().put("email", clean).put("password", password)))
+        finishSignIn(json)
+    }
+
+    /** Stores the tokens from /auth/login or /auth/token and loads the account's plan. */
+    private suspend fun finishSignIn(json: JSONObject): AuthUser {
         val token = json.optString("access_token").ifBlank { null }
             ?: throw IllegalStateException("Sign in failed — try again.")
-        val profile = ensureProfile(
-            sessionUser.getString("id"),
-            sessionUser.optString("email", clean),
-            sessionUser.optJSONObject("user_metadata")?.optString("username"),
-            token,
-        )
-        persist(profile.copy(accessToken = token, local = false))
         saveRefreshToken(json.optString("refresh_token"))
+        val profile = fetchProfile(token)
+        persist(profile.copy(accessToken = token, local = false))
         settings.setLocalMode(false)
-        profile.copy(accessToken = token)
+        return profile.copy(accessToken = token)
     }
 
     /**
-     * A valid access token for Supabase REST calls. Access tokens last ~1 hour, so refresh
-     * shortly before expiry. Null for local mode or accounts signed in before refresh tokens
-     * were stored (they need to sign in once more).
+     * A valid access token for account API calls. Access tokens last 15 minutes, so refresh
+     * shortly before expiry. Null for local mode or when the session has ended.
      */
     suspend fun freshToken(): String? = withContext(Dispatchers.IO) {
-        val cur = current() ?: return@withContext null
-        if (cur.local) return@withContext null
-        val token = cur.accessToken
-        if (!token.isNullOrBlank() && !expiresSoon(token)) return@withContext token
-        val refresh = context.authStore.data.first()[Keys.refresh]
-        if (refresh.isNullOrBlank()) return@withContext null
-        runCatching {
-            val body = JSONObject().put("refresh_token", refresh).toString()
-            val json = execute(authRequest("auth/v1/token?grant_type=refresh_token", body))
-            val next = json.optString("access_token").ifBlank { null } ?: return@runCatching null
-            persist(cur.copy(accessToken = next))
-            saveRefreshToken(json.optString("refresh_token"))
-            next
-        }.getOrNull()
+        refreshLock.withLock {
+            val cur = current() ?: return@withLock null
+            if (cur.local) return@withLock null
+            val token = cur.accessToken
+            if (!token.isNullOrBlank() && !expiresSoon(token)) return@withLock token
+            val refresh = context.authStore.data.first()[Keys.refresh]
+            if (refresh.isNullOrBlank()) return@withLock null
+            runCatching {
+                val body = JSONObject().put("grant_type", "refresh_token").put("refresh_token", refresh)
+                val json = execute(post("auth/token", body))
+                val next = json.optString("access_token").ifBlank { null } ?: return@runCatching null
+                persist(cur.copy(accessToken = next))
+                saveRefreshToken(json.optString("refresh_token"))
+                next
+            }.getOrNull()
+        }
     }
 
     private suspend fun saveRefreshToken(token: String) {
@@ -106,66 +110,93 @@ class AuthRepository(
 
     private fun expiresSoon(jwt: String): Boolean = runCatching {
         val payload = jwt.split('.')[1]
-        val json = JSONObject(String(android.util.Base64.decode(payload, android.util.Base64.URL_SAFE), Charsets.UTF_8))
+        val json = JSONObject(String(Base64.decode(payload, Base64.URL_SAFE), Charsets.UTF_8))
         json.getLong("exp") * 1000 < System.currentTimeMillis() + 60_000
     }.getOrDefault(true)
 
+    /** Always needs the emailed confirmation link; the server answers the same for new and existing emails. */
     suspend fun signUp(email: String, password: String, username: String): Pair<AuthUser, Boolean> =
         withContext(Dispatchers.IO) {
             val cleanEmail = email.trim().lowercase()
             val cleanUser = username.trim().ifBlank { cleanEmail.substringBefore("@") }
             if (!cleanEmail.contains("@")) throw IllegalStateException("Enter a valid email.")
-            if (password.length < 6) throw IllegalStateException("Password must be at least 6 characters.")
+            if (password.length < 8) throw IllegalStateException("Password must be at least 8 characters.")
             if (cleanUser.length < 2) throw IllegalStateException("Pick a username.")
             val body = JSONObject()
                 .put("email", cleanEmail)
                 .put("password", password)
-                .put("data", JSONObject().put("username", cleanUser))
-                .toString()
-            val json = execute(authRequest("auth/v1/signup", body, redirect = true))
-            val needsConfirm = json.isNull("access_token") || json.optString("access_token").isBlank()
-            val userObj = json.optJSONObject("user") ?: JSONObject()
-            val token = json.optString("access_token").ifBlank { null }
-            val user = if (!needsConfirm && token != null) {
-                val profile = ensureProfile(
-                    userObj.getString("id"),
-                    cleanEmail,
-                    cleanUser,
-                    token,
-                )
-                persist(profile.copy(accessToken = token, local = false))
-                saveRefreshToken(json.optString("refresh_token"))
-                settings.setLocalMode(false)
-                profile.copy(accessToken = token)
-            } else {
-                AuthUser(
-                    id = userObj.optString("id", "pending"),
-                    email = cleanEmail,
-                    username = cleanUser,
-                    planTier = "free",
-                )
-            }
-            user to needsConfirm
+                .put("username", cleanUser)
+            execute(post("auth/signup", body))
+            AuthUser(id = "pending", email = cleanEmail, username = cleanUser, planTier = "free") to true
         }
 
     suspend fun requestPasswordReset(email: String) = withContext(Dispatchers.IO) {
         val clean = email.trim().lowercase()
         if (!clean.contains("@")) throw IllegalStateException("Enter the email for your account.")
-        val body = JSONObject().put("email", clean).toString()
-        execute(authRequest("auth/v1/recover", body, redirect = true))
+        execute(post("auth/password/forgot", JSONObject().put("email", clean)))
+    }
+
+    /**
+     * Google / GitHub: a URL for the browser. The server sends the browser back to
+     * maxspeech://auth/callback with a one-time code that only works with the verifier kept here.
+     */
+    suspend fun oauthStartUrl(provider: String): String {
+        val verifier = randomToken()
+        val state = randomToken()
+        context.authStore.edit {
+            it[Keys.oauthVerifier] = verifier
+            it[Keys.oauthState] = state
+        }
+        return Uri.parse("$ACCOUNTS_URL/auth/oauth/$provider/start").buildUpon()
+            .appendQueryParameter("redirect_uri", OAUTH_REDIRECT)
+            .appendQueryParameter("code_challenge", s256(verifier))
+            .appendQueryParameter("state", state)
+            .build()
+            .toString()
+    }
+
+    /** Finishes a Google / GitHub sign-in from the maxspeech://auth/callback intent. */
+    suspend fun completeOAuth(callback: Uri): AuthUser = withContext(Dispatchers.IO) {
+        val prefs = context.authStore.data.first()
+        val verifier = prefs[Keys.oauthVerifier]
+        val expected = prefs[Keys.oauthState]
+        context.authStore.edit {
+            it.remove(Keys.oauthVerifier)
+            it.remove(Keys.oauthState)
+        }
+        if (verifier.isNullOrBlank() || expected.isNullOrBlank() || callback.getQueryParameter("state") != expected) {
+            throw IllegalStateException("That sign-in link is not from this phone. Try again.")
+        }
+        when (callback.getQueryParameter("error")) {
+            null -> Unit
+            "email_not_verified" -> throw IllegalStateException("Verify the email on that account first, then try again.")
+            else -> throw IllegalStateException("Sign-in was cancelled.")
+        }
+        val body = JSONObject()
+            .put("grant_type", "authorization_code")
+            .put("code", callback.getQueryParameter("code").orEmpty())
+            .put("code_verifier", verifier)
+            .put("redirect_uri", OAUTH_REDIRECT)
+        finishSignIn(execute(post("auth/token", body)))
     }
 
     suspend fun signOut() {
+        val refresh = context.authStore.data.first()[Keys.refresh]
         context.authStore.edit { it.clear() }
         settings.setLocalMode(false)
+        if (!refresh.isNullOrBlank()) {
+            withContext(Dispatchers.IO) {
+                runCatching { execute(post("auth/logout", JSONObject().put("refresh_token", refresh))) }
+            }
+        }
     }
 
     suspend fun refreshProfile() {
         val cur = current() ?: return
         if (cur.local || cur.accessToken.isNullOrBlank()) return
-        val token = freshToken() ?: cur.accessToken
+        val token = freshToken() ?: return
         runCatching {
-            val profile = withContext(Dispatchers.IO) { ensureProfile(cur.id, cur.email, cur.username, token) }
+            val profile = withContext(Dispatchers.IO) { fetchProfile(token) }
             persist(profile.copy(accessToken = token, local = false))
         }
     }
@@ -181,68 +212,28 @@ class AuthRepository(
         }
     }
 
-    private fun ensureProfile(
-        id: String,
-        email: String,
-        usernameHint: String?,
-        token: String?,
-    ): AuthUser {
-        val username = (usernameHint?.trim()?.ifBlank { null } ?: email.substringBefore("@")).take(64)
-        val get = Request.Builder()
-            .url("${Secrets.SUPABASE_URL}/rest/v1/profiles?id=eq.$id&select=*")
-            .header("apikey", Secrets.SUPABASE_ANON_KEY)
-            .header("Authorization", "Bearer ${token ?: Secrets.SUPABASE_ANON_KEY}")
+    private fun fetchProfile(token: String): AuthUser {
+        val req = Request.Builder()
+            .url("$ACCOUNTS_URL/api/me/profile")
+            .header("Authorization", "Bearer $token")
+            .header("Accept", "application/json")
             .build()
-        http.newCall(get).execute().use { resp ->
-            val text = resp.body?.string().orEmpty()
-            if (resp.isSuccessful && text.startsWith("[") && text.length > 2) {
-                val arr = org.json.JSONArray(text)
-                if (arr.length() > 0) {
-                    val row = arr.getJSONObject(0)
-                    return AuthUser(
-                        id = row.getString("id"),
-                        email = row.optString("email", email),
-                        username = row.optString("username", username),
-                        planTier = row.optString("plan_tier", "free"),
-                        accessToken = token,
-                    )
-                }
-            }
-        }
-        val upsert = JSONObject()
-            .put("id", id)
-            .put("email", email)
-            .put("username", username)
-            .put("plan_tier", "free")
-            .toString()
-        val put = Request.Builder()
-            .url("${Secrets.SUPABASE_URL}/rest/v1/profiles")
-            .header("apikey", Secrets.SUPABASE_ANON_KEY)
-            .header("Authorization", "Bearer ${token ?: Secrets.SUPABASE_ANON_KEY}")
-            .header("Prefer", "resolution=merge-duplicates,return=representation")
-            .post(upsert.toRequestBody(JSON))
-            .build()
-        http.newCall(put).execute().use { }
-        return AuthUser(id, email, username, "free", accessToken = token)
+        val row = execute(req)
+        return AuthUser(
+            id = row.getString("id"),
+            email = row.optString("email"),
+            username = row.optString("username"),
+            planTier = row.optString("plan_tier", "free"),
+            accessToken = token,
+        )
     }
 
-    private fun authRequest(path: String, json: String, redirect: Boolean = false): Request {
-        val base = "${Secrets.SUPABASE_URL}/$path"
-        val url = if (redirect) {
-            val sep = if (path.contains("?")) "&" else "?"
-            base + sep + "redirect_to=" + java.net.URLEncoder.encode(Secrets.AUTH_REDIRECT, Charsets.UTF_8.name())
-        } else {
-            base
-        }
-        return Request.Builder()
-            .url(url)
-            .header("apikey", Secrets.SUPABASE_ANON_KEY)
-            .header("Authorization", "Bearer ${Secrets.SUPABASE_ANON_KEY}")
-            .header("Content-Type", "application/json")
+    private fun post(path: String, json: JSONObject): Request =
+        Request.Builder()
+            .url("$ACCOUNTS_URL/$path")
             .header("Accept", "application/json")
-            .post(json.toRequestBody(JSON))
+            .post(json.toString().toRequestBody(JSON))
             .build()
-    }
 
     private fun execute(request: Request): JSONObject {
         val resp = try {
@@ -258,24 +249,8 @@ class AuthRepository(
     }
 
     private fun authErrorMessage(text: String, code: Int): String {
-        val json = runCatching { JSONObject(text) }.getOrNull()
-            ?: return if (code == 0) "Can't reach MaxSpeech. Check your connection." else "Auth failed ($code)"
-        val desc = json.optString("error_description").ifBlank { null }
-        val message = json.optString("message").ifBlank { null }
-        val msg = json.optString("msg").ifBlank { null }
-        val err = when (val raw = json.opt("error")) {
-            is String -> raw.ifBlank { null }
-            is JSONObject -> raw.optString("message").ifBlank { null }
-            else -> null
-        }
-        return when {
-            json.optString("error_code") == "invalid_credentials" -> "Wrong email or password."
-            !desc.isNullOrBlank() -> desc
-            !message.isNullOrBlank() -> message
-            !msg.isNullOrBlank() -> msg
-            !err.isNullOrBlank() -> err
-            else -> "Auth failed ($code)"
-        }
+        val detail = runCatching { JSONObject(text).opt("detail") }.getOrNull()
+        return if (detail is String && detail.isNotBlank()) detail else "Request failed ($code)"
     }
 
     private object Keys {
@@ -286,10 +261,21 @@ class AuthRepository(
         val local = stringPreferencesKey("local")
         val token = stringPreferencesKey("token")
         val refresh = stringPreferencesKey("refresh_token")
+        val oauthVerifier = stringPreferencesKey("oauth_verifier")
+        val oauthState = stringPreferencesKey("oauth_state")
     }
 
     companion object {
         private val JSON = "application/json; charset=utf-8".toMediaType()
         const val OWNER_EMAIL = "pauldimov5@gmail.com"
+        const val ACCOUNTS_URL = "https://maxspeech.maximus-dev.com"
+        const val OAUTH_REDIRECT = "maxspeech://auth/callback"
+        private const val B64 = Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP
+
+        private fun randomToken(): String =
+            Base64.encodeToString(ByteArray(32).also { SecureRandom().nextBytes(it) }, B64)
+
+        private fun s256(verifier: String): String =
+            Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()), B64)
     }
 }

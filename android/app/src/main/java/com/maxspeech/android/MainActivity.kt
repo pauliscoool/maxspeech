@@ -46,13 +46,22 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (handleAuthCallback(intent)) return
         openedFromOtherApp = isExternalLaunch(intent)
+    }
+
+    /** Google / GitHub sign-in returns here; the code only works with the verifier this app kept. */
+    private fun handleAuthCallback(i: Intent?): Boolean {
+        val data = i?.data ?: return false
+        if (data.scheme != "maxspeech" || data.host != "auth" || data.path != "/callback") return false
+        vm.completeOAuth(data)
+        return true
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         try {
-            openedFromOtherApp = isExternalLaunch(intent)
+            openedFromOtherApp = !handleAuthCallback(intent) && isExternalLaunch(intent)
             enableEdgeToEdge()
             WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false
             val crashFile = crashFile()

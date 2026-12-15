@@ -24,7 +24,7 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /**
- * Syncs dictionary + snippets with Supabase `user_settings.settings` using the same
+ * Syncs dictionary + snippets with the account server's synced settings using the same
  * `dictionary_json` / `macros_json` keys as desktop `src/lib/cloudSync.ts`.
  *
  * Pull is additive (never deletes local rows); push writes the full local set, but only
@@ -80,25 +80,22 @@ class CloudSync(
     }
 
     /**
-     * Upload this phone's dictations to `dictation_history`. Phone rows use local_id = -id so
+     * Upload this phone's dictations to the account history. Phone rows use local_id = -id so
      * they never collide with desktop ids; the server copy decides what's already there.
      * Max plan only (see [historySession]).
      */
     suspend fun pushHistory(): Int = historyLock.withLock { withContext(Dispatchers.IO) {
-        val (uid, token) = historySession() ?: return@withContext 0
+        val token = historySession() ?: return@withContext 0
         val mine = db.historyDao().ownForUpload(HISTORY_WINDOW)
         if (mine.isEmpty()) return@withContext 0
-        val onServer = getArray(
-            "dictation_history?user_id=eq.$uid&local_id=lt.0&select=local_id&order=local_id.asc&limit=$HISTORY_WINDOW",
-            token,
-        )?.let { arr -> (0 until arr.length()).map { arr.getJSONObject(it).optLong("local_id") }.toSet() }
+        val onServer = getArray("api/me/history?side=phone", token)
+            ?.let { arr -> (0 until arr.length()).map { arr.getJSONObject(it).optLong("local_id") }.toSet() }
             ?: return@withContext 0
         val rows = JSONArray()
         for (h in mine) {
             if (-h.id in onServer || h.text.isBlank()) continue
             rows.put(
                 JSONObject()
-                    .put("user_id", uid)
                     .put("local_id", -h.id)
                     .put("text", h.text)
                     .put("app_name", h.appName)
@@ -107,11 +104,9 @@ class CloudSync(
         }
         if (rows.length() == 0) return@withContext 0
         val req = Request.Builder()
-            .url("${Secrets.SUPABASE_URL}/rest/v1/dictation_history")
-            .header("apikey", Secrets.SUPABASE_ANON_KEY)
+            .url("${AuthRepository.ACCOUNTS_URL}/api/me/history")
             .header("Authorization", "Bearer $token")
-            .header("Prefer", "return=minimal")
-            .post(rows.toString().toRequestBody(JSON))
+            .post(JSONObject().put("rows", rows).toString().toRequestBody(JSON))
             .build()
         http.newCall(req).execute().use {
             if (!it.isSuccessful) {
@@ -125,12 +120,8 @@ class CloudSync(
 
     /** Pull dictations made on desktop (positive local_id) into local History. */
     suspend fun pullHistory(): Int = historyLock.withLock { withContext(Dispatchers.IO) {
-        val (uid, token) = historySession() ?: return@withContext 0
-        val arr = getArray(
-            "dictation_history?user_id=eq.$uid&local_id=gt.0&select=id,text,app_name,created_at" +
-                "&order=created_at.desc&limit=$HISTORY_WINDOW",
-            token,
-        ) ?: return@withContext 0
+        val token = historySession() ?: return@withContext 0
+        val arr = getArray("api/me/history?side=desktop", token) ?: return@withContext 0
         var added = 0
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
@@ -151,8 +142,7 @@ class CloudSync(
 
     private fun getArray(path: String, token: String): JSONArray? {
         val req = Request.Builder()
-            .url("${Secrets.SUPABASE_URL}/rest/v1/$path")
-            .header("apikey", Secrets.SUPABASE_ANON_KEY)
+            .url("${AuthRepository.ACCOUNTS_URL}/$path")
             .header("Authorization", "Bearer $token")
             .build()
         http.newCall(req).execute().use { resp ->
@@ -165,8 +155,8 @@ class CloudSync(
     }
 
     suspend fun pull(): Boolean = withContext(Dispatchers.IO) {
-        val (uid, token) = session() ?: return@withContext false
-        val settings = fetchSettings(uid, token) ?: return@withContext false
+        val token = session() ?: return@withContext false
+        val settings = fetchSettings(token) ?: return@withContext false
         val words = parseWords(settings.optString(DICT_KEY))
         val macros = parseMacros(settings.optString(MACROS_KEY))
         val haveWords = db.dictionaryDao().all().toSet()
@@ -179,9 +169,9 @@ class CloudSync(
 
     suspend fun push(): Boolean = withContext(Dispatchers.IO) {
         if (!pulled && !pull()) return@withContext false
-        val (uid, token) = session() ?: return@withContext false
-        // Merge into the existing blob so we never drop desktop-owned keys (hotkey, theme, …).
-        val settings = fetchSettings(uid, token) ?: return@withContext false
+        val token = session() ?: return@withContext false
+        // The server merges these two keys into the account's settings, so desktop-owned keys (hotkey, theme, …) stay.
+        val settings = JSONObject()
         val words = db.dictionaryDao().all()
         val macros = db.snippetDao().observe().first()
         settings.put(DICT_KEY, JSONArray(words).toString())
@@ -189,44 +179,36 @@ class CloudSync(
             MACROS_KEY,
             JSONArray(macros.map { JSONObject().put("trigger", it.trigger).put("expansion", it.expansion) }).toString(),
         )
-        val body = JSONObject()
-            .put("user_id", uid)
-            .put("settings", settings)
-            .put("updated_at", java.time.Instant.now().toString())
-            .toString()
+        val body = JSONObject().put("settings", settings).toString()
         val req = Request.Builder()
-            .url("${Secrets.SUPABASE_URL}/rest/v1/user_settings?on_conflict=user_id")
-            .header("apikey", Secrets.SUPABASE_ANON_KEY)
+            .url("${AuthRepository.ACCOUNTS_URL}/api/me/settings")
             .header("Authorization", "Bearer $token")
-            .header("Prefer", "resolution=merge-duplicates")
-            .post(body.toRequestBody(JSON))
+            .put(body.toRequestBody(JSON))
             .build()
         http.newCall(req).execute().use { it.isSuccessful }
     }
 
     /** History syncs on Max only (owner counts as Max), same rule as desktop. */
-    private suspend fun historySession(): Pair<String, String>? {
+    private suspend fun historySession(): String? {
         if (PlanCalculator.from(auth.current(), 0).tier != PlanTier.Max) return null
         return session()
     }
 
-    private suspend fun session(): Pair<String, String>? {
+    private suspend fun session(): String? {
         val user = auth.current() ?: return null
         if (user.local) return null
-        val token = auth.freshToken() ?: return null
-        return user.id to token
+        return auth.freshToken()
     }
 
-    private fun fetchSettings(uid: String, token: String): JSONObject? {
+    private fun fetchSettings(token: String): JSONObject? {
         val req = Request.Builder()
-            .url("${Secrets.SUPABASE_URL}/rest/v1/user_settings?user_id=eq.$uid&select=settings")
-            .header("apikey", Secrets.SUPABASE_ANON_KEY)
+            .url("${AuthRepository.ACCOUNTS_URL}/api/me/settings")
             .header("Authorization", "Bearer $token")
             .build()
         http.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) return null
-            val arr = runCatching { JSONArray(resp.body?.string().orEmpty()) }.getOrNull() ?: return null
-            return if (arr.length() == 0) JSONObject() else arr.getJSONObject(0).optJSONObject("settings") ?: JSONObject()
+            val obj = runCatching { JSONObject(resp.body?.string().orEmpty()) }.getOrNull() ?: return null
+            return obj.optJSONObject("settings") ?: JSONObject()
         }
     }
 
@@ -250,10 +232,10 @@ class CloudSync(
         private const val PUSH_DEBOUNCE_MS = 5_000L
         private const val HISTORY_DEBOUNCE_MS = 3_000L
         private const val HISTORY_PULL_MS = 3 * 60_000L
-        // ponytail: newest 1000 rows each way; page with Range headers if anyone outgrows it.
+        // ponytail: newest 1000 rows each way (the server's window); page if anyone outgrows it.
         private const val HISTORY_WINDOW = 1000
 
-        /** Supabase returns "2026-11-24T01:02:03.456+00:00"; desktop rows may lack the zone. */
+        /** The server returns "2026-11-24T01:02:03.456+00:00"; desktop rows may lack the zone. */
         internal fun parseInstant(raw: String): Long? {
             if (raw.isBlank()) return null
             return runCatching { java.time.OffsetDateTime.parse(raw).toInstant().toEpochMilli() }.getOrNull()
