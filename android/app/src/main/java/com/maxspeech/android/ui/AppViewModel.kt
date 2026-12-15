@@ -10,6 +10,7 @@ import com.maxspeech.android.data.AppSettings
 import com.maxspeech.android.data.AuthUser
 import com.maxspeech.android.data.DictionaryEntity
 import com.maxspeech.android.data.HistoryEntity
+import com.maxspeech.android.data.HistoryTotals
 import com.maxspeech.android.data.OverlayStyle
 import com.maxspeech.android.data.PlanCalculator
 import com.maxspeech.android.data.PlanStatus
@@ -115,6 +116,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             ready = k.ready,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
+
+    val totals: StateFlow<HistoryTotals> = ms.db.historyDao().observeTotals()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HistoryTotals())
+    val activeDays: StateFlow<List<Long>> = ms.db.historyDao().observeActiveDays()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
         viewModelScope.launch {

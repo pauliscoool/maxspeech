@@ -40,21 +40,22 @@ object Updater {
         return false
     }
 
-    /** The newest Android build when it is newer than this one; null otherwise or on any failure. */
-    suspend fun available(): Release? = withContext(Dispatchers.IO) {
+    /** The newest Android build when it is newer than this one, null when up to date; a failure when the check didn't work. */
+    suspend fun check(): Result<Release?> = withContext(Dispatchers.IO) {
         try {
             val json = open("/api/releases") { it.inputStream.bufferedReader().readText() }
             val list = JSONArray(json)
-            (0 until list.length()).map { list.getJSONObject(it) }
+            val newest = (0 until list.length()).map { list.getJSONObject(it) }
                 .firstOrNull { it.optString("platform") == "android" }
                 ?.let { Release(it.getString("version"), it.getString("sha256"), it.getLong("size_bytes")) }
                 ?.takeIf { newer(it.version, BuildConfig.VERSION_NAME) }
+            Result.success(newest)
         } catch (e: IOException) {
             Log.w(TAG, "update check failed: $e")
-            null
+            Result.failure(e)
         } catch (e: JSONException) {
             Log.w(TAG, "update check failed: $e")
-            null
+            Result.failure(e)
         }
     }
 

@@ -63,8 +63,26 @@ data class UsageEntity(
     val createdAt: Long = System.currentTimeMillis(),
 )
 
+/** Lifetime numbers, counted in SQL because [HistoryDao.observe] only returns the newest rows. */
+data class HistoryTotals(val words: Int = 0, val entries: Int = 0)
+
 @Dao
 interface HistoryDao {
+    // Same word estimate as desktop get_stats, so both apps show the same numbers.
+    @Query(
+        "SELECT COALESCE(SUM(CASE WHEN TRIM(text) = '' THEN 0 " +
+            "ELSE LENGTH(TRIM(text)) - LENGTH(REPLACE(TRIM(text), ' ', '')) + 1 END), 0) AS words, " +
+            "COUNT(*) AS entries FROM history WHERE failed = 0",
+    )
+    fun observeTotals(): Flow<HistoryTotals>
+
+    /** One timestamp for each day with a finished dictation. */
+    @Query(
+        "SELECT MAX(createdAt) FROM history WHERE failed = 0 " +
+            "GROUP BY date(createdAt / 1000, 'unixepoch', 'localtime')",
+    )
+    fun observeActiveDays(): Flow<List<Long>>
+
     // createdAt, not id: rows pulled from desktop arrive later but belong at their own time.
     @Query("SELECT * FROM history ORDER BY createdAt DESC, id DESC LIMIT :limit OFFSET :offset")
     fun observe(limit: Int = 300, offset: Int = 0): Flow<List<HistoryEntity>>

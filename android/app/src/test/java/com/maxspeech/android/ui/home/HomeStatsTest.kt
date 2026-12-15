@@ -12,16 +12,15 @@ class HomeStatsTest {
         HistoryEntity(text = text, appName = "", createdAt = now - ago, failed = failed)
 
     @Test
-    fun countsWordsAndSkipsFailed() {
-        val s = HomeStats.from(listOf(row("one two three", 0), row("ignored words", 0, failed = true)), now)
-        assertEquals(3, s.totalWords)
+    fun usesLifetimeTotalAndSkipsFailedToday() {
+        val s = HomeStats.from(listOf(row("one two three", 0), row("ignored words", 0, failed = true)), 5000, listOf(now), now)
+        assertEquals(5000, s.totalWords)
         assertEquals(3, s.todayWords)
     }
 
     @Test
     fun streakRunsBackFromYesterdayWhenQuietToday() {
-        val s = HomeStats.from(listOf(row("a", day), row("b", 2 * day), row("c", 4 * day)), now)
-        assertEquals(2, s.streak)
-        assertEquals(0, s.todayWords)
+        assertEquals(2, HomeStats.streak(listOf(now - 4 * day, now - 2 * day, now - day), now))
+        assertEquals(0, HomeStats.from(listOf(row("a", day)), 1, listOf(now - day), now).todayWords)
     }
 }

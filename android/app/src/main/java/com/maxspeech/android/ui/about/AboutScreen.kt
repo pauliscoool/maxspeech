@@ -55,7 +55,7 @@ fun AboutScreen() {
         Text("About & updates", style = TitleSmall, color = c.textDim, modifier = Modifier.padding(bottom = 8.dp))
         GlassSurface(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(8.dp)) {
-                AboutRow("Version", BuildConfig.VERSION_NAME)
+                UpdateCheckRow()
                 AboutRow("Website", "maxspeech.maximus-dev.com") {
                     open("https://maxspeech.maximus-dev.com")
                 }

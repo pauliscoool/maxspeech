@@ -32,44 +32,50 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.kyant.backdrop.Backdrop
 import com.maxspeech.android.data.Updater
+import com.maxspeech.android.ui.components.liquid.liquidGlass
 import com.maxspeech.android.ui.theme.LocalMsColors
 import kotlinx.coroutines.launch
 
+/** What the card and the Check button in About share, so a manual check can bring the card back after "Later". */
+object Updates {
+    var release by mutableStateOf<Updater.Release?>(null)
+    var later by mutableStateOf<String?>(null)
+}
+
 /** Card at the top of any screen when our server has a newer version. Checked each time the app is opened. */
 @Composable
-fun UpdateBar(modifier: Modifier = Modifier) {
+fun UpdateBar(backdrop: Backdrop, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val colors = LocalMsColors.current
     val scope = rememberCoroutineScope()
     val owner = LocalLifecycleOwner.current
-    var release by remember { mutableStateOf<Updater.Release?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var later by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            if (!busy) Updater.available()?.let { release = it }
+            if (!busy) Updater.check().getOrNull()?.let { Updates.release = it }
         }
     }
-    val r = release ?: return
-    if (later == r.version) return
+    val r = Updates.release ?: return
+    if (Updates.later == r.version) return
 
     val card = RoundedCornerShape(20.dp)
     val button = RoundedCornerShape(14.dp)
     Column(
-        modifier.statusBarsPadding().padding(12.dp).fillMaxWidth().clip(card).background(Color(0xFF27272A))
-            .border(1.dp, Color(0xFF3F3F46), card).padding(16.dp),
+        modifier.statusBarsPadding().padding(12.dp).fillMaxWidth()
+            .liquidGlass(backdrop, card, light = colors.light).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text("MaxSpeech ${r.version} is ready", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        Text(status ?: "Your settings and history stay as they are.", color = Color(0xFFA1A1AA), fontSize = 14.sp)
+        Text("MaxSpeech ${r.version} is ready", color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(status ?: "Your settings and history stay as they are.", color = colors.textDim, fontSize = 14.sp)
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
-                Modifier.weight(1f).heightIn(min = 48.dp).clip(button).border(1.dp, Color(0xFF3F3F46), button)
-                    .clickable(enabled = !busy, role = Role.Button) { later = r.version },
+                Modifier.weight(1f).heightIn(min = 48.dp).clip(button).border(1.dp, colors.textDim.copy(alpha = 0.4f), button)
+                    .clickable(enabled = !busy, role = Role.Button) { Updates.later = r.version },
                 contentAlignment = Alignment.Center,
-            ) { Text("Later", color = Color.White, fontSize = 15.sp) }
+            ) { Text("Later", color = colors.text, fontSize = 15.sp) }
             Box(
                 Modifier.weight(1f).heightIn(min = 48.dp).clip(button).background(colors.turquoise)
                     .clickable(enabled = !busy, role = Role.Button) {
