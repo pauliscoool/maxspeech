@@ -956,7 +956,7 @@ async fn remake_core(
             dictionary: &dict_terms,
             multilingual,
         });
-        let input = format!("<t>{}</t>", expanded.trim());
+        let input = format!("<t>{}</t>", pipeline::lists::format_lists(expanded.trim()));
         match pipeline::openai_llm::polish(
             &system,
             &input,
@@ -966,7 +966,9 @@ async fn remake_core(
         {
             Ok(reply) => {
                 let reply = reply.replace("<t>", "").replace("</t>", "").trim().to_string();
-                if pipeline::tone::looks_like_edit(&expanded, &reply) {
+                if pipeline::tone::looks_like_edit(&expanded, &reply)
+                    && pipeline::lists::keeps_numbering(&corrected, &reply)
+                {
                     reply
                 } else {
                     corrected

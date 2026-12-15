@@ -1,10 +1,12 @@
+use super::lists::format_lists;
+
 pub struct GuardDecision {
     pub text: String,
     pub drift: f64,
     pub reason: &'static str,
 }
 
-fn bare(word: &str) -> String {
+pub(super) fn bare(word: &str) -> String {
     word.chars()
         .filter(|c| c.is_alphanumeric())
         .collect::<String>()
@@ -470,41 +472,6 @@ fn spoken_format(text: &str) -> String {
     out
 }
 
-fn numbered_list(text: &str) -> String {
-    let words: Vec<&str> = text.split_whitespace().collect();
-    let ordinals = [
-        "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
-    ];
-    let mut markers = Vec::new();
-    for i in 0..words.len() {
-        let expected = markers.len();
-        let number = (expected + 1).to_string();
-        if i + 2 < words.len()
-            && bare(words[i]) == "number"
-            && (bare(words[i + 1]) == number
-                || ordinals
-                    .get(expected)
-                    .is_some_and(|ordinal| bare(words[i + 1]) == *ordinal))
-        {
-            markers.push((i, i + 2));
-        } else if i + 1 < words.len() && words[i] == format!("{number}.") {
-            markers.push((i, i + 1));
-        }
-    }
-    if markers.len() < 2 || markers[0].0 != 0 {
-        return text.to_string();
-    }
-    let mut lines = Vec::new();
-    for (n, &(_, content)) in markers.iter().enumerate() {
-        let end = markers.get(n + 1).map(|m| m.0).unwrap_or(words.len());
-        if content >= end {
-            return text.to_string();
-        }
-        lines.push(format!("{}. {}", n + 1, words[content..end].join(" ")));
-    }
-    lines.join("\n")
-}
-
 fn render_surface(text: &str, tone: &str) -> String {
     let mut out = String::new();
     let mut sentence_start = true;
@@ -616,9 +583,9 @@ pub fn local_cleanup(text: &str, tone: &str, english: bool) -> String {
         .collect();
     let formatted: Vec<String> = lines
         .iter()
-        .map(|line| numbered_list(&spoken_format(line)))
+        .map(|line| spoken_format(line))
         .collect();
-    render_surface(&formatted.join("\n"), tone)
+    render_surface(&format_lists(&formatted.join("\n")), tone)
 }
 
 fn tokens(text: &str) -> Vec<String> {
