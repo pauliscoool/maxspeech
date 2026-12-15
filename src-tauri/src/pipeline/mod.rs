@@ -1,6 +1,7 @@
 pub mod agent_llm;
 pub mod commands;
 pub mod faithful;
+pub mod lists;
 pub mod openai_llm;
 pub mod recovery;
 pub mod tone;
@@ -1065,7 +1066,7 @@ pub fn start_dictation(app: &tauri::AppHandle) {
             if pasted_ok {
                 if let Some(system) = cleanup_system.take().filter(|_| words >= AI_MIN_WORDS) {
                     let started = Instant::now();
-                    let input = format!("<t>{}</t>", expanded.trim());
+                    let input = format!("<t>{}</t>", lists::format_lists(expanded.trim()));
                     match openai_llm::polish(
                         &system,
                         &input,
@@ -1077,7 +1078,9 @@ pub fn start_dictation(app: &tauri::AppHandle) {
                             let reply = tone::scrub_profanity(
                                 &reply.replace("<t>", "").replace("</t>", "").trim(),
                             );
-                            if tone::looks_like_edit(&expanded, &reply) {
+                            if tone::looks_like_edit(&expanded, &reply)
+                                && lists::keeps_numbering(&corrected, &reply)
+                            {
                                 let mut enhanced = reply;
                                 if trailing
                                     && !enhanced.is_empty()

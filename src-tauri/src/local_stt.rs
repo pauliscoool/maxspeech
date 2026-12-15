@@ -371,10 +371,11 @@ mod tests {
             let t = Instant::now();
             let whole = decode(&r, &f(&pcm));
             println!(
-                "{path}: {:.1}s, {cuts} cuts, tail {:.1}s decoded in {tail_ms} ms (whole take {} ms)\n  pieces: {text}\n  whole:  {whole}",
+                "{path}: {:.1}s, {cuts} cuts, tail {:.1}s decoded in {tail_ms} ms (whole take {} ms)\n  pieces: {text}\n  whole:  {whole}\n  pasted: {}",
                 pcm.len() as f64 / 16_000.0,
                 (pcm.len() - from) as f64 / 16_000.0,
                 t.elapsed().as_millis(),
+                crate::pipeline::faithful::local_cleanup(&text, "default", true),
             );
         }
     }
