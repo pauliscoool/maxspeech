@@ -44,6 +44,7 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -100,9 +101,9 @@ import android.provider.Settings as AndroidSettings
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
-enum class Tab { Home, Style, Settings, About }
+enum class Tab { Home, Style, Plan, Settings, About }
 
-private enum class SettingsSub { Main, MicLook, Plan }
+private enum class SettingsSub { Main, MicLook }
 
 @Composable
 fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
@@ -246,8 +247,7 @@ fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
                             if (showUpgrade) {
                                 UpgradeNowBanner(
                                     onUpgrade = {
-                                        tab = Tab.Settings
-                                        settingsSub = SettingsSub.Plan
+                                        tab = Tab.Plan
                                     },
                                 )
                             }
@@ -266,8 +266,7 @@ fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
                                             settings = state.settings,
                                             plan = state.plan,
                                             onOpenPlan = {
-                                                tab = Tab.Settings
-                                                settingsSub = SettingsSub.Plan
+                                                tab = Tab.Plan
                                             },
                                             onOpenSettings = { tab = Tab.Settings },
                                             onOpenStyleEdit = { tab = Tab.Style },
@@ -294,6 +293,13 @@ fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
                                             a11yReady = a11yOk,
                                             onOpenSettings = { tab = Tab.Settings },
                                         )
+                                        Tab.Plan -> com.maxspeech.android.ui.plan.PlanScreen(
+                                            plan = state.plan,
+                                            onBack = { tab = Tab.Home },
+                                            onUpgrade = { vm.openBilling(it) },
+                                            onManage = { vm.openBilling(null) },
+                                            onRefresh = vm::refreshPlan,
+                                        )
                                         Tab.Settings -> {
                                             when (settingsSub) {
                                                 SettingsSub.MicLook -> MicLookScreen(
@@ -304,13 +310,6 @@ fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
                                                     onWave = vm::setOverlayWaveScale,
                                                     onColor = vm::setOverlayMicColor,
                                                     onStyle = vm::setOverlayStyle,
-                                                )
-                                                SettingsSub.Plan -> com.maxspeech.android.ui.plan.PlanScreen(
-                                                    plan = state.plan,
-                                                    onBack = { settingsSub = SettingsSub.Main },
-                                                    onUpgrade = { vm.openBilling(it) },
-                                                    onManage = { vm.openBilling(null) },
-                                                    onRefresh = vm::refreshPlan,
                                                 )
                                                 SettingsSub.Main -> SettingsScreen(
                                                     settings = state.settings,
@@ -351,7 +350,7 @@ fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
                                                         )
                                                     },
                                                     onOpenMicLook = { settingsSub = SettingsSub.MicLook },
-                                                    onOpenPlan = { settingsSub = SettingsSub.Plan },
+                                                    onOpenPlan = { tab = Tab.Plan },
                                                 )
                                             }
                                         }
@@ -510,6 +509,7 @@ private fun GlassTabBar(
         listOf(
             Triple(Tab.Home, "Home", Icons.Outlined.Home),
             Triple(Tab.Style, "Style", Icons.Outlined.AutoAwesome),
+            Triple(Tab.Plan, "Plan", Icons.Outlined.WorkspacePremium),
             Triple(Tab.Settings, "Settings", Icons.Outlined.Settings),
             Triple(Tab.About, "About", Icons.Outlined.Info),
         )
