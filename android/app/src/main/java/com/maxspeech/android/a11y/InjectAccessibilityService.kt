@@ -7,11 +7,13 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Rect
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.text.InputType
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -129,11 +131,12 @@ class InjectAccessibilityService : AccessibilityService() {
 
     /**
      * Insert [text] into the focused field, exactly once.
-     * Web / browser fields: clipboard paste first (SET_TEXT applies late or is ignored by rich
-     * editors). Native fields: ACTION_SET_TEXT splice first, so the clipboard is untouched.
+     * Web / browser fields: typed like a keyboard (Android 13+), else clipboard paste (SET_TEXT
+     * applies late or is ignored by rich editors). Native fields: ACTION_SET_TEXT splice first.
      */
     fun insert(raw: String): Boolean = runCatching {
-        val focused = findBestEditable() ?: return false
+        // The mic also shows on the keyboard alone, when a page never exposes its field.
+        val focused = findBestEditable() ?: return insertViaKeyboard(raw, null)
         val text = fitToCaret(focused, raw)
         lastPackage = focused.packageName?.toString() ?: lastPackage
         insertedPackage = focused.packageName?.toString()
@@ -144,6 +147,7 @@ class InjectAccessibilityService : AccessibilityService() {
                 "rawTextLen=${focused.text?.length ?: -1} realTextLen=${realText(focused).length}",
         )
         if (web) {
+            if (insertViaKeyboard(text, focused.packageName?.toString())) return true
             if (insertViaPaste(focused, text)) return true
             // SET_TEXT on web fields lands asynchronously: trust the action, never paste again.
             return insertViaSetText(focused, text, trustResult = true)
@@ -251,6 +255,33 @@ class InjectAccessibilityService : AccessibilityService() {
         return (text.isNotBlank() && after.contains(text.trim())) || after.length > existing.length
     }
 
+    /** Commit [text] through the field's own input connection: no clipboard, so slow pages can't miss it. */
+    private fun insertViaKeyboard(text: String, pkg: String?): Boolean {
+        // Chrome turns a lone newline into an Enter key press, which sends the message in chat boxes.
+        if (Build.VERSION.SDK_INT < 33 || text.isBlank()) return false
+        val ime = inputMethod?.takeIf { it.currentInputStarted } ?: return false
+        val editor = ime.currentInputEditorInfo ?: return false
+        val target = editor.packageName ?: return false
+        if (target == packageName || (pkg != null && target != pkg)) return false
+        if (isPasswordInput(editor.inputType) || isSensitiveApp(target)) return false
+        val connection = ime.currentInputConnection ?: return false
+        connection.commitText(text, 1, null)
+        insertedPackage = target
+        Log.d(TAG, "insert: typed into $target")
+        return true
+    }
+
+    private fun isPasswordInput(inputType: Int): Boolean {
+        val variation = inputType and InputType.TYPE_MASK_VARIATION
+        return when (inputType and InputType.TYPE_MASK_CLASS) {
+            InputType.TYPE_CLASS_TEXT -> variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            else -> false
+        }
+    }
+
     private fun insertViaPaste(node: AccessibilityNodeInfo, text: String): Boolean {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val previous = runCatching { cm.primaryClip }.getOrNull()
@@ -266,7 +297,7 @@ class InjectAccessibilityService : AccessibilityService() {
         }
         val pasted = node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
         if (pasted) {
-            // Restore after the target app has read the clip.
+            // Restore after the target app has read the clip; busy web pages can take over a second.
             focusHandler.postDelayed({ restoreClip(cm, previous) }, CLIP_RESTORE_MS)
         }
         return pasted
@@ -454,7 +485,7 @@ class InjectAccessibilityService : AccessibilityService() {
         private val RECHECK_MS = longArrayOf(60L, 150L, 300L, 600L, 1_000L)
         private const val HIDE_GRACE_MS = 350L
         private const val IME_ONLY_AFTER_MS = 250L
-        private const val CLIP_RESTORE_MS = 400L
+        private const val CLIP_RESTORE_MS = 3_000L
         private const val MAX_SEARCH_NODES = 600
         private const val MAX_CONTEXT_NODES = 400
         private val BROWSERS = setOf(

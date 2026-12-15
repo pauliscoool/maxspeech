@@ -349,6 +349,11 @@ class DictationController(
         start(sessionApp, paste = pasteIntoFocusedApp)
     }
 
+    /** Drop an error the user walked away from. A recording still waiting for the network keeps its retry. */
+    fun dismissError() {
+        if (_ui.value.phase == DictationPhase.Error && autoRetryJob?.isActive != true) resetToIdle()
+    }
+
     fun cancel() {
         // The UI calls cancel() on launch/sign-out; stay silent unless a session was live.
         if (_ui.value.phase != DictationPhase.Idle) {
