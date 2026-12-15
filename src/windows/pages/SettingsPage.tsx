@@ -1074,7 +1074,7 @@ export default function SettingsPage({
                 className="px-3 py-1.5 text-xs rounded-full text-[var(--ms-text-dim)] hover:text-[var(--ms-hover-fg)] transition-colors"
                 style={{ background: "var(--ms-fill-muted)" }}
                 onClick={() =>
-                  void openUrl("https://maxspeech.vercel.app/terms.html")
+                  void openUrl("https://maxspeech.maximus-dev.com/terms")
                 }
               >
                 Terms
@@ -1084,7 +1084,7 @@ export default function SettingsPage({
                 className="px-3 py-1.5 text-xs rounded-full text-[var(--ms-text-dim)] hover:text-[var(--ms-hover-fg)] transition-colors"
                 style={{ background: "var(--ms-fill-muted)" }}
                 onClick={() =>
-                  void openUrl("https://maxspeech.vercel.app/privacy.html")
+                  void openUrl("https://maxspeech.maximus-dev.com/privacy")
                 }
               >
                 Privacy

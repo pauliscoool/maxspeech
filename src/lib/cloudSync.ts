@@ -1,10 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
-import { supabase } from "./supabase";
-import type { PlanTier } from "./plan";
+import { api, currentSession, getProfile } from "./account";
 import { showAccountSavedToast } from "./toast";
 import { isOwnerAccount } from "./planAccess";
 
-/** Local settings keys mirrored to Supabase `user_settings.settings`. */
+/** Local settings keys mirrored to the account server's synced settings. */
 export const SYNC_SETTING_KEYS = [
   "show_live_transcript",
   "ai_enhance",
@@ -253,55 +252,29 @@ async function applyLocalSettings(settings: CloudSettings): Promise<void> {
 }
 
 export async function hasCloudSession(): Promise<boolean> {
-  const { data: session } = await supabase.auth.getSession();
-  return Boolean(session.session?.user?.id);
+  return currentSession() != null;
 }
 
+type SettingsResponse = { settings: CloudSettings; updated_at: string | null };
+
 /**
- * Push local prefs (hotkey, theme, mic, …) to Supabase.
- * No-ops for local-only / unsigned-in sessions. Returns true only when
- * the upsert succeeded for a real cloud user.
+ * Push local prefs (hotkey, theme, mic, …) to the account server, which merges them (so a
+ * hotkey/theme push cannot wipe a stored avatar) and ignores plan/bonus keys from non-owners.
+ * No-ops for local-only / unsigned-in sessions. Returns true only when the save succeeded.
  */
-export async function pushCloudSettings(): Promise<boolean> {
-  const { data: session } = await supabase.auth.getSession();
-  const uid = session.session?.user?.id;
-  if (!uid) return false;
-
+export async function pushCloudSettings(clearAdminUsage = false): Promise<boolean> {
+  if (!currentSession()) return false;
   const local = await readLocalSettings();
-  const tier = (local.plan_tier || "free") as PlanTier;
-
-  await supabase
-    .from("profiles")
-    .update({
-      plan_tier: tier,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", uid);
-
-  // Merge so a hotkey/theme push cannot wipe a stored avatar.
-  const { data: existing } = await supabase
-    .from("user_settings")
-    .select("settings")
-    .eq("user_id", uid)
-    .maybeSingle();
-  const settings: CloudSettings = {
-    ...((existing?.settings as CloudSettings) || {}),
-    ...local,
-  };
-
-  const { error } = await supabase.from("user_settings").upsert(
-    {
-      user_id: uid,
-      settings,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "user_id" },
-  );
-  if (error) {
-    console.warn("pushCloudSettings:", error.message);
+  try {
+    await api<SettingsResponse>("/api/me/settings", {
+      method: "PUT",
+      body: JSON.stringify({ settings: local, clear_admin_usage: clearAdminUsage }),
+    });
+    return true;
+  } catch (e) {
+    console.warn("pushCloudSettings:", e);
     return false;
   }
-  return true;
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -365,29 +338,21 @@ function commitScheduledCloudSettings(opts: { toast: boolean }): Promise<void> {
 }
 
 export async function pullCloudSettings(): Promise<CloudSettings | null> {
-  const { data: session } = await supabase.auth.getSession();
-  const uid = session.session?.user?.id;
-  if (!uid) return null;
+  if (!currentSession()) return null;
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("plan_tier, updated_at")
-    .eq("id", uid)
-    .maybeSingle();
-
-  const { data, error } = await supabase
-    .from("user_settings")
-    .select("settings")
-    .eq("user_id", uid)
-    .maybeSingle();
-
-  if (error) {
-    console.warn("pullCloudSettings:", error.message);
+  let profile: { plan_tier: string; updated_at: string | null };
+  let data: SettingsResponse;
+  try {
+    const p = await getProfile();
+    profile = { plan_tier: p.plan_tier, updated_at: p.plan_updated_at };
+    data = await api<SettingsResponse>("/api/me/settings");
+  } catch (e) {
+    console.warn("pullCloudSettings:", e);
     return null;
   }
 
   const settings = {
-    ...((data?.settings as CloudSettings) || {}),
+    ...(data.settings || {}),
   };
 
   let localTier = "";
@@ -407,19 +372,7 @@ export async function pullCloudSettings(): Promise<CloudSettings | null> {
   if (Object.keys(settings).length > 0) {
     const appliedAdmin = await applyAdminWordsUsed(settings);
     await applyLocalSettings(settings);
-    if (appliedAdmin) {
-      const cleaned = { ...settings };
-      delete cleaned.admin_words_used;
-      delete cleaned.admin_words_used_week;
-      await supabase.from("user_settings").upsert(
-        {
-          user_id: uid,
-          settings: cleaned,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "user_id" },
-      );
-    }
+    if (appliedAdmin) await pushCloudSettings(true);
   }
   if (typeof window !== "undefined") {
     window.dispatchEvent(new Event("maxspeech-profile-changed"));
@@ -476,25 +429,24 @@ function pickPersistedPlan(
 
 /** Signed-in user id when history may sync: Max plan, or the owner (Max by email, like the rest of the app). */
 async function historySyncUser(): Promise<string | null> {
-  const { data: session } = await supabase.auth.getSession();
-  const user = session.session?.user;
+  const user = currentSession()?.user;
   if (!user) return null;
   if (isOwnerAccount(user.email)) return user.id;
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("plan_tier")
-    .eq("id", user.id)
-    .maybeSingle();
-  return profile?.plan_tier === "max" ? user.id : null;
+  try {
+    return (await getProfile()).plan_tier === "max" ? user.id : null;
+  } catch {
+    return null;
+  }
 }
 
-/** `id`: local id (as text) going up, Supabase UUID coming down. */
+/** `id`: local id (as text) going up, server UUID coming down. */
 type CloudHistoryRow = { id: string; text: string; app_name: string; created_at: string };
+type ServerHistoryRow = { id: string; local_id: number; text: string; app_name: string; created_at: string };
 
 // ponytail: newest 1000 rows each way; page with .range() if anyone outgrows it.
 const HISTORY_WINDOW = 1000;
 
-/** Supabase timestamptz -> SQLite `YYYY-MM-DD HH:MM:SS` UTC, the format local rows use. */
+/** Server timestamptz -> SQLite `YYYY-MM-DD HH:MM:SS` UTC, the format local rows use. */
 export function toSqliteUtc(iso: string): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
@@ -538,38 +490,22 @@ async function syncHistoryOnce(): Promise<void> {
 
   try {
     const mine = await invoke<CloudHistoryRow[]>("history_for_upload", { limit: HISTORY_WINDOW });
-    const { data: up, error: upErr } = await supabase
-      .from("dictation_history")
-      .select("local_id")
-      .eq("user_id", uid)
-      .gt("local_id", 0)
-      .order("local_id", { ascending: false })
-      .limit(HISTORY_WINDOW);
-    if (upErr) throw upErr;
-    const have = new Set((up ?? []).map((r: { local_id: number }) => r.local_id));
+    const up = await api<ServerHistoryRow[]>("/api/me/history?side=desktop");
+    const have = new Set(up.map((r) => r.local_id));
     const missing = mine
       .filter((r) => !have.has(Number(r.id)))
       .map((r) => ({
-        user_id: uid,
         local_id: Number(r.id),
         text: r.text,
         app_name: r.app_name,
         created_at: r.created_at.includes("T") ? r.created_at : `${r.created_at.replace(" ", "T")}Z`,
       }));
     if (missing.length) {
-      const { error } = await supabase.from("dictation_history").insert(missing);
-      if (error && !/duplicate|unique/i.test(error.message)) throw error;
+      await api("/api/me/history", { method: "POST", body: JSON.stringify({ rows: missing }) });
     }
 
-    const { data: phone, error: pullErr } = await supabase
-      .from("dictation_history")
-      .select("id,text,app_name,created_at")
-      .eq("user_id", uid)
-      .lt("local_id", 0)
-      .order("created_at", { ascending: false })
-      .limit(HISTORY_WINDOW);
-    if (pullErr) throw pullErr;
-    if (phone?.length) {
+    const phone = await api<ServerHistoryRow[]>("/api/me/history?side=phone");
+    if (phone.length) {
       await invoke<number>("import_cloud_history", {
         rows: phone.map((r: CloudHistoryRow) => ({
           id: String(r.id),

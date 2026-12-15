@@ -26,7 +26,7 @@ export function showAppToast(detail: AppToastDetail): void {
   );
 }
 
-/** Success toast used after settings land in the user's Supabase account. */
+/** Success toast used after settings land in the user's account. */
 export function showAccountSavedToast(): void {
   showAppToast({ message: ACCOUNT_SAVED_MESSAGE, kind: "success" });
 }

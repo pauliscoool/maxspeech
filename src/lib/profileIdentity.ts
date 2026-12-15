@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { supabase } from "./supabase";
+import { api, currentSession } from "./account";
 import { scheduleCloudSettingsPush } from "./cloudSync";
 
 export const PROFILE_CHANGED_EVENT = "maxspeech-profile-changed";
@@ -153,17 +153,6 @@ export async function loadProfileIdentity(fallback: {
   if (pendingAvatarDataUrl) avatar = safeAvatarDataUrl(pendingAvatarDataUrl);
 
   if (!first && !last) {
-    try {
-      const { data } = await supabase.auth.getSession();
-      const meta = data.session?.user?.user_metadata ?? {};
-      first = String(meta.first_name ?? "").trim();
-      last = String(meta.last_name ?? "").trim();
-    } catch {
-      /* ignore */
-    }
-  }
-
-  if (!first && !last) {
     const parsed = parseNameParts(fallback.username, fallback.email);
     first = parsed.first;
     last = parsed.last;
@@ -177,21 +166,14 @@ export async function loadProfileIdentity(fallback: {
   };
 }
 
-async function persistCloudNames(first: string, last: string, display: string) {
-  const { data } = await supabase.auth.getSession();
-  const uid = data.session?.user?.id;
-  if (!uid) return;
+/** First and last name travel with the synced settings; the account keeps the display name. */
+async function persistCloudNames(first: string, _last: string, display: string) {
+  if (!currentSession()) return;
   const username = (display || first).slice(0, 64);
-  await supabase
-    .from("profiles")
-    .update({
-      username,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", uid);
-  await supabase.auth.updateUser({
-    data: { first_name: first, last_name: last, username },
-  });
+  if (!username) return;
+  await api("/api/me/profile", { method: "PATCH", body: JSON.stringify({ username }) }).catch((e) =>
+    console.warn("persistCloudNames:", e),
+  );
 }
 
 export async function saveProfileNames(firstName: string, lastName: string): Promise<void> {

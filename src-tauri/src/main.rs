@@ -8,6 +8,7 @@ mod hotkey;
 mod inject;
 mod local_models;
 mod local_stt;
+mod oauth;
 mod overlay_win;
 mod pipeline;
 mod plan;
@@ -1200,6 +1201,8 @@ fn main() {
             get_hotkey_mode,
             set_hotkey,
             set_hotkey_mode,
+            oauth::oauth_loopback_listen,
+            oauth::oauth_loopback_wait,
             get_plan_status,
             set_plan_tier,
             sync_plan_tier,

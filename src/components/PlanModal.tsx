@@ -20,7 +20,7 @@ import {
   pushCloudSettings,
   syncAllLocalHistoryIfMax,
 } from "../lib/cloudSync";
-import { supabase } from "../lib/supabase";
+import { accessToken, ACCOUNTS_URL } from "../lib/account";
 
 export default function PlanModal({
   open,
@@ -77,14 +77,13 @@ export default function PlanModal({
     if (settingTier || localPlan?.tier === tier) return;
     if (tier !== "free" && !canSelectTierWithoutPayment(authUser?.email, tier)) {
       // The access token travels in the URL fragment, so it never reaches a server log.
-      const { data } = await supabase.auth.getSession();
-      const token = data.session?.access_token;
+      const token = await accessToken();
       if (!token) {
         setPlanMsg("Sign in again to upgrade.");
         return;
       }
       try {
-        await openUrl(`https://maxspeech.vercel.app/checkout?tier=${tier}#at=${token}`);
+        await openUrl(`${ACCOUNTS_URL}/checkout?tier=${tier}#at=${token}`);
         setPlanMsg("Checkout opened in your browser. Your plan updates here when you're done.");
       } catch (e) {
         setPlanMsg(`Could not open checkout: ${e}`);
