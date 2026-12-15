@@ -22,6 +22,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -256,11 +259,23 @@ class FloatingMicController(private val app: MaxSpeechApp) :
             val imeUp = focus.imeTop > 80
             // Idle: only while the keyboard is actually open over a focused field
             // (apps like Instagram keep the composer focused after the keyboard closes).
+            val typing = imeUp && focus.typing
+            // Retry left behind after leaving the text field: fade it out instead of floating forever.
+            val retryLeftBehind = ui.phase == DictationPhase.Error && !overOwnApp && !typing
+            var retryExpired by remember { mutableStateOf(false) }
+            LaunchedEffect(retryLeftBehind) {
+                retryExpired = false
+                if (retryLeftBehind) {
+                    delay(RETRY_AWAY_MS)
+                    retryExpired = true
+                    MaxSpeechApp.instance.dictation.dismissError()
+                }
+            }
             val showBubble = signedIn &&
                 !overOwnApp &&
                 !focus.password &&
                 !snoozed &&
-                (sessionActive || (imeUp && focus.typing))
+                ((sessionActive && !retryExpired) || typing)
             if (showBubble) {
                 Log.d(TAG, "show bubble phase=${ui.phase} editable=${focus.editable} ime=${focus.imeTop} pkg=$focusPkg")
             }
@@ -735,5 +750,6 @@ class FloatingMicController(private val app: MaxSpeechApp) :
 
     companion object {
         private const val TAG = "FloatingMic"
+        private const val RETRY_AWAY_MS = 5_000L
     }
 }
