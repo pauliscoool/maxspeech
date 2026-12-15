@@ -200,6 +200,9 @@ fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
                         onSignIn = { e, p -> vm.signIn(e, p) },
                         onSignUp = { e, p, u -> vm.signUp(e, p, u) },
                         onForgot = { e -> vm.resetPassword(e) },
+                        onProvider = { p ->
+                            vm.oauthUrl(p) { url -> ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                        },
                         onClearFlash = { vm.clearAuthFlash() },
                         onMic = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) },
                         onOverlay = {

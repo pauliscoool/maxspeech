@@ -98,6 +98,7 @@ fun OnboardingScreen(
     onSignIn: (String, String) -> Unit,
     onSignUp: (String, String, String) -> Unit,
     onForgot: (String) -> Unit,
+    onProvider: (String) -> Unit,
     onClearFlash: () -> Unit,
     onMic: () -> Unit,
     onOverlay: () -> Unit,
@@ -182,6 +183,7 @@ fun OnboardingScreen(
                             onSignIn = { onSignIn(email, password) },
                             onSignUp = { onSignUp(email, password, username) },
                             onForgot = { onForgot(email) },
+                            onProvider = onProvider,
                             onMode = {
                                 onClearFlash()
                                 mode = it
@@ -242,6 +244,7 @@ private fun AuthStep(
     onSignIn: () -> Unit,
     onSignUp: () -> Unit,
     onForgot: () -> Unit,
+    onProvider: (String) -> Unit,
     onMode: (AuthMode) -> Unit,
 ) {
     val c = LocalMsColors.current
@@ -334,6 +337,20 @@ private fun AuthStep(
                 border = BorderStroke(1.dp, Turquoise),
             ) {
                 Text("Sign up")
+            }
+            // Same account as email sign-in when the email matches.
+            for ((id, label) in listOf("google" to "Continue with Google", "github" to "Continue with GitHub")) {
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = { onProvider(id) },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    shape = RoundedCornerShape(28.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = c.text),
+                    border = BorderStroke(1.dp, c.textDim),
+                ) {
+                    Text(label)
+                }
             }
         }
         AuthMode.SignUp -> {

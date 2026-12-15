@@ -313,6 +313,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         authBusy.value = false
     }
 
+    /** Google / GitHub: the browser comes back through MainActivity with maxspeech://auth/callback. */
+    fun oauthUrl(provider: String, open: (String) -> Unit) = viewModelScope.launch {
+        authError.value = null
+        authInfo.value = null
+        runCatching { open(ms.auth.oauthStartUrl(provider)) }
+            .onFailure { authError.value = it.message ?: "Could not open the browser" }
+    }
+
+    fun completeOAuth(callback: android.net.Uri) = viewModelScope.launch {
+        authBusy.value = true
+        authError.value = null
+        runCatching { ms.auth.completeOAuth(callback) }
+            .onFailure { authError.value = it.message ?: "Sign in failed" }
+        authBusy.value = false
+    }
+
     fun clearAuthFlash() {
         authError.value = null
         authInfo.value = null
