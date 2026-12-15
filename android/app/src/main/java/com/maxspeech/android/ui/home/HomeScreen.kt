@@ -32,6 +32,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,10 +46,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -94,6 +96,8 @@ import com.maxspeech.android.data.HistoryEntity
 import com.maxspeech.android.data.StyleGroupId
 import com.maxspeech.android.ui.components.SurfaceCard
 import com.maxspeech.android.ui.theme.DisplayLarge
+import com.maxspeech.android.ui.tools.Tool
+import com.maxspeech.android.ui.tools.ToolRow
 import com.maxspeech.android.ui.theme.LocalMsColors
 import com.maxspeech.android.ui.theme.msBackdrop
 import com.maxspeech.android.ui.theme.Orange
@@ -109,10 +113,13 @@ import kotlinx.coroutines.launch
 fun HomeScreen(
     name: String,
     history: List<HistoryEntity>,
+    totalWords: Int,
+    activeDays: List<Long>,
     wordsUsed: Int,
     wordsLimit: Int,
     plan: com.maxspeech.android.data.PlanStatus,
     onOpenPlan: () -> Unit,
+    onOpenTool: (Tool) -> Unit,
     appCount: Int,
     overlayReady: Boolean,
     a11yReady: Boolean,
@@ -147,21 +154,21 @@ fun HomeScreen(
     val failedCount = remember(history) { history.count { it.failed } }
     var pendingDelete by remember { mutableStateOf<HistoryEntity?>(null) }
 
-    val scroll = rememberScrollState()
+    val scroll = rememberLazyListState()
     val focusManager = LocalFocusManager.current
     val searchBringer = remember { BringIntoViewRequester() }
     var searchRowHeight by remember { mutableStateOf(0) }
     val imeVisible = WindowInsets.isImeVisible
     val gapPx = with(LocalDensity.current) { 14.dp.toPx() }
     // Where the page sat before search opened, so closing slides it back.
-    var scrollBeforeSearch by remember { mutableStateOf(0) }
+    var scrollBeforeSearch by remember { mutableStateOf(0 to 0) }
     LaunchedEffect(searchOpen) {
         if (searchOpen) {
-            scrollBeforeSearch = scroll.value
+            scrollBeforeSearch = scroll.firstVisibleItemIndex to scroll.firstVisibleItemScrollOffset
             runCatching { searchFocus.requestFocus() }
         } else {
             focusManager.clearFocus()
-            scroll.animateScrollTo(scrollBeforeSearch, spring(dampingRatio = 0.85f, stiffness = 380f))
+            scroll.animateScrollToItem(scrollBeforeSearch.first, scrollBeforeSearch.second)
         }
     }
     // Keyboard up: lift the search bar so it rests just above the keyboard with a small gap.
@@ -172,16 +179,18 @@ fun HomeScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
-    Column(
+    // Lazy: a full history is 300 cards, and the glass tab bar redraws this page on every frame.
+    LazyColumn(
         Modifier
             .fillMaxSize()
             .msBackdrop(c)
             .statusBarsPadding()
-            .imePadding()
-            .verticalScroll(scroll)
-            .padding(horizontal = 20.dp)
-            .padding(top = 8.dp, bottom = 120.dp),
+            .imePadding(),
+        state = scroll,
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 120.dp),
     ) {
+        item(key = "top") {
+        Column {
         if (showBack) {
             IconButton(
                 onClick = { (ctx as? Activity)?.moveTaskToBack(true) },
@@ -198,11 +207,16 @@ fun HomeScreen(
         HomeSlides(
             plan = plan,
             history = history,
+            totalWords = totalWords,
+            activeDays = activeDays,
             settings = settings,
             onOpenPlan = onOpenPlan,
             onSelectStyleGroup = onSelectStyleGroup,
             onOpenStyleEdit = onOpenStyleEdit,
         )
+
+        Spacer(Modifier.height(16.dp))
+        ToolRow(onOpenTool)
 
         Spacer(Modifier.height(22.dp))
         // Compact toolbar: search expands on the left with a jump-slide; filter on the right.
@@ -345,25 +359,28 @@ fun HomeScreen(
                     modifier = Modifier.padding(18.dp),
                 )
             }
-        } else {
-            grouped.forEach { (day, rows) ->
+        }
+        }
+        }
+        grouped.forEach { (day, rows) ->
+            item(key = day) {
                 Text(
                     day,
                     color = c.textDim,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(top = 14.dp, bottom = 8.dp),
                 )
-                rows.forEach { row ->
-                    HistoryRow(
-                        row = row,
-                        onCopy = {
-                            clip.setText(AnnotatedString(row.text))
-                            onCopy(row.text)
-                        },
-                        onRequestDelete = { pendingDelete = row },
-                        onRetranscribe = { onRetranscribe(row.id) },
-                    )
-                }
+            }
+            items(rows, key = { it.id }) { row ->
+                HistoryRow(
+                    row = row,
+                    onCopy = {
+                        clip.setText(AnnotatedString(row.text))
+                        onCopy(row.text)
+                    },
+                    onRequestDelete = { pendingDelete = row },
+                    onRetranscribe = { onRetranscribe(row.id) },
+                )
             }
         }
     }

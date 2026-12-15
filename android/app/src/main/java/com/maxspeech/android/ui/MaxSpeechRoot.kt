@@ -1,43 +1,32 @@
 package com.maxspeech.android.ui
 
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.graphics.Brush
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -58,50 +47,60 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.maxspeech.android.MaxSpeechApp
 import com.maxspeech.android.a11y.TextInjector
 import com.maxspeech.android.overlay.OverlayService
 import com.maxspeech.android.pipeline.DictationPhase
 import com.maxspeech.android.ui.about.AboutScreen
-import com.maxspeech.android.ui.components.FloatingGlassBar
+import com.maxspeech.android.ui.components.liquid.LiquidTabBar
+import com.maxspeech.android.ui.components.liquid.LocalLiquidTabScale
+import com.maxspeech.android.ui.components.liquid.liquidGlass
 import com.maxspeech.android.ui.components.MsSpinner
 import com.maxspeech.android.ui.components.PageSlide
 import com.maxspeech.android.ui.components.SplashPane
 import com.maxspeech.android.ui.components.ThemeWipe
 import com.maxspeech.android.ui.home.HomeScreen
+import com.maxspeech.android.ui.home.HomeStats
 import com.maxspeech.android.ui.onboarding.OnboardingScreen
 import com.maxspeech.android.ui.settings.MicLookScreen
 import com.maxspeech.android.ui.settings.SettingsScreen
 import com.maxspeech.android.ui.style.StyleScreen
 import com.maxspeech.android.ui.theme.DisplayLarge
+import com.maxspeech.android.ui.tools.CommandsScreen
+import com.maxspeech.android.ui.tools.InsightsScreen
+import com.maxspeech.android.ui.tools.ScratchpadScreen
+import com.maxspeech.android.ui.tools.Tool
 import com.maxspeech.android.ui.theme.LocalMsColors
 import com.maxspeech.android.ui.theme.msBackdrop
 import com.maxspeech.android.ui.theme.MaxSpeechTheme
 import com.maxspeech.android.ui.theme.Orange
-import com.maxspeech.android.ui.theme.Turquoise
 import android.provider.Settings as AndroidSettings
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
-enum class Tab { Home, Style, Plan, Settings, About }
+enum class Tab(val icon: ImageVector) {
+    Home(Icons.Outlined.Home),
+    Style(Icons.Outlined.AutoAwesome),
+    Plan(Icons.Outlined.WorkspacePremium),
+    Settings(Icons.Outlined.Settings),
+    About(Icons.Outlined.Info),
+}
 
 private enum class SettingsSub { Main, MicLook }
 
@@ -112,6 +111,10 @@ fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
         val ctx = LocalContext.current
         var tab by remember { mutableStateOf(Tab.Home) }
         var settingsSub by remember { mutableStateOf(SettingsSub.Main) }
+        var tool by remember { mutableStateOf<Tool?>(null) }
+        val page = rememberLayerBackdrop()
+        BackHandler(tab == Tab.Home && tool != null) { tool = null }
+        BackHandler(tab == Tab.Settings && settingsSub != SettingsSub.Main) { settingsSub = SettingsSub.Main }
         var micOk by remember { mutableStateOf(TextInjector.micGranted(ctx)) }
         var overlayOk by remember { mutableStateOf(TextInjector.overlayGranted(ctx)) }
         var a11yOk by remember { mutableStateOf(TextInjector.isAccessibilityOn(ctx)) }
@@ -238,9 +241,12 @@ fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
                     LaunchedEffect(dictation.error) {
                         dictation.error?.let { snack.showSnackbar(it) }
                     }
+                    val totals by vm.totals.collectAsStateWithLifecycle()
+                    val activeDays by vm.activeDays.collectAsStateWithLifecycle()
+                    val clip = LocalClipboardManager.current
                     val showUpgrade = state.plan.tier == com.maxspeech.android.data.PlanTier.Free
                     Box(Modifier.fillMaxSize()) {
-                        Column(Modifier.fillMaxSize()) {
+                        Column(Modifier.fillMaxSize().layerBackdrop(page)) {
                             if (showUpgrade) {
                                 UpgradeNowBanner(
                                     onUpgrade = {
@@ -251,27 +257,50 @@ fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
                             Box(Modifier.weight(1f).fillMaxWidth()) {
                                 PageSlide(tab, Modifier.fillMaxSize()) { current ->
                                     when (current) {
-                                        Tab.Home -> HomeScreen(
-                                            showBack = openedFromOtherApp,
-                                            name = state.user?.username ?: "there",
-                                            history = state.history,
-                                            wordsUsed = state.plan.wordsUsed,
-                                            wordsLimit = state.plan.weeklyLimit,
-                                            appCount = state.appCount,
-                                            overlayReady = overlayOk,
-                                            a11yReady = a11yOk,
-                                            settings = state.settings,
-                                            plan = state.plan,
-                                            onOpenPlan = {
-                                                tab = Tab.Plan
-                                            },
-                                            onOpenSettings = { tab = Tab.Settings },
-                                            onOpenStyleEdit = { tab = Tab.Style },
-                                            onSelectStyleGroup = vm::setHomeStyleGroup,
-                                            onCopy = vm::copied,
-                                            onDelete = vm::deleteHistory,
-                                            onRetranscribe = vm::retranscribe,
-                                        )
+                                        Tab.Home -> when (tool) {
+                                            null -> HomeScreen(
+                                                showBack = openedFromOtherApp,
+                                                name = state.user?.username ?: "there",
+                                                history = state.history,
+                                                totalWords = totals.words,
+                                                activeDays = activeDays,
+                                                wordsUsed = state.plan.wordsUsed,
+                                                wordsLimit = state.plan.weeklyLimit,
+                                                appCount = state.appCount,
+                                                overlayReady = overlayOk,
+                                                a11yReady = a11yOk,
+                                                settings = state.settings,
+                                                plan = state.plan,
+                                                onOpenPlan = {
+                                                    tab = Tab.Plan
+                                                },
+                                                onOpenTool = { tool = it },
+                                                onOpenSettings = { tab = Tab.Settings },
+                                                onOpenStyleEdit = { tab = Tab.Style },
+                                                onSelectStyleGroup = vm::setHomeStyleGroup,
+                                                onCopy = vm::copied,
+                                                onDelete = vm::deleteHistory,
+                                                onRetranscribe = vm::retranscribe,
+                                            )
+                                            Tool.Insights -> InsightsScreen(
+                                                totals = totals,
+                                                activeDays = activeDays.size,
+                                                streak = remember(activeDays) { HomeStats.streak(activeDays) },
+                                                plan = state.plan,
+                                                onOpenPlan = { tab = Tab.Plan },
+                                                onBack = { tool = null },
+                                            )
+                                            Tool.Commands -> CommandsScreen(onBack = { tool = null })
+                                            Tool.Scratchpad -> ScratchpadScreen(
+                                                dictation = dictation,
+                                                onStart = vm::holdStart,
+                                                onStop = vm::holdEnd,
+                                                onTaken = vm::confirmDictation,
+                                                onCancel = vm::cancelDictation,
+                                                onCopy = { clip.setText(AnnotatedString(it)); vm.copied(it) },
+                                                onBack = { tool = null },
+                                            )
+                                        }
                                         Tab.Style -> StyleScreen(
                                             settings = state.settings,
                                             selected = state.settings.toneOverride,
@@ -354,37 +383,40 @@ fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
                                         Tab.About -> AboutScreen()
                                     }
                                 }
-                                Column(
-                                    Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .fillMaxWidth(),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    if (dictation.phase == DictationPhase.Error) {
-                                        DictationRetryPill(
-                                            message = dictation.error ?: "Something went wrong",
-                                            transcript = dictation.finalText.ifBlank { dictation.liveText },
-                                            onRetry = vm::retryDictation,
-                                            onDismiss = vm::cancelDictation,
-                                            modifier = Modifier
-                                                .padding(horizontal = 20.dp)
-                                                .padding(bottom = 10.dp),
-                                        )
-                                    }
-                                    GlassTabBar(
-                                        current = tab,
-                                        onSelect = {
-                                            if (it != Tab.Settings) settingsSub = SettingsSub.Main
-                                            tab = it
-                                        },
-                                    )
-                                }
                             }
+                        }
+                        Column(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            if (dictation.phase == DictationPhase.Error) {
+                                DictationRetryPill(
+                                    message = dictation.error ?: "Something went wrong",
+                                    transcript = dictation.finalText.ifBlank { dictation.liveText },
+                                    onRetry = vm::retryDictation,
+                                    onDismiss = vm::cancelDictation,
+                                    backdrop = page,
+                                    modifier = Modifier
+                                        .padding(horizontal = 20.dp)
+                                        .padding(bottom = 10.dp),
+                                )
+                            }
+                            GlassTabBar(
+                                current = tab,
+                                backdrop = page,
+                                onSelect = {
+                                    if (it != Tab.Settings) settingsSub = SettingsSub.Main
+                                    tool = null
+                                    tab = it
+                                },
+                            )
                         }
                     }
                 }
             }
-            UpdateBar(Modifier.align(Alignment.TopCenter))
+            UpdateBar(page, Modifier.align(Alignment.TopCenter))
             ThemeWipe(state.settings.theme)
             SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(bottom = 100.dp))
         }
@@ -435,6 +467,7 @@ private fun DictationRetryPill(
     transcript: String,
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
+    backdrop: Backdrop,
     modifier: Modifier = Modifier,
 ) {
     val c = LocalMsColors.current
@@ -442,9 +475,7 @@ private fun DictationRetryPill(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(Color(0xF0121212), shape)
-            .border(1.dp, Color.White.copy(alpha = 0.10f), shape)
+            .liquidGlass(backdrop, shape, c.light)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -496,256 +527,50 @@ private fun DictationRetryPill(
 @Composable
 private fun GlassTabBar(
     current: Tab,
+    backdrop: Backdrop,
     onSelect: (Tab) -> Unit,
 ) {
     val c = LocalMsColors.current
-    val density = LocalDensity.current
-    val light = c.bg.luminance() > 0.5f
-    val activeFill = if (light) Color.White else Color(0xFF2A2A2E)
-    val tabs = remember {
-        listOf(
-            Triple(Tab.Home, "Home", Icons.Outlined.Home),
-            Triple(Tab.Style, "Style", Icons.Outlined.AutoAwesome),
-            Triple(Tab.Plan, "Plan", Icons.Outlined.WorkspacePremium),
-            Triple(Tab.Settings, "Settings", Icons.Outlined.Settings),
-            Triple(Tab.About, "About", Icons.Outlined.Info),
-        )
-    }
-    var tabLefts by remember { mutableStateOf(FloatArray(tabs.size)) }
-    var tabWidths by remember { mutableStateOf(FloatArray(tabs.size)) }
-    val selected = tabs.indexOfFirst { it.first == current }.coerceAtLeast(0)
-    val haptics = LocalHapticFeedback.current
-    // Finger x while the pill is held and dragged (iOS-style); null when not dragging.
-    var dragX by remember { mutableStateOf<Float?>(null) }
-    fun indexAt(x: Float): Int {
-        val i = tabLefts.indices.firstOrNull { x >= tabLefts[it] && x < tabLefts[it] + tabWidths[it] }
-        return i ?: if (x < (tabLefts.firstOrNull() ?: 0f)) 0 else tabs.lastIndex
-    }
-    val hover = dragX?.let { indexAt(it) }
-    LaunchedEffect(hover) {
-        if (hover != null) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-    }
-    val shown = hover ?: selected
-    val targetWidth = tabWidths.getOrElse(shown) { 0f }
-    val targetLeft = dragX?.let { x ->
-        val minLeft = tabLefts.firstOrNull() ?: 0f
-        val maxLeft = (tabLefts.lastOrNull() ?: 0f) + (tabWidths.lastOrNull() ?: 0f) - targetWidth
-        (x - targetWidth / 2f).coerceIn(minLeft, maxLeft.coerceAtLeast(minLeft))
-    } ?: tabLefts.getOrElse(selected) { 0f }
-    val pillLeft by animateFloatAsState(
-        targetValue = targetLeft,
-        animationSpec = spring(
-            dampingRatio = if (dragX != null) 0.8f else Spring.DampingRatioMediumBouncy,
-            stiffness = if (dragX != null) Spring.StiffnessHigh else Spring.StiffnessMediumLow,
-        ),
-        label = "tabPillX",
-    )
-    val pillLift by animateFloatAsState(
-        targetValue = if (dragX != null) 1.12f else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 700f),
-        label = "tabPillLift",
-    )
-    val pillWidth by animateFloatAsState(
-        targetValue = targetWidth,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow,
-        ),
-        label = "tabPillW",
-    )
-    // Slight vertical hop when the pill lands on a new tab.
-    val pillHop = remember { Animatable(0f) }
-    LaunchedEffect(selected) {
-        pillHop.snapTo(0f)
-        pillHop.animateTo(
-            targetValue = -7f,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = 900f,
-            ),
-        )
-        pillHop.animateTo(
-            targetValue = 0f,
-            animationSpec = spring(
-                dampingRatio = 0.42f,
-                stiffness = 520f,
-            ),
-        )
-    }
-    val pillShape = RoundedCornerShape(percent = 50)
-
-    FloatingGlassBar(
+    LiquidTabBar(
+        selected = current.ordinal,
+        count = Tab.entries.size,
+        onSelect = { onSelect(Tab.entries[it]) },
+        backdrop = backdrop,
+        accent = c.turquoise,
+        light = c.light,
         modifier = Modifier
             .navigationBarsPadding()
-            .padding(horizontal = 22.dp, vertical = 10.dp)
-            .fillMaxWidth(),
-        shape = RoundedCornerShape(percent = 50),
-        contentAlignment = Alignment.Center,
+            .padding(horizontal = 22.dp, vertical = 10.dp),
     ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 10.dp)
-                .pointerInput(tabs) {
-                    detectTapGestures { pos -> onSelect(tabs[indexAt(pos.x)].first) }
-                }
-                .pointerInput(tabs) {
-                    detectDragGesturesAfterLongPress(
-                        onDragStart = { pos -> dragX = pos.x },
-                        onDrag = { change, amount ->
-                            change.consume()
-                            dragX = (dragX ?: change.position.x) + amount.x
-                        },
-                        onDragEnd = {
-                            dragX?.let { onSelect(tabs[indexAt(it)].first) }
-                            dragX = null
-                        },
-                        onDragCancel = { dragX = null },
-                    )
-                },
-        ) {
-            if (pillWidth > 1f) {
-                Box(Modifier.matchParentSize()) {
-                    Box(
-                        Modifier
-                            .offset {
-                                IntOffset(
-                                    pillLeft.roundToInt(),
-                                    pillHop.value.roundToInt(),
-                                )
-                            }
-                            .width(with(density) { pillWidth.toDp() })
-                            .fillMaxHeight()
-                            .graphicsLayer {
-                                scaleX = pillLift
-                                scaleY = pillLift
-                            }
-                            .clip(pillShape)
-                            .background(activeFill.copy(alpha = if (dragX != null) 0.55f else 1f), pillShape)
-                            // Glass lens: bright top edge fading down, like light catching the rim.
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color.White.copy(alpha = if (light) 0.5f else 0.14f), Color.Transparent),
-                                ),
-                                pillShape,
-                            )
-                            .border(
-                                1.dp,
-                                Brush.verticalGradient(
-                                    listOf(Color.White.copy(alpha = if (light) 0.9f else 0.22f), Color.White.copy(alpha = 0.03f)),
-                                ),
-                                pillShape,
-                            ),
-                    )
-                }
-            }
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                tabs.forEachIndexed { index, (tab, label, icon) ->
-                    TabBtn(
-                        label = label,
-                        icon = icon,
-                        active = index == shown,
-                        onClick = { onSelect(tab) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .onGloballyPositioned { coords ->
-                                val left = coords.positionInParent().x
-                                val width = coords.size.width.toFloat()
-                                if (tabLefts.getOrElse(index) { -1f } != left ||
-                                    tabWidths.getOrElse(index) { -1f } != width
-                                ) {
-                                    tabLefts = tabLefts.copyOf().also { it[index] = left }
-                                    tabWidths = tabWidths.copyOf().also { it[index] = width }
-                                }
-                            },
-                    )
-                }
-            }
-        }
+        Tab.entries.forEach { tab -> TabBtn(tab, active = tab == current, onClick = { onSelect(tab) }) }
     }
 }
 
 @Composable
-private fun TabBtn(
-    label: String,
-    icon: ImageVector,
-    active: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val light = LocalMsColors.current.bg.luminance() > 0.5f
-    val activeTint = Turquoise
-    val idleTint = if (light) Color(0xFF1C1C1E) else Color.White
-    val jump = remember { Animatable(0f) }
-    val scale = remember { Animatable(1f) }
-    LaunchedEffect(active) {
-        if (active) {
-            jump.snapTo(0f)
-            scale.snapTo(1f)
-            launch {
-                jump.animateTo(
-                    -9f,
-                    spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 1000f),
-                )
-                jump.animateTo(
-                    0f,
-                    spring(dampingRatio = 0.38f, stiffness = 480f),
-                )
-            }
-            launch {
-                scale.animateTo(
-                    1.14f,
-                    spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 900f),
-                )
-                scale.animateTo(
-                    1f,
-                    spring(dampingRatio = 0.45f, stiffness = 500f),
-                )
-            }
-        }
-    }
-
+private fun RowScope.TabBtn(tab: Tab, active: Boolean, onClick: () -> Unit) {
+    val c = LocalMsColors.current
+    val scale = LocalLiquidTabScale.current
     Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-        // Taps and drags are handled by the bar so press-and-slide works across tabs.
-        modifier = modifier
-            .semantics {
-                role = Role.Tab
-                selected = active
-                onClick { onClick(); true }
-            }
-            .padding(horizontal = 10.dp, vertical = 4.dp)
+        Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .selectable(active, interactionSource = null, indication = null, role = Role.Tab, onClick = onClick)
             .graphicsLayer {
-                translationY = jump.value
-                scaleX = scale.value
-                scaleY = scale.value
+                scaleX = scale()
+                scaleY = scale()
             },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
-        Icon(
-            icon,
-            contentDescription = label,
-            tint = if (active) activeTint else idleTint.copy(alpha = 0.78f),
-            modifier = Modifier.size(22.dp),
-        )
-        Spacer(Modifier.height(4.dp))
+        Icon(tab.icon, contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp))
         Text(
-            text = label,
+            tab.name,
+            color = c.text,
             fontSize = 11.sp,
             lineHeight = 13.sp,
             maxLines = 1,
             softWrap = false,
-            overflow = TextOverflow.Ellipsis,
             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (active) activeTint else idleTint,
         )
     }
-}
-
-private fun Color.luminance(): Float {
-    return 0.2126f * red + 0.7152f * green + 0.0722f * blue
 }

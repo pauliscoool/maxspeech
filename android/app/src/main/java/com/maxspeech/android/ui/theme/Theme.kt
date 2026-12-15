@@ -38,7 +38,9 @@ data class MsColors(
     val orange: Color,
     val error: Color,
     val capsule: Brush,
-)
+) {
+    val light: Boolean get() = bg.luminance() > 0.5f
+}
 
 val LocalMsColors = staticCompositionLocalOf { darkColors(0.50f) }
 val LocalGlassAlpha = staticCompositionLocalOf { 0.50f }

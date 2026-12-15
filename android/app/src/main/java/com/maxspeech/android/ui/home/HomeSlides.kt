@@ -52,6 +52,8 @@ private val TIPS = listOf(
 fun HomeSlides(
     plan: PlanStatus,
     history: List<HistoryEntity>,
+    totalWords: Int,
+    activeDays: List<Long>,
     settings: AppSettings,
     onOpenPlan: () -> Unit,
     onSelectStyleGroup: (StyleGroupId) -> Unit,
@@ -75,7 +77,7 @@ fun HomeSlides(
             val fill = Modifier.fillMaxSize()
             when (page) {
                 0 -> UsageCard(plan, fill, onClick = onOpenPlan)
-                1 -> StatsSlide(history, fill)
+                1 -> StatsSlide(history, totalWords, activeDays, fill)
                 2 -> HomeStyleHero(settings, onSelectStyleGroup, onOpenStyleEdit, fill)
                 else -> TipsSlide(fill)
             }
@@ -112,9 +114,9 @@ private fun SlideShell(modifier: Modifier, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun StatsSlide(history: List<HistoryEntity>, modifier: Modifier) {
+private fun StatsSlide(history: List<HistoryEntity>, totalWords: Int, activeDays: List<Long>, modifier: Modifier) {
     val c = LocalMsColors.current
-    val stats = remember(history) { HomeStats.from(history) }
+    val stats = remember(history, totalWords, activeDays) { HomeStats.from(history, totalWords, activeDays) }
     SlideShell(modifier) {
         Text("%,d".format(stats.totalWords), style = DisplayHero, color = c.turquoise)
         Text("words dictated in total", color = c.textDim, fontSize = 14.sp)
@@ -153,21 +155,24 @@ private fun formatMinutes(min: Int): String =
 
 internal data class HomeStats(val totalWords: Int, val todayWords: Int, val streak: Int, val minutesSaved: Int) {
     companion object {
-        fun from(history: List<HistoryEntity>, now: Long = System.currentTimeMillis()): HomeStats {
-            val ok = history.filter { !it.failed }
-            val words = ok.sumOf { wordCount(it.text) }
+        fun from(
+            history: List<HistoryEntity>,
+            words: Int,
+            activeDays: List<Long>,
+            now: Long = System.currentTimeMillis(),
+        ): HomeStats {
             val today = dayIndex(now)
-            val byDay = ok.groupBy { dayIndex(it.createdAt) }
-            val todayWords = byDay[today].orEmpty().sumOf { wordCount(it.text) }
-            // A streak survives until the end of today, so start from yesterday when nothing is said yet.
-            var d = if (byDay.containsKey(today)) today else today - 1
-            var streak = 0
-            while (byDay.containsKey(d)) {
-                streak++
-                d--
-            }
+            val todayWords = history.filter { !it.failed && dayIndex(it.createdAt) == today }.sumOf { wordCount(it.text) }
             val saved = (words / TypingWpm.toFloat() - words / SpeakingWpm.toFloat()).toInt().coerceAtLeast(0)
-            return HomeStats(words, todayWords, streak, saved)
+            return HomeStats(words, todayWords, streak(activeDays, now), saved)
+        }
+
+        fun streak(activeDays: List<Long>, now: Long = System.currentTimeMillis()): Int {
+            val days = activeDays.mapTo(HashSet()) { dayIndex(it) }
+            val today = dayIndex(now)
+            // A streak survives until the end of today, so start from yesterday when nothing is said yet.
+            val last = if (today in days) today else today - 1
+            return generateSequence(last) { it - 1 }.takeWhile { it in days }.count()
         }
 
         private fun wordCount(s: String) = s.trim().split(Regex("\\s+")).count { it.isNotEmpty() }

@@ -211,7 +211,7 @@ fun StyleScreen(
                     singleLine = true,
                     textStyle = TextStyle(color = c.text, fontSize = 14.sp),
                     decorationBox = { inner ->
-                        if (trigger.isEmpty()) Text("Trigger (e.g. /sig)", color = c.textDim)
+                        if (trigger.isEmpty()) Text("When I say (e.g. sign off)", color = c.textDim)
                         inner()
                     },
                 )
@@ -220,7 +220,7 @@ fun StyleScreen(
                     onValueChange = { expansion = it },
                     textStyle = TextStyle(color = c.text, fontSize = 14.sp),
                     decorationBox = { inner ->
-                        if (expansion.isEmpty()) Text("Expansion", color = c.textDim)
+                        if (expansion.isEmpty()) Text("Type this. {clipboard}, {date} and {time} fill in", color = c.textDim)
                         inner()
                     },
                 )
