@@ -794,7 +794,7 @@ class DictationController(
         saveHistoryAndUsage(historyText, historyApp, enhanced, wordCount, pcm)
     }
 
-    /** snippets/dictionary → local cleanup → AI cleanup → punctuation. */
+    /** snippets/dictionary → local cleanup → AI cleanup → punctuation → lists. */
     private suspend fun cleanUp(
         raw: String,
         snap: AppSettings,
@@ -825,9 +825,13 @@ class DictationController(
                 keys,
                 AgentEnhanceClient.CleanupContext(tone, appName, dictionary, multilingual, level = snap.cleanupLevel),
             )
-            val reply = live.run(corrected, AgentEnhanceClient.timeoutFor(corrected))
+            // Spoken steps are numbered before the AI sees them: it split "step one" in two and shifted the rest.
+            val input = if (multilingual) corrected else ListFormatter.format(corrected)
+            val reply = live.run(input, AgentEnhanceClient.timeoutFor(corrected))
             val ms = SystemClock.elapsedRealtime() - started
-            if (reply != null && AgentEnhanceClient.looksLikeEdit(corrected, reply)) {
+            if (reply != null && AgentEnhanceClient.looksLikeEdit(corrected, reply) &&
+                ListFormatter.keepsNumbering(input, reply)
+            ) {
                 out = reply
                 aiRan = true
                 Log.i(TAG, "AI cleanup ${ms}ms prewarmed=${session != null}")
@@ -842,7 +846,9 @@ class DictationController(
             out = LocalCleanup.fixCasualAddressCommas(out)
             out = LocalCleanup.normalizeTerminalPunctuation(out, tone)
         }
-        return if (multilingual) out else LocalCleanup.tidyDictationDots(out)
+        if (multilingual) return out
+        out = LocalCleanup.tidyDictationDots(out)
+        return if (wholeSnippet) out else ListFormatter.format(out)
     }
 
     /** Re-run a saved recording through speech-to-text and cleanup, then update the entry. */
