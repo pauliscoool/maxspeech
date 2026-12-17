@@ -44,9 +44,93 @@ pub fn fix_slang(text: &str) -> String {
         ("high key", "highkey"),
         ("high-key", "highkey"),
     ];
-    FIXES
+    fix_brands(&FIXES
         .iter()
-        .fold(text.to_string(), |acc, (from, to)| replace_phrase(&acc, from, to))
+        .fold(text.to_string(), |acc, (from, to)| replace_phrase(&acc, from, to)))
+}
+
+/// Words that follow "Claude" when it is the product ("Claude Code", "Claude Opus").
+const CLAUDE_NEXT: &[&str] = &["code", "opus", "sonnet", "haiku", "desktop", "cowork", "skills", "sdk"];
+/// Words after which "clawed" is the verb, not the name.
+const CLAWED_VERB_NEXT: &[&str] = &[
+    "at", "up", "open", "through", "off", "out", "his", "her", "its", "their", "back", "into", "down", "the", "my", "your",
+];
+const CLAWED_VERB_PREV: &[&str] = &[
+    "he", "she", "it", "they", "i", "we", "you", "who", "that", "which", "cat", "dog", "bear", "tiger", "had", "was", "were", "been", "be", "got",
+];
+
+/// Speech engines hear "Claude" as cloud/clawed/claud. Words that can only be the name are
+/// fixed anywhere; "cloud"/"clawed"/"clod" only next to a Claude product word or Anthropic, so
+/// real clouds stay clouds. Runs on every path (on-device and cloud), before and after the AI.
+pub fn fix_brands(text: &str) -> String {
+    let mut spans: Vec<(usize, usize)> = Vec::new();
+    let mut start: Option<usize> = None;
+    for (i, c) in text.char_indices() {
+        let in_word = c.is_alphanumeric() || (c == '\'' || c == '’') && start.is_some();
+        match (in_word, start) {
+            (true, None) => start = Some(i),
+            (false, Some(s)) => {
+                spans.push((s, i));
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    if let Some(s) = start {
+        spans.push((s, text.len()));
+    }
+    // Only words separated by plain whitespace are neighbours ("cloud. Code" is not "cloud code").
+    let neighbour = |from: usize, to: usize| -> bool { text[from..to].chars().all(char::is_whitespace) };
+    let stem = |(s, e): (usize, usize)| -> (String, &str) {
+        let w = &text[s..e];
+        let cut = w.strip_suffix("'s").or_else(|| w.strip_suffix("’s")).map_or(w.len(), str::len);
+        (w[..cut].to_lowercase(), &w[cut..])
+    };
+    let mut edits: Vec<(usize, usize, String)> = Vec::new();
+    for (i, &(s, e)) in spans.iter().enumerate() {
+        let (word, suffix) = stem((s, e));
+        if !matches!(
+            word.as_str(),
+            "claude" | "claud" | "clawd" | "clawde" | "clode" | "cloude" | "klaud" | "klawd" | "cloud" | "clawed" | "clod" | "clyde"
+        ) {
+            continue;
+        }
+        let next = spans.get(i + 1).filter(|n| neighbour(e, n.0)).map(|&n| stem(n).0);
+        let prev = i.checked_sub(1).map(|p| spans[p]).filter(|p| neighbour(p.1, s)).map(|p| stem(p).0);
+        let product_next = suffix.is_empty() && next.as_deref().is_some_and(|n| CLAUDE_NEXT.contains(&n));
+        let is_claude = match word.as_str() {
+            "claude" | "claud" | "clawd" | "clawde" | "clode" | "cloude" | "klaud" | "klawd" => true,
+            "cloud" => product_next || prev.as_deref().is_some_and(|p| p == "anthropic" || p == "anthropics"),
+            "clawed" | "clod" | "clyde" => {
+                product_next
+                    || (word == "clawed"
+                        && !next.as_deref().is_some_and(|n| CLAWED_VERB_NEXT.contains(&n))
+                        && !prev.as_deref().is_some_and(|p| CLAWED_VERB_PREV.contains(&p)))
+            }
+            _ => false,
+        };
+        if !is_claude {
+            continue;
+        }
+        edits.push((s, e, format!("Claude{suffix}")));
+        if product_next {
+            let (ns, ne) = spans[i + 1];
+            let mut cs = text[ns..ne].chars();
+            edits.push((ns, ne, cs.next().into_iter().flat_map(char::to_uppercase).chain(cs).collect()));
+        }
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut at = 0;
+    for (s, e, rep) in edits {
+        if s < at {
+            continue;
+        }
+        out.push_str(&text[at..s]);
+        out.push_str(&rep);
+        at = e;
+    }
+    out.push_str(&text[at..]);
+    out
 }
 
 pub fn replace_phrase(text: &str, from: &str, to: &str) -> String {
@@ -146,7 +230,7 @@ pub fn scrub_profanity(text: &str) -> String {
     for word in lemmas {
         result = replace_phrase(&result, word, "");
     }
-    normalize_scrubbed(&result)
+    fix_brands(&normalize_scrubbed(&result))
 }
 
 pub fn expand_explicit(text: &str, dictionary: &[String], snippets: &[(String, String)]) -> String {
@@ -675,7 +759,41 @@ mod scrub_tests {
 
 #[cfg(test)]
 mod slang_tests {
-    use super::fix_slang;
+    use super::{fix_brands, fix_slang};
+
+    #[test]
+    fn fixes_claude_everywhere() {
+        for (heard, want) in [
+            ("I use cloud code every day", "I use Claude Code every day"),
+            ("Clawed code is great", "Claude Code is great"),
+            ("clawed Code is great", "Claude Code is great"),
+            ("ask claud to fix it", "ask Claude to fix it"),
+            ("Clawed said no", "Claude said no"),
+            ("I asked clawed to help", "I asked Claude to help"),
+            ("cloud opus and cloud sonnet", "Claude Opus and Claude Sonnet"),
+            ("anthropic cloud is smart", "anthropic Claude is smart"),
+            ("claude's code is good", "Claude's code is good"),
+            ("cloud, code later", "cloud, code later"),
+            ("Claude code", "Claude Code"),
+        ] {
+            assert_eq!(fix_brands(heard), want, "{heard}");
+        }
+    }
+
+    #[test]
+    fn leaves_real_clouds_and_claws_alone() {
+        for same in [
+            "the cloud storage is full",
+            "move it to the cloud",
+            "the cat clawed at the door",
+            "she clawed her way up",
+            "a clod of dirt",
+            "cloud computing code",
+            "upload the code to cloud",
+        ] {
+            assert_eq!(fix_brands(same), same);
+        }
+    }
 
     #[test]
     fn joins_lowkey() {
@@ -720,5 +838,18 @@ mod offline_text_tests {
         let out = local_cleanup(&fix_slang(raw), "default", true);
         println!("{out}");
         assert!(!out.to_lowercase().contains(" um "), "{out}");
+    }
+
+    #[test]
+    fn claude_survives_the_whole_on_device_path() {
+        for (raw, want) in [
+            ("clawed code is really good for this", "Claude Code is really good"),
+            ("Um, I asked cloud code to fix the bug.", "asked Claude Code to fix"),
+            ("Can you ask clawed to review it", "ask Claude to review"),
+            ("the cloud storage is full", "cloud storage is full"),
+        ] {
+            let out = local_cleanup(&fix_slang(raw), "default", true);
+            assert!(out.contains(want), "{raw} -> {out}");
+        }
     }
 }

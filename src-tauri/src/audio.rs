@@ -458,6 +458,9 @@ fn process_f32(
     let gained = apply_soft_agc(&gated, agc_gain);
 
     let frame = FRAME.fetch_add(1, Ordering::Relaxed);
+    if frame == 0 {
+        log::info!("Start timing: first audio {} ms after start", crate::pipeline::since_start_ms(app));
+    }
     // Meter the AGC'd signal so quiet PC/USB mics animate like loud laptop mics.
     let now_ms = voice_clock_ms();
     let last_emit = LAST_LEVEL_EMIT_MS.load(Ordering::Relaxed);

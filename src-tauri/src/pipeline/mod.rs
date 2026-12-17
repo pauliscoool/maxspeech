@@ -171,9 +171,20 @@ fn show_overlay_fast_inner(app: &tauri::AppHandle, controls: bool) {
         // rectangular HWND for a frame.
         crate::overlay_win::reveal_listening(&w, x, y, controls);
     }
+    log::info!("Start timing: overlay revealed {} ms after start (cold={cold})", since_start_ms(app));
     if cold {
         replay_listening_for_late_overlay(app);
     }
+}
+
+/// Milliseconds since this session's `start_dictation` began, for the "Start timing" log lines.
+pub(crate) fn since_start_ms(app: &tauri::AppHandle) -> u128 {
+    app.state::<PipelineState>()
+        .started_at
+        .lock()
+        .ok()
+        .and_then(|t| t.map(|t| t.elapsed().as_millis()))
+        .unwrap_or(0)
 }
 
 /// Fresh overlay WebView2 may miss the first `dictation-state` emit. Replay
@@ -245,6 +256,7 @@ fn spawn_mic_start(
                     invalidate_session(&state);
                 }
                 Ok(()) => {
+                    log::info!("Start timing: mic stream open {} ms after start", since_start_ms(&app_mic));
                     // stop_dictation won the race — don't leave an orphan stream.
                     if *state.session_gen.lock().unwrap() != session_id
                         || !*state.active.lock().unwrap()

@@ -21,6 +21,7 @@ const BUILTIN_KEYTERMS: &[&str] = &[
     "Supabase",
     "Tauri",
     "Claude",
+    "Claude Code",
     "ChatGPT",
     // Version control — ASR loves "Git" → "get"
     "GitHub",
@@ -34,7 +35,6 @@ const BUILTIN_KEYTERMS: &[&str] = &[
     "git rebase",
     "git status",
     "Vercel",
-    "cloud",
     "Cloudflare",
     "OpenAI",
     "API",
