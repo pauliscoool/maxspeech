@@ -13,8 +13,8 @@ android {
         applicationId = "com.maxspeech.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 107
-        versionName = "0.6.19-beta"
+        versionCode = 108
+        versionName = "0.6.20-beta"
         buildConfigField("String", "UPDATE_SERVER", "\"https://maxspeech.maximus-dev.com\"")
         vectorDrawables.useSupportLibrary = true
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

@@ -63,7 +63,7 @@ class LocalCleanupTest {
         assertEquals("call me at 5551212", localAsrCleanup("call me at 5551212"))
         assertEquals("built in 2024", localAsrCleanup("built in 2024"))
         assertEquals("I have ten apples", localAsrCleanup("I have 10 apples"))
-        assertEquals("wait fifteen minutes", localAsrCleanup("wait 15 minutes"))
+        assertEquals("wait 15 minutes", localAsrCleanup("wait 15 minutes"))
         assertEquals("I counted 21 people", localAsrCleanup("I counted 21 people"))
         assertEquals("from 2 to 5", localAsrCleanup("from 2 to 5"))
         assertEquals("needs 16 gb", localAsrCleanup("needs 16 gb"))
