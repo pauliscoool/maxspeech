@@ -83,7 +83,7 @@
   {
     "name": "percent word",
     "input": "the discount is ten percent",
-    "output": "The discount is ten percent.",
+    "output": "The discount is 10 percent.",
     "tone": "default",
     "english": true,
     "dictionary": [],
@@ -525,6 +525,42 @@
     "name": "code symbols",
     "input": "use x- x-axis now",
     "output": "Use x- x-axis now.",
+    "tone": "default",
+    "english": true,
+    "dictionary": [],
+    "snippets": []
+  },
+  {
+    "name": "time in hours",
+    "input": "okay let's talk in one hour",
+    "output": "Okay let's talk in 1 hour.",
+    "tone": "default",
+    "english": true,
+    "dictionary": [],
+    "snippets": []
+  },
+  {
+    "name": "time in minutes",
+    "input": "I'm gonna call you in thirty minutes",
+    "output": "I'm gonna call you in 30 minutes.",
+    "tone": "default",
+    "english": true,
+    "dictionary": [],
+    "snippets": []
+  },
+  {
+    "name": "billion stays words",
+    "input": "it costs one billion dollars",
+    "output": "It costs one billion dollars.",
+    "tone": "default",
+    "english": true,
+    "dictionary": [],
+    "snippets": []
+  },
+  {
+    "name": "one day story",
+    "input": "one day we will go there",
+    "output": "One day we will go there.",
     "tone": "default",
     "english": true,
     "dictionary": [],
