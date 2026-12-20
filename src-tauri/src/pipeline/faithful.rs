@@ -667,7 +667,7 @@ pub fn local_cleanup(text: &str, tone: &str, english: bool) -> String {
         .collect();
     let formatted: Vec<String> = lines
         .iter()
-        .map(|line| spoken_format(line))
+        .map(|line| super::numbers::digits(&spoken_format(line)))
         .collect();
     render_surface(&format_lists(&formatted.join("\n")), tone)
 }

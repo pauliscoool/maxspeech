@@ -2,6 +2,7 @@ pub mod agent_llm;
 pub mod commands;
 pub mod faithful;
 pub mod lists;
+pub mod numbers;
 pub mod openai_llm;
 pub mod recovery;
 pub mod tone;
