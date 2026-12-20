@@ -847,7 +847,7 @@ class DictationController(
             out = LocalCleanup.fixCasualAddressCommas(out)
             out = LocalCleanup.normalizeTerminalPunctuation(out, tone)
         }
-        return if (multilingual) out else LocalCleanup.tidyDictationDots(out)
+        return if (multilingual) out else LocalCleanup.tidyDictationDots(SpokenNumbers.digits(out))
     }
 
     /** Re-run a saved recording through speech-to-text and cleanup, then update the entry. */

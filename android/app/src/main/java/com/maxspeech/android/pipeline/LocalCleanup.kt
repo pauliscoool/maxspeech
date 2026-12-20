@@ -28,7 +28,7 @@ object LocalCleanup {
         t = fixSpokenOkay(t)
         t = fixSpokenPercentWord(t)
         t = fixPercentHeardAsTimes(t)
-        return fixCasualAddressCommas(t)
+        return fixCasualAddressCommas(SpokenNumbers.digits(t))
     }
 
     fun normalizeTerminalPunctuation(text: String, tone: String): String {
@@ -214,7 +214,7 @@ object LocalCleanup {
             val prev = prevBareLower(out)
             // Mirrors Rust: out.get(len.saturating_sub(2)).
             val prev2 = out.getOrNull(maxOf(out.size - 2, 0))?.let { splitWordPunct(it).bare.lowercase() }.orEmpty()
-            val keepDigit = prev in QUANTITY_PREV || isUnitOrQuantityNext(next) ||
+            val keepDigit = prev in QUANTITY_PREV || isUnitOrQuantityNext(next) || next in SpokenNumbers.TIME_UNITS ||
                 isRangeKeep(prev, prev2, next, next2)
             val mapped = when {
                 prev == "no" && bare == "1" -> "one"
