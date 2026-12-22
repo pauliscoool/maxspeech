@@ -847,7 +847,10 @@ class DictationController(
             out = LocalCleanup.fixCasualAddressCommas(out)
             out = LocalCleanup.normalizeTerminalPunctuation(out, tone)
         }
-        return if (multilingual) out else LocalCleanup.tidyDictationDots(SpokenNumbers.digits(out))
+        // Number words are English only, so multilingual mode is safe; other scripts are left alone.
+        if (LocalCleanup.hasNonLatinScript(out)) return out
+        val numbered = SpokenNumbers.digits(out)
+        return if (multilingual) numbered else LocalCleanup.tidyDictationDots(numbered)
     }
 
     /** Re-run a saved recording through speech-to-text and cleanup, then update the entry. */
