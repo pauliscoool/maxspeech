@@ -13,7 +13,7 @@ class SpokenNumbersTest {
         assertEquals("see you in 45 minutes, ok", digits("see you in forty-five minutes, ok"))
         assertEquals("1 hour later", digits("One hour later"))
         assertEquals("at 3 pm", digits("at three pm"))
-        assertEquals("it is 250 dollars", digits("it is two hundred fifty dollars"))
+        assertEquals("it is \$250", digits("it is two hundred fifty dollars"))
         assertEquals("5 percent", digits("five percent"))
     }
 
@@ -26,6 +26,29 @@ class SpokenNumbersTest {
         assertEquals("one day I will go", digits("one day I will go"))
         assertEquals("in 1 day", digits("in one day"))
         assertEquals("a hundred times", digits("a hundred times"))
+    }
+
+    @Test fun pricesGetTheSign() {
+        assertEquals("It's \$15 per person, Peter.", digits("It's fifteen dollars per person, Peter."))
+        assertEquals("it's \$15.", digits("it's 15 dollars."))
+        assertEquals("it's \$15 each", digits("it's \$15 each"))
+        assertEquals("\$1", digits("one dollar"))
+        assertEquals("\$15.50 each", digits("fifteen dollars and fifty cents each"))
+        assertEquals("\$2.05.", digits("two dollars five cents."))
+        assertEquals("50 cents", digits("fifty cents"))
+        assertEquals("\$250", digits("two hundred and fifty dollars"))
+        assertEquals("\$150", digits("a hundred and fifty dollars"))
+        assertEquals("\$1,500", digits("fifteen hundred dollars"))
+        assertEquals("\$1,500", digits("one thousand five hundred dollars"))
+        assertEquals("\$20,000", digits("twenty thousand dollars"))
+        assertEquals("\$10 to \$15", digits("ten to fifteen dollars"))
+        assertEquals("between \$5 and \$10", digits("between five and ten dollars"))
+        assertEquals("100 and \$200", digits("one hundred and two hundred dollars"))
+        assertEquals("five thousand people", digits("five thousand people"))
+        assertEquals("two million dollars", digits("two million dollars"))
+        assertEquals("the Dollar Tree", digits("the Dollar Tree"))
+        assertEquals("it's \$15", LocalCleanup.localAsrCleanup("it's \$15"))
+        assertEquals("it's \$15", LocalCleanup.localAsrCleanup("it's fifteen dollars"))
     }
 
     @Test fun keepsLineBreaks() {

@@ -217,6 +217,7 @@ object LocalCleanup {
             val keepDigit = prev in QUANTITY_PREV || isUnitOrQuantityNext(next) || next in SpokenNumbers.TIME_UNITS ||
                 isRangeKeep(prev, prev2, next, next2)
             val mapped = when {
+                '$' in lead -> null
                 prev == "no" && bare == "1" -> "one"
                 keepDigit -> null
                 bare == "4" && next in FOR_NEXT -> "for"
