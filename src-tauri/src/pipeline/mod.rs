@@ -998,11 +998,15 @@ pub fn start_dictation(app: &tauri::AppHandle) {
                 .as_ref()
                 .and_then(|a| tone::get_tone_for_app(a, &store))
                 .unwrap_or_else(|| "default".to_string());
-            let corrected = tone::local_cleanup(
+            let mut corrected = tone::local_cleanup(
                 &expanded,
                 &tone_name,
                 language_for_pipeline.starts_with("en") && !multilingual_session,
             );
+            // Number words are English only, so multilingual mode is safe; other scripts are left alone.
+            if language_for_pipeline == "multi" && !tone::has_non_latin_script(&corrected) {
+                corrected = numbers::digits(&corrected);
+            }
             if corrected.is_empty() {
                 drop(cleanup_system.take());
                 emit_state_if_current(&app_handle, paste_token, "idle");
