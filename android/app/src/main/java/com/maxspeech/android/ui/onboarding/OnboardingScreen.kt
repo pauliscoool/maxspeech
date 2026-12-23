@@ -2,6 +2,10 @@
 
 package com.maxspeech.android.ui.onboarding
 
+import androidx.compose.ui.res.stringResource
+import com.maxspeech.android.ui.components.Ico
+import com.maxspeech.android.ui.components.MsIcon
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.spring
@@ -31,12 +35,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -82,7 +82,6 @@ import com.maxspeech.android.ui.theme.DisplayLarge
 import com.maxspeech.android.ui.theme.LocalMsColors
 import com.maxspeech.android.ui.theme.msBackdrop
 import com.maxspeech.android.ui.theme.Orange
-import com.maxspeech.android.ui.theme.Turquoise
 import kotlinx.coroutines.delay
 
 private enum class AuthMode { SignIn, SignUp, Forgot }
@@ -188,8 +187,8 @@ fun OnboardingScreen(
                             },
                         )
                         2 -> PermStep(
-                            title = "Microphone",
-                            body = "The only permission MaxSpeech needs to dictate inside the app. Audio is never stored.",
+                            title = stringResource(R.string.auth_mic_title),
+                            body = stringResource(R.string.auth_mic_body),
                             granted = micGranted,
                             onContinue = onMic,
                             onProceed = { step = 3 },
@@ -215,9 +214,9 @@ fun OnboardingScreen(
                                 },
                                 modifier = Modifier.fillMaxWidth().height(52.dp),
                                 shape = RoundedCornerShape(28.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Turquoise),
+                                colors = ButtonDefaults.buttonColors(containerColor = c.turquoise),
                             ) {
-                                Text("Continue", color = Color.White, fontSize = 16.sp)
+                                Text(stringResource(R.string.auth_continue), color = c.onAccent, fontSize = 16.sp)
                             }
                         }
                     }
@@ -246,14 +245,14 @@ private fun AuthStep(
 ) {
     val c = LocalMsColors.current
     val title = when (mode) {
-        AuthMode.SignIn -> "Sign in"
-        AuthMode.SignUp -> "Create account"
-        AuthMode.Forgot -> "Reset password"
+        AuthMode.SignIn -> stringResource(R.string.auth_sign_in)
+        AuthMode.SignUp -> stringResource(R.string.auth_create)
+        AuthMode.Forgot -> stringResource(R.string.auth_reset)
     }
     val subtitle = when (mode) {
-        AuthMode.SignIn -> "Use your MaxSpeech account. Cloud sync stays with you."
-        AuthMode.SignUp -> "Same account as desktop. Username, email, password."
-        AuthMode.Forgot -> "We’ll email a reset link to the address on your account."
+        AuthMode.SignIn -> stringResource(R.string.auth_sign_in_body)
+        AuthMode.SignUp -> stringResource(R.string.auth_create_body)
+        AuthMode.Forgot -> stringResource(R.string.auth_reset_body)
     }
     Text(title, style = DisplayLarge, color = c.text)
     Text(
@@ -264,7 +263,7 @@ private fun AuthStep(
     )
     if (mode == AuthMode.SignUp) {
         Field(
-            label = "Username",
+            label = stringResource(R.string.auth_username),
             value = username,
             autofillTypes = listOf(AutofillType.NewUsername, AutofillType.Username),
             imeAction = ImeAction.Next,
@@ -273,7 +272,7 @@ private fun AuthStep(
         Spacer(Modifier.height(8.dp))
     }
     Field(
-        label = "Email",
+        label = stringResource(R.string.auth_email),
         value = email,
         type = KeyboardType.Email,
         autofillTypes = listOf(AutofillType.EmailAddress, AutofillType.Username),
@@ -304,16 +303,16 @@ private fun AuthStep(
             }
         },
         enabled = !busy,
-        colors = ButtonDefaults.buttonColors(containerColor = Turquoise, contentColor = Color.Black),
+        colors = ButtonDefaults.buttonColors(containerColor = c.turquoise, contentColor = c.onAccent),
         modifier = Modifier.fillMaxWidth().height(52.dp),
         shape = RoundedCornerShape(28.dp),
     ) {
-        if (busy) MsSpinner(color = Color.Black)
+        if (busy) MsSpinner(color = c.onAccent)
         else Text(
             when (mode) {
-                AuthMode.SignIn -> "Sign in"
-                AuthMode.SignUp -> "Create account"
-                AuthMode.Forgot -> "Send reset link"
+                AuthMode.SignIn -> stringResource(R.string.auth_sign_in)
+                AuthMode.SignUp -> stringResource(R.string.auth_create)
+                AuthMode.Forgot -> stringResource(R.string.auth_send_reset)
             },
         )
     }
@@ -323,27 +322,27 @@ private fun AuthStep(
                 onClick = { onMode(AuthMode.Forgot) },
                 modifier = Modifier.padding(top = 4.dp),
             ) {
-                Text("Forgot password?", color = c.turquoise, fontSize = 15.sp)
+                Text(stringResource(R.string.auth_forgot), color = c.turquoise, fontSize = 15.sp)
             }
             OutlinedButton(
                 onClick = { onMode(AuthMode.SignUp) },
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth().height(52.dp),
                 shape = RoundedCornerShape(28.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Turquoise),
-                border = BorderStroke(1.dp, Turquoise),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = c.turquoise),
+                border = BorderStroke(1.dp, c.turquoise),
             ) {
-                Text("Sign up")
+                Text(stringResource(R.string.auth_sign_up))
             }
         }
         AuthMode.SignUp -> {
             TextButton(onClick = { onMode(AuthMode.SignIn) }) {
-                Text("Already have one? Sign in", color = c.turquoise, fontSize = 15.sp)
+                Text(stringResource(R.string.auth_have_one), color = c.turquoise, fontSize = 15.sp)
             }
         }
         AuthMode.Forgot -> {
             TextButton(onClick = { onMode(AuthMode.SignIn) }) {
-                Text("Back to sign in", color = c.turquoise, fontSize = 15.sp)
+                Text(stringResource(R.string.auth_back), color = c.turquoise, fontSize = 15.sp)
             }
         }
     }
@@ -376,7 +375,7 @@ private fun PasswordField(
         OutlinedTextField(
             value = password,
             onValueChange = onPassword,
-            label = { Text("Password") },
+            label = { Text(stringResource(R.string.auth_password)) },
             singleLine = true,
             visualTransformation = if (visible) {
                 VisualTransformation.None
@@ -389,7 +388,8 @@ private fun PasswordField(
                 autoCorrectEnabled = false,
             ),
             trailingIcon = {
-                IconButton(onClick = { visible = !visible }) {
+                val press = remember { MutableInteractionSource() }
+                IconButton(onClick = { visible = !visible }, interactionSource = press) {
                     AnimatedContent(
                         targetState = visible,
                         transitionSpec = {
@@ -402,11 +402,12 @@ private fun PasswordField(
                         },
                         label = "passwordEye",
                     ) { show ->
-                        Icon(
-                            imageVector = if (show) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                            contentDescription = if (show) "Hide password" else "Show password",
-                            tint = Color.White,
-                            modifier = Modifier.size(22.dp),
+                        MsIcon(
+                            if (show) Ico.EyeOff else Ico.Eye,
+                            c.text,
+                            contentDescription = stringResource(if (show) R.string.auth_hide else R.string.auth_show),
+                            press = press,
+                            enterDelay = if (show) 60 else -1,
                         )
                     }
                 }
@@ -420,10 +421,10 @@ private fun PasswordField(
                     onFill = onPassword,
                 ),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = Turquoise,
-                focusedLabelColor = Turquoise,
+                focusedBorderColor = c.turquoise,
+                focusedLabelColor = c.turquoise,
                 unfocusedBorderColor = c.hairline,
-                cursorColor = Turquoise,
+                cursorColor = c.turquoise,
                 focusedTextColor = c.text,
                 unfocusedTextColor = c.text,
             ),
@@ -435,11 +436,7 @@ private fun PasswordField(
             exit = fadeOut(tween(180)),
         ) {
             Text(
-                text = if (secondsLeft == 1) {
-                    "Your password will be hidden in 1 second."
-                } else {
-                    "Your password will be hidden in $secondsLeft seconds."
-                },
+                text = stringResource(R.string.auth_hide_in, secondsLeft),
                 color = c.textDim,
                 fontSize = 12.sp,
                 modifier = Modifier
@@ -480,10 +477,10 @@ private fun Field(
                 },
             ),
         colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = Turquoise,
-            focusedLabelColor = Turquoise,
+            focusedBorderColor = c.turquoise,
+            focusedLabelColor = c.turquoise,
             unfocusedBorderColor = c.hairline,
-            cursorColor = Turquoise,
+            cursorColor = c.turquoise,
             focusedTextColor = c.text,
             unfocusedTextColor = c.text,
         ),
@@ -532,69 +529,18 @@ private fun PermStep(
     Text(body, color = c.textDim, fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp, bottom = 24.dp))
     Button(
         onClick = if (granted) onProceed else onContinue,
-        colors = ButtonDefaults.buttonColors(containerColor = Turquoise, contentColor = Color.Black),
+        colors = ButtonDefaults.buttonColors(containerColor = c.turquoise, contentColor = c.onAccent),
         modifier = Modifier.fillMaxWidth().height(52.dp),
         shape = RoundedCornerShape(28.dp),
-    ) { Text(if (granted) "Proceed" else "Continue") }
+    ) { Text(stringResource(if (granted) R.string.auth_proceed else R.string.auth_continue)) }
     if (granted) {
-        Text("Turned on — you’re good.", color = c.turquoise, modifier = Modifier.padding(top = 12.dp))
+        Text(stringResource(R.string.auth_granted), color = c.turquoise, modifier = Modifier.padding(top = 12.dp))
     } else {
         Text(
-            "Open the system screen, enable MaxSpeech, then come back — this button becomes Proceed.",
+            stringResource(R.string.auth_open_hint),
             color = c.textDim,
             fontSize = 13.sp,
             modifier = Modifier.padding(top = 12.dp),
         )
-    }
-}
-
-@Composable
-private fun A11yPermStep(
-    granted: Boolean,
-    onOpenAppInfo: () -> Unit,
-    onOpenA11y: () -> Unit,
-    onProceed: () -> Unit,
-) {
-    val c = LocalMsColors.current
-    Text("Accessibility", style = DisplayLarge, color = c.text)
-    Text(
-        "Sideloaded apps hide this until you unlock it. Used only to paste into the field you’re typing in — audio never goes through Accessibility.",
-        color = c.textDim,
-        fontSize = 15.sp,
-        modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
-    )
-    Text(
-        "1. Open Settings, search Apps, then open MaxSpeech.\n" +
-            "2. Top-right ⋮ three dots → Allow restricted settings. Don’t tap Clear cache.\n" +
-            "3. Come back here, open Accessibility, find MaxSpeech, turn it on.\n" +
-            "4. Return to this screen — Continue becomes Proceed.\n\n" +
-            "Turn off Wispr Flow / Whisper Flow Accessibility while using MaxSpeech, or the two overlays fight and the app can close.",
-        color = c.textDim,
-        fontSize = 14.sp,
-        modifier = Modifier.padding(bottom = 20.dp).fillMaxWidth(),
-    )
-    if (granted) {
-        Button(
-            onClick = onProceed,
-            colors = ButtonDefaults.buttonColors(containerColor = Turquoise, contentColor = Color.Black),
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = RoundedCornerShape(28.dp),
-        ) { Text("Proceed") }
-        Text("Turned on — you’re good.", color = c.turquoise, modifier = Modifier.padding(top = 12.dp))
-    } else {
-        Button(
-            onClick = onOpenAppInfo,
-            colors = ButtonDefaults.buttonColors(containerColor = Turquoise, contentColor = Color.Black),
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = RoundedCornerShape(28.dp),
-        ) { Text("1. Open app info") }
-        Spacer(Modifier.height(10.dp))
-        OutlinedButton(
-            onClick = onOpenA11y,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = RoundedCornerShape(28.dp),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = Turquoise),
-            border = BorderStroke(1.dp, Turquoise),
-        ) { Text("2. Open Accessibility") }
     }
 }

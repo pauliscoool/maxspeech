@@ -1,13 +1,14 @@
 package com.maxspeech.android.data
 
+import androidx.annotation.StringRes
 import androidx.annotation.DrawableRes
 import com.maxspeech.android.R
 
-enum class StyleGroupId(val key: String, val title: String, val subtitle: String) {
-    Messaging("messaging", "Messaging", "Chats & quick replies"),
-    Email("email", "Email", "Gmail, Outlook, Yahoo & Proton"),
-    Work("work", "Work", "Teams, Slack & docs"),
-    Social("social", "Social", "Feeds & posts"),
+enum class StyleGroupId(val key: String, @StringRes val title: Int, @StringRes val subtitle: Int) {
+    Messaging("messaging", R.string.group_messaging, R.string.group_messaging_sub),
+    Email("email", R.string.group_email, R.string.group_email_sub),
+    Work("work", R.string.group_work, R.string.group_work_sub),
+    Social("social", R.string.group_social, R.string.group_social_sub),
     ;
 
     companion object {
@@ -166,7 +167,13 @@ object StyleGroups {
         return if (i >= 0) i.toFloat() else 1f
     }
 
-    fun labelForTone(tone: String): String = tone.replaceFirstChar { it.uppercase() }
+    @StringRes
+    fun labelForTone(tone: String): Int = when (tone.lowercase()) {
+        "casual" -> R.string.tone_casual
+        "formal" -> R.string.tone_formal
+        "prose" -> R.string.tone_prose
+        else -> R.string.tone_default
+    }
 
     /** Brand-colored Simple Icons SVG — the real marks, not random favicons. */
     fun logoUrl(brand: BrandMark): String? {

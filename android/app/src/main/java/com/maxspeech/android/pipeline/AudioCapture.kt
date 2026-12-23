@@ -1,5 +1,6 @@
 package com.maxspeech.android.pipeline
 
+import android.os.SystemClock
 import java.io.IOException
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -28,6 +29,12 @@ class AudioCapture {
     /** At least a second of audio arrived and all of it was (near) digital silence. */
     val micSilent: Boolean get() = samplesRead >= SAMPLE_RATE && rawPeak < SILENT_PEAK
 
+    private var speechLevel = 0f
+    @Volatile private var lastSpeechAt = 0L
+
+    /** Time since the last frame that sounded like speech. */
+    fun quietMs(): Long = SystemClock.elapsedRealtime() - lastSpeechAt
+
     /**
      * [onLevel] receives [BAR_COUNT] visual levels (0..1) — desktop-style global
      * energy + soft AGC + bell swell so phone mics jump as high as desktop.
@@ -38,6 +45,8 @@ class AudioCapture {
             agcGain = 1f
             voicedFrames = 0
             rawPeak = 0
+            speechLevel = 0f
+            lastSpeechAt = SystemClock.elapsedRealtime()
             samplesRead = 0
             val min = AudioRecord.getMinBufferSize(
                 SAMPLE_RATE,
@@ -116,6 +125,8 @@ class AudioCapture {
         }
         val rms = sqrt(sumSq / samples.size).toFloat()
         if (rms > VOICE_RMS) voicedFrames++
+        speechLevel = maxOf(rms, speechLevel * 0.995f)
+        if (isSpeech(rms, speechLevel)) lastSpeechAt = SystemClock.elapsedRealtime()
         val fromRms = if (rms > 1e-5f) {
             (AGC_TARGET_RMS / rms).coerceIn(1f, AGC_MAX_GAIN)
         } else {
@@ -156,6 +167,9 @@ class AudioCapture {
     }
 
     companion object {
+        /** Compared with how loud this speaker was, so a fan or street noise still counts as quiet. */
+        internal fun isSpeech(rms: Float, speechLevel: Float): Boolean = rms > maxOf(VOICE_RMS, speechLevel * 0.2f)
+
         const val SAMPLE_RATE = 16_000
         /** Compact overlay pill — six bars. */
         const val BAR_COUNT = 6

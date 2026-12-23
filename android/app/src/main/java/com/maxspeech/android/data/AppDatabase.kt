@@ -112,6 +112,15 @@ interface HistoryDao {
     @Query("DELETE FROM history WHERE id = :id")
     suspend fun delete(id: Long)
 
+    @Query("SELECT * FROM history WHERE failed = 0 ORDER BY createdAt DESC, id DESC")
+    suspend fun finished(): List<HistoryEntity>
+
+    @Query("SELECT id FROM history WHERE createdAt < :epochMs")
+    suspend fun idsBefore(epochMs: Long): List<Long>
+
+    @Query("DELETE FROM history WHERE createdAt < :epochMs")
+    suspend fun deleteBefore(epochMs: Long)
+
     @Query("SELECT COUNT(*) FROM history")
     suspend fun count(): Int
 

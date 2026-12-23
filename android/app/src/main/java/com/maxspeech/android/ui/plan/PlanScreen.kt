@@ -1,5 +1,12 @@
 package com.maxspeech.android.ui.plan
 
+import com.maxspeech.android.R
+import com.maxspeech.android.data.AppLocale
+import androidx.compose.ui.res.stringResource
+import com.maxspeech.android.ui.components.Ico
+import com.maxspeech.android.ui.components.MsIcon
+import com.maxspeech.android.ui.components.MsIconButton
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,12 +27,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,13 +47,14 @@ import com.maxspeech.android.ui.theme.msBackdrop
 private val PerkGreen = Color(0xFF22C55E)
 
 /** What each plan gets, as enforced in code (weekly words, take cap, multilingual gate, Max history sync). */
+@Composable
 private fun perks(tier: PlanTier): List<Pair<String, Boolean>> = listOf(
-    "%,d words / week".format(tier.weeklyLimit) to true,
-    "Up to ${tier.maxTakeMs(local = false) / 60_000} min per recording" to true,
-    "AI cleanup" to true,
-    "Maximus Fast Speech, works offline" to tier.fastSpeech,
-    "Multilingual dictation" to (tier != PlanTier.Free),
-    "Cloud history sync" to (tier == PlanTier.Max),
+    stringResource(R.string.perk_words, "%,d".format(AppLocale.forNumbers(), tier.weeklyLimit)) to true,
+    stringResource(R.string.perk_minutes, tier.maxTakeMs(local = false) / 60_000) to true,
+    stringResource(R.string.perk_cleanup) to true,
+    stringResource(R.string.perk_fast) to tier.fastSpeech,
+    stringResource(R.string.perk_multi) to (tier != PlanTier.Free),
+    stringResource(R.string.perk_sync) to (tier == PlanTier.Max),
 )
 
 @Composable
@@ -74,16 +76,16 @@ fun PlanScreen(
             .padding(horizontal = 20.dp)
             .padding(top = 8.dp, bottom = 120.dp),
     ) {
-        IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = c.text)
+        Row(Modifier.offset(x = (-12).dp), verticalAlignment = Alignment.CenterVertically) {
+            MsIconButton(Ico.Back, stringResource(R.string.back), onBack)
+            Text(stringResource(R.string.plan_title), style = DisplayLarge, color = c.text)
         }
-        Text("Plan & billing", style = DisplayLarge, color = c.text)
         Spacer(Modifier.height(16.dp))
 
         UsageCard(plan)
         Spacer(Modifier.height(22.dp))
 
-        Text("Plans", color = c.textDim, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
+        Text(stringResource(R.string.plan_plans), color = c.textDim, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
         // Two columns per row: compact cards that never stretch across a wide phone.
         // Starter ($3) is no longer sold; only someone already on it still sees it.
         val tiers = PlanTier.entries.filter { it != PlanTier.Starter || plan.tier == PlanTier.Starter }
@@ -117,17 +119,21 @@ fun PlanScreen(
                     .padding(vertical = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("Manage subscription", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text(stringResource(R.string.plan_manage), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
             }
         }
         Text(
-            "Payments are handled securely by Stripe on maxspeech.vercel.app. Your plan updates here automatically after checkout.",
+            stringResource(R.string.plan_payments),
             color = c.textDim,
             fontSize = 12.sp,
             modifier = Modifier.padding(top = 14.dp),
         )
     }
 }
+
+/** Starter, Pro and Max are names; only "Free" is translated. */
+@Composable
+private fun tierName(tier: PlanTier): String = if (tier == PlanTier.Free) stringResource(R.string.plan_free) else tier.label
 
 @Composable
 fun UsageCard(plan: PlanStatus, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
@@ -142,8 +148,8 @@ fun UsageCard(plan: PlanStatus, modifier: Modifier = Modifier, onClick: (() -> U
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(20.dp),
     ) {
-        Text("%,d words".format(plan.wordsUsed), style = DisplayHero, color = c.turquoise)
-        Text("spoken this week", color = c.textDim, fontSize = 14.sp)
+        Text(stringResource(R.string.home_words, "%,d".format(AppLocale.forNumbers(), plan.wordsUsed)), style = DisplayHero, color = c.turquoise)
+        Text(stringResource(R.string.plan_week), color = c.textDim, fontSize = 14.sp)
         Spacer(Modifier.height(14.dp))
         Box(
             Modifier
@@ -162,13 +168,13 @@ fun UsageCard(plan: PlanStatus, modifier: Modifier = Modifier, onClick: (() -> U
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "%,d of %,d · resets Monday".format(plan.wordsUsed, plan.weeklyLimit),
+                stringResource(R.string.plan_usage, "%,d".format(AppLocale.forNumbers(), plan.wordsUsed), "%,d".format(AppLocale.forNumbers(), plan.weeklyLimit)),
                 color = c.textDim,
                 fontSize = 12.sp,
                 modifier = Modifier.weight(1f),
             )
             Text(
-                plan.tier.label + if (onClick != null) " ›" else "",
+                tierName(plan.tier) + if (onClick != null) " ›" else "",
                 color = c.text,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -196,10 +202,10 @@ private fun TierCard(
     ) {
         // Fixed height so the "Current" chip doesn't push this card's price below its neighbour's.
         Row(Modifier.height(22.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(tier.label, color = c.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(tierName(tier), color = c.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             if (current) {
                 Text(
-                    "Current",
+                    stringResource(R.string.plan_current),
                     color = c.turquoise,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -213,7 +219,7 @@ private fun TierCard(
         Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 6.dp, bottom = 8.dp)) {
             Text("$${tier.priceUsd}", color = c.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Text(
-                if (tier.priceUsd == 0) " forever" else " /mo",
+                " " + stringResource(if (tier.priceUsd == 0) R.string.plan_forever else R.string.plan_month),
                 color = c.textDim,
                 fontSize = 11.sp,
                 modifier = Modifier.padding(bottom = 3.dp),
@@ -233,7 +239,7 @@ private fun TierCard(
                     .clickable(onClick = onClick),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("Upgrade", color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.plan_upgrade), color = c.onAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
             current -> Box(
                 Modifier
@@ -243,7 +249,7 @@ private fun TierCard(
                     .background(c.turquoise.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("Current plan", color = c.turquoise, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.plan_current_long), color = c.turquoise, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
             else -> Spacer(Modifier.height(40.dp))
         }
@@ -262,11 +268,11 @@ private fun PerkRow(label: String, included: Boolean) {
                 .background(if (included) PerkGreen.copy(alpha = 0.16f) else c.surface2),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                if (included) Icons.Filled.Check else Icons.Filled.Close,
-                contentDescription = if (included) "Included" else "Not included",
-                tint = if (included) PerkGreen else c.textDim,
-                modifier = Modifier.size(10.dp),
+            MsIcon(
+                if (included) Ico.Check else Ico.Close,
+                if (included) PerkGreen else c.textDim,
+                Modifier.size(10.dp),
+                stringResource(if (included) R.string.perk_yes else R.string.perk_no),
             )
         }
         Text(

@@ -1,5 +1,10 @@
 package com.maxspeech.android.ui.components
 
+import com.maxspeech.android.R
+import androidx.compose.ui.res.stringResource
+import com.maxspeech.android.ui.theme.LocalMsColors
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.remember
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -7,11 +12,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -24,7 +24,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.maxspeech.android.pipeline.DictationPhase
 import com.maxspeech.android.ui.theme.Orange
-import com.maxspeech.android.ui.theme.Turquoise
 
 /**
  * Always-visible mic control for in-app dictation.
@@ -47,28 +46,29 @@ fun DictateFab(
     val bg = when (phase) {
         DictationPhase.Confirm -> Orange
         DictationPhase.Listening, DictationPhase.Processing -> Orange
-        else -> Turquoise
+        else -> LocalMsColors.current.turquoise
     }
     val icon = when (phase) {
-        DictationPhase.Confirm -> Icons.Filled.Check
-        DictationPhase.Listening, DictationPhase.Processing -> Icons.Filled.Stop
-        else -> Icons.Filled.Mic
+        DictationPhase.Confirm -> Ico.Check
+        DictationPhase.Listening, DictationPhase.Processing -> Ico.Stop
+        else -> Ico.MicSolid
     }
     val label = when (phase) {
-        DictationPhase.Confirm -> "Confirm dictation"
-        DictationPhase.Listening, DictationPhase.Processing -> "Stop dictation"
-        else -> "Start dictation"
-    }
+        DictationPhase.Confirm -> R.string.mic_confirm
+        DictationPhase.Listening, DictationPhase.Processing -> R.string.mic_stop
+        else -> R.string.mic_start
+    }.let { stringResource(it) }
+    val press = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .size(58.dp)
             .scale(scale)
             .clip(CircleShape)
             .background(bg)
-            .clickable(onClick = onToggle)
+            .pressable(press, onClick = onToggle)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
+        MsIcon(icon, Color.White, Modifier.size(26.dp), press = press)
     }
 }

@@ -1,6 +1,11 @@
 package com.maxspeech.android.ui.style
 
-import androidx.compose.material.icons.outlined.Mic
+import com.maxspeech.android.R
+import androidx.compose.ui.res.stringResource
+import com.maxspeech.android.ui.components.Ico
+import com.maxspeech.android.ui.components.MsIcon
+import com.maxspeech.android.ui.components.pressable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.width
 import androidx.compose.animation.AnimatedVisibility
@@ -30,10 +35,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -62,7 +63,6 @@ import com.maxspeech.android.ui.theme.DisplayLarge
 import com.maxspeech.android.ui.theme.LocalMsColors
 import com.maxspeech.android.ui.theme.msBackdrop
 import com.maxspeech.android.ui.theme.TitleSmall
-import com.maxspeech.android.ui.theme.Turquoise
 
 val TONES = StyleGroups.tones
 
@@ -115,10 +115,10 @@ fun StyleScreen(
             .padding(horizontal = 20.dp)
             .padding(top = 12.dp, bottom = 120.dp),
     ) {
-        Text("Style", style = DisplayLarge, color = c.text)
+        Text(stringResource(R.string.tab_style), style = DisplayLarge, color = c.text)
         Spacer(Modifier.height(8.dp))
         Text(
-            "App-aware voice for MaxSpeech — search apps, pick a tone, teach words it should know.",
+            stringResource(R.string.style_body),
             color = c.textDim,
             fontSize = 14.sp,
         )
@@ -130,13 +130,13 @@ fun StyleScreen(
                 onValueChange = { query = it },
                 singleLine = true,
                 textStyle = TextStyle(color = c.text, fontSize = 15.sp),
-                cursorBrush = SolidColor(Turquoise),
+                cursorBrush = SolidColor(c.turquoise),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 decorationBox = { inner ->
                     Box {
-                        if (query.isEmpty()) Text("Search apps, tones, words…", color = c.textDim)
+                        if (query.isEmpty()) Text(stringResource(R.string.style_search), color = c.textDim)
                         inner()
                     }
                 },
@@ -144,7 +144,7 @@ fun StyleScreen(
         }
 
         Spacer(Modifier.height(22.dp))
-        Text("Default voice", style = TitleSmall, color = c.textDim)
+        Text(stringResource(R.string.style_default), style = TitleSmall, color = c.textDim)
         Spacer(Modifier.height(10.dp))
         ToneDropdown(
             value = selected,
@@ -153,7 +153,7 @@ fun StyleScreen(
         )
 
         Spacer(Modifier.height(24.dp))
-        Text("App groups", style = TitleSmall, color = c.textDim)
+        Text(stringResource(R.string.style_groups), style = TitleSmall, color = c.textDim)
         Spacer(Modifier.height(10.dp))
         StyleGroupsEditor(
             messaging = settings.styleToneMessaging,
@@ -165,7 +165,7 @@ fun StyleScreen(
         )
 
         Spacer(Modifier.height(24.dp))
-        Text("Apps", style = TitleSmall, color = c.textDim)
+        Text(stringResource(R.string.style_apps), style = TitleSmall, color = c.textDim)
         Spacer(Modifier.height(10.dp))
         filteredProfiles.forEach { p ->
             GlassSurface(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
@@ -181,7 +181,7 @@ fun StyleScreen(
                         Switch(
                             checked = p.enabled,
                             onCheckedChange = { onToggle(p) },
-                            colors = SwitchDefaults.colors(checkedTrackColor = Turquoise),
+                            colors = SwitchDefaults.colors(checkedTrackColor = c.turquoise),
                         )
                     }
                     Spacer(Modifier.height(8.dp))
@@ -195,11 +195,11 @@ fun StyleScreen(
             }
         }
         if (filteredProfiles.isEmpty()) {
-            Text("No apps match", color = c.textDim, fontSize = 13.sp)
+            Text(stringResource(R.string.style_no_apps), color = c.textDim, fontSize = 13.sp)
         }
 
         Spacer(Modifier.height(24.dp))
-        Text("Snippets", style = TitleSmall, color = c.textDim)
+        Text(stringResource(R.string.style_snippets), style = TitleSmall, color = c.textDim)
         Spacer(Modifier.height(10.dp))
         var trigger by remember { mutableStateOf("") }
         var expansion by remember { mutableStateOf("") }
@@ -211,7 +211,7 @@ fun StyleScreen(
                     singleLine = true,
                     textStyle = TextStyle(color = c.text, fontSize = 14.sp),
                     decorationBox = { inner ->
-                        if (trigger.isEmpty()) Text("When I say (e.g. sign off)", color = c.textDim)
+                        if (trigger.isEmpty()) Text(stringResource(R.string.style_trigger), color = c.textDim)
                         inner()
                     },
                 )
@@ -220,7 +220,7 @@ fun StyleScreen(
                     onValueChange = { expansion = it },
                     textStyle = TextStyle(color = c.text, fontSize = 14.sp),
                     decorationBox = { inner ->
-                        if (expansion.isEmpty()) Text("Type this. {clipboard}, {date} and {time} fill in", color = c.textDim)
+                        if (expansion.isEmpty()) Text(stringResource(R.string.style_expansion), color = c.textDim)
                         inner()
                     },
                 )
@@ -228,7 +228,7 @@ fun StyleScreen(
                     onAddSnippet(trigger, expansion)
                     trigger = ""
                     expansion = ""
-                }) { Text("Add snippet", color = Turquoise) }
+                }) { Text(stringResource(R.string.style_add_snippet), color = c.turquoise) }
             }
         }
         filteredSnippets.forEach { s ->
@@ -238,13 +238,13 @@ fun StyleScreen(
                         Text(s.trigger, color = c.turquoise, fontSize = 13.sp)
                         Text(s.expansion, color = c.text, fontSize = 14.sp)
                     }
-                    TextButton(onClick = { onDeleteSnippet(s.trigger) }) { Text("Remove", color = c.error) }
+                    TextButton(onClick = { onDeleteSnippet(s.trigger) }) { Text(stringResource(R.string.remove), color = c.error) }
                 }
             }
         }
 
         Spacer(Modifier.height(24.dp))
-        Text("Dictionary", style = TitleSmall, color = c.textDim)
+        Text(stringResource(R.string.style_dictionary), style = TitleSmall, color = c.textDim)
         Spacer(Modifier.height(10.dp))
         var word by remember { mutableStateOf("") }
         GlassSurface(Modifier.fillMaxWidth()) {
@@ -257,19 +257,19 @@ fun StyleScreen(
                     modifier = Modifier.weight(1f),
                     decorationBox = { inner ->
                         if (word.isEmpty()) {
-                            Text("Add a word MaxSpeech should know", color = c.textDim)
+                            Text(stringResource(R.string.style_word_hint), color = c.textDim)
                         }
                         inner()
                     },
                 )
-                TextButton(onClick = { onAddWord(word); word = "" }) { Text("Add", color = Turquoise) }
+                TextButton(onClick = { onAddWord(word); word = "" }) { Text(stringResource(R.string.add), color = c.turquoise) }
             }
         }
         filteredDict.forEach { w ->
             GlassSurface(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(w, color = c.text, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { onDeleteWord(w) }) { Text("Remove", color = c.error) }
+                    TextButton(onClick = { onDeleteWord(w) }) { Text(stringResource(R.string.remove), color = c.error) }
                 }
             }
         }
@@ -285,20 +285,15 @@ private fun DictateAnywhereCard(overlayReady: Boolean, a11yReady: Boolean, onOpe
     val ready = overlayReady && a11yReady
     GlassSurface(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
-            Icon(
-                Icons.Outlined.Mic,
-                contentDescription = null,
-                tint = Turquoise,
-                modifier = Modifier.size(22.dp).padding(top = 2.dp),
-            )
+            MsIcon(Ico.Mic, c.turquoise)
             Spacer(Modifier.width(12.dp))
             Column {
-                Text("Dictate anywhere", color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text(stringResource(R.string.style_anywhere), color = c.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 Text(
                     if (ready) {
-                        "Tap a text field in any app. Tap the mic to dictate, or hold it and talk."
+                        stringResource(R.string.style_anywhere_ready)
                     } else {
-                        "Enable Overlay + Accessibility in Settings so the floating mic can show."
+                        stringResource(R.string.style_anywhere_setup)
                     },
                     color = c.textDim,
                     fontSize = 13.sp,
@@ -306,7 +301,7 @@ private fun DictateAnywhereCard(overlayReady: Boolean, a11yReady: Boolean, onOpe
                 )
                 if (!ready) {
                     TextButton(onClick = onOpenSettings, contentPadding = PaddingValues(0.dp)) {
-                        Text("Open Settings", color = Turquoise, fontSize = 13.sp)
+                        Text(stringResource(R.string.style_open_settings), color = c.turquoise, fontSize = 13.sp)
                     }
                 }
             }
@@ -323,6 +318,7 @@ private fun ToneDropdown(
 ) {
     val c = LocalMsColors.current
     var open by remember { mutableStateOf(false) }
+    val press = remember { MutableInteractionSource() }
     val chevron by animateFloatAsState(
         targetValue = if (open) 180f else 0f,
         animationSpec = tween(220, easing = FastOutSlowInEasing),
@@ -333,14 +329,14 @@ private fun ToneDropdown(
     Column(
         modifier
             .clip(shape)
-            .border(1.dp, if (open) Turquoise.copy(alpha = 0.40f) else c.hairline, shape)
+            .border(1.dp, if (open) c.turquoise.copy(alpha = 0.40f) else c.hairline, shape)
             .background(c.surface)
             .animateContentSize(animationSpec = tween(240, easing = FastOutSlowInEasing)),
     ) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable { open = !open }
+                .pressable(press) { open = !open }
                 .padding(
                     horizontal = if (compact) 12.dp else 16.dp,
                     vertical = if (compact) 10.dp else 14.dp,
@@ -349,19 +345,18 @@ private fun ToneDropdown(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                StyleGroups.labelForTone(value),
+                stringResource(StyleGroups.labelForTone(value)),
                 color = c.text,
                 fontSize = if (compact) 13.sp else 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f),
             )
-            Icon(
-                Icons.Filled.ExpandMore,
-                contentDescription = if (open) "Collapse" else "Expand",
-                tint = if (open) Turquoise else c.textDim,
-                modifier = Modifier
-                    .size(if (compact) 18.dp else 22.dp)
-                    .rotate(chevron),
+            MsIcon(
+                Ico.Down,
+                if (open) c.turquoise else c.textDim,
+                Modifier.size(if (compact) 18.dp else 22.dp).rotate(chevron),
+                stringResource(if (open) R.string.style_collapse else R.string.style_expand),
+                press,
             )
         }
 
@@ -393,7 +388,7 @@ private fun ToneDropdown(
                             .fillMaxWidth()
                             .padding(vertical = 2.dp)
                             .clip(rowShape)
-                            .background(if (selected) Turquoise.copy(alpha = 0.14f) else Color.Transparent)
+                            .background(if (selected) c.turquoise.copy(alpha = 0.14f) else Color.Transparent)
                             .clickable {
                                 onSelect(tone)
                                 open = false
@@ -406,19 +401,14 @@ private fun ToneDropdown(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(
-                            StyleGroups.labelForTone(tone),
-                            color = if (selected) Turquoise else c.text,
+                            stringResource(StyleGroups.labelForTone(tone)),
+                            color = if (selected) c.turquoise else c.text,
                             fontSize = if (compact) 13.sp else 14.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                             modifier = Modifier.weight(1f),
                         )
                         if (selected) {
-                            Icon(
-                                Icons.Filled.Check,
-                                contentDescription = null,
-                                tint = Turquoise,
-                                modifier = Modifier.size(16.dp),
-                            )
+                            MsIcon(Ico.Check, c.turquoise, Modifier.size(16.dp), enterDelay = 120)
                         }
                     }
                 }

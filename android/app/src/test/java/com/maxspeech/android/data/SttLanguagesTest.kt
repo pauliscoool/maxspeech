@@ -37,6 +37,13 @@ class SttLanguagesTest {
         assertEquals(false, SttLanguages.offLanguage("", listOf("en")))
     }
 
+    @Test fun newLanguagesKeepTheirOwnScript() {
+        assertEquals(false, SttLanguages.offLanguage("வணக்கம் எப்படி இருக்கிறீர்கள்", listOf("ta")))
+        assertEquals(false, SttLanguages.offLanguage("שלום מה שלומך", listOf("en", "he")))
+        assertEquals(true, SttLanguages.offLanguage("שלום מה שלומך", listOf("en", "el")))
+        assertEquals(false, SttLanguages.offLanguage("Добар дан како сте", listOf("sr")))
+    }
+
     @Test fun queryCarriesHints() {
         assertEquals("language=multi&language_hint=en&language_hint=es", DeepgramClient.languageQuery("multi", listOf("en", "es")))
         assertEquals("language=bg", DeepgramClient.languageQuery("bg", emptyList()))

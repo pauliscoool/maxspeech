@@ -1,5 +1,7 @@
 package com.maxspeech.android.a11y
 
+import com.maxspeech.android.R
+import com.maxspeech.android.data.AppLocale
 import com.maxspeech.android.pipeline.LocalCleanup
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
@@ -134,10 +136,10 @@ class InjectAccessibilityService : AccessibilityService() {
      * Web / browser fields: typed like a keyboard (Android 13+), else clipboard paste (SET_TEXT
      * applies late or is ignored by rich editors). Native fields: ACTION_SET_TEXT splice first.
      */
-    fun insert(raw: String): Boolean = runCatching {
+    fun insert(raw: String, after: String = "", keepClip: Boolean = false): Boolean = runCatching {
         // The mic also shows on the keyboard alone, when a page never exposes its field.
-        val focused = findBestEditable() ?: return insertViaKeyboard(raw, null)
-        val text = fitToCaret(focused, raw)
+        val focused = findBestEditable() ?: return insertViaKeyboard(raw + after, null)
+        val text = fitToCaret(focused, raw).let { if (after.isEmpty()) it else it.trimEnd() + after }
         lastPackage = focused.packageName?.toString() ?: lastPackage
         insertedPackage = focused.packageName?.toString()
         val web = isWebField(focused)
@@ -148,12 +150,12 @@ class InjectAccessibilityService : AccessibilityService() {
         )
         if (web) {
             if (insertViaKeyboard(text, focused.packageName?.toString())) return true
-            if (insertViaPaste(focused, text)) return true
+            if (insertViaPaste(focused, text, keepClip)) return true
             // SET_TEXT on web fields lands asynchronously: trust the action, never paste again.
             return insertViaSetText(focused, text, trustResult = true)
         }
         if (insertViaSetText(focused, text, trustResult = false)) return true
-        insertViaPaste(focused, text)
+        insertViaPaste(focused, text, keepClip)
     }.getOrDefault(false)
 
     /**
@@ -282,7 +284,7 @@ class InjectAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun insertViaPaste(node: AccessibilityNodeInfo, text: String): Boolean {
+    private fun insertViaPaste(node: AccessibilityNodeInfo, text: String, keepClip: Boolean): Boolean {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val previous = runCatching { cm.primaryClip }.getOrNull()
         cm.setPrimaryClip(ClipData.newPlainText("MaxSpeech", text))
@@ -296,7 +298,7 @@ class InjectAccessibilityService : AccessibilityService() {
             node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, sel)
         }
         val pasted = node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
-        if (pasted) {
+        if (pasted && !keepClip) {
             // Restore after the target app has read the clip; busy web pages can take over a second.
             focusHandler.postDelayed({ restoreClip(cm, previous) }, CLIP_RESTORE_MS)
         }
@@ -547,12 +549,12 @@ object TextInjector {
     fun replaceLast(old: String, new: String): Boolean =
         InjectAccessibilityService.instance?.replaceLast(old, new) ?: false
 
-    fun insert(context: Context, text: String): Boolean {
+    fun insert(context: Context, text: String, after: String = "", keepClip: Boolean = false): Boolean {
         val svc = InjectAccessibilityService.instance
-        if (svc != null && svc.insert(text)) return true
+        if (svc != null && svc.insert(text, after, keepClip)) return true
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText("MaxSpeech", text))
-        Toast.makeText(context, "Copied — paste into the app", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, AppLocale.text(R.string.err_copied_paste), Toast.LENGTH_SHORT).show()
         return false
     }
 }

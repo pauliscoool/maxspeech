@@ -1,5 +1,12 @@
 package com.maxspeech.android.ui.settings
 
+import com.maxspeech.android.R
+import androidx.compose.ui.res.stringResource
+import com.maxspeech.android.ui.components.Ico
+import com.maxspeech.android.ui.components.MsIcon
+import com.maxspeech.android.ui.components.SubPage
+import com.maxspeech.android.ui.components.pressable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,14 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -61,7 +61,6 @@ import com.maxspeech.android.ui.components.WindowsWaveform
 import com.maxspeech.android.ui.theme.DisplayLarge
 import com.maxspeech.android.ui.theme.LocalMsColors
 import com.maxspeech.android.ui.theme.msBackdrop
-import com.maxspeech.android.ui.theme.Turquoise
 import kotlin.math.roundToInt
 
 private val MicColorPresets = listOf(
@@ -95,167 +94,139 @@ fun MicLookScreen(
         List(n) { i -> 0.22f + (i % 5) * 0.14f }
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .msBackdrop(c)
-            .statusBarsPadding(),
-    ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    tint = c.text,
-                )
+    SubPage(stringResource(R.string.look_title), "", onBack, Modifier.verticalScroll(rememberScrollState())) {
+        Text(
+            stringResource(R.string.look_preview),
+            color = c.textDim,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(top = 8.dp, bottom = 10.dp),
+        )
+        GlassSurface(Modifier.fillMaxWidth()) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 24.dp, horizontal = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                if (dock) {
+                    KeyboardPreview(
+                        levels = previewLevels,
+                        scale = scale,
+                        alpha = alpha,
+                        waveScale = waveScale,
+                        micColor = micColor,
+                    )
+                } else {
+                    FloatingPreview(
+                        levels = previewLevels,
+                        scale = scale,
+                        alpha = alpha,
+                        waveScale = waveScale,
+                        micColor = micColor,
+                    )
+                }
             }
-            Text("Mic look", style = DisplayLarge, color = c.text)
         }
 
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 120.dp),
-        ) {
-            Text(
-                "Preview",
-                color = c.textDim,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(top = 8.dp, bottom = 10.dp),
-            )
-            GlassSurface(Modifier.fillMaxWidth()) {
-                Column(
+        Spacer(Modifier.height(22.dp))
+        GlassSurface(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SliderBlock(
+                    title = stringResource(R.string.look_size),
+                    caption = "${(settings.overlaySize * 100).roundToInt()}%",
+                    value = settings.overlaySize,
+                    range = 0.55f..1.45f,
+                    onChange = onSize,
+                )
+                SliderBlock(
+                    title = stringResource(R.string.look_transparency),
+                    caption = "${((1f - settings.overlayAlpha) * 100).roundToInt()}%",
+                    value = 1f - settings.overlayAlpha,
+                    range = 0f..0.75f,
+                    onChange = { onAlpha(1f - it) },
+                )
+                SliderBlock(
+                    title = stringResource(R.string.look_wave),
+                    caption = "${(settings.overlayWaveScale * 100).roundToInt()}%",
+                    value = settings.overlayWaveScale,
+                    range = 0.55f..1.55f,
+                    onChange = onWave,
+                )
+
+                Text(stringResource(R.string.look_color), color = c.text, modifier = Modifier.padding(top = 10.dp))
+                Text(
+                    stringResource(R.string.look_color_sub),
+                    color = c.textDim,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+                Row(
                     Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 24.dp, horizontal = 14.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (dock) {
-                        KeyboardPreview(
-                            levels = previewLevels,
-                            scale = scale,
-                            alpha = alpha,
-                            waveScale = waveScale,
-                            micColor = micColor,
-                        )
-                    } else {
-                        FloatingPreview(
-                            levels = previewLevels,
-                            scale = scale,
-                            alpha = alpha,
-                            waveScale = waveScale,
-                            micColor = micColor,
+                    MicColorPresets.forEach { swatch ->
+                        val argb = swatch.toArgb().toLong() and 0xFFFFFFFFL
+                        val on = settings.overlayMicColor == argb ||
+                            (settings.overlayMicColor.toInt() == swatch.toArgb())
+                        Box(
+                            Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(swatch, CircleShape)
+                                .border(
+                                    width = if (on) 2.5.dp else 1.dp,
+                                    color = if (on) c.turquoise else Color.White.copy(alpha = 0.2f),
+                                    shape = CircleShape,
+                                )
+                                .clickable { onColor(argb) },
                         )
                     }
                 }
+
+                Text(stringResource(R.string.look_hue), color = c.text, modifier = Modifier.padding(top = 14.dp))
+                val hsv = FloatArray(3)
+                android.graphics.Color.colorToHSV(micColor.toArgb(), hsv)
+                Slider(
+                    value = hsv[0],
+                    onValueChange = { hue ->
+                        val next = Color.hsv(
+                            hue,
+                            hsv[1].coerceAtLeast(0.45f),
+                            hsv[2].coerceAtLeast(0.75f),
+                        )
+                        onColor(next.toArgb().toLong() and 0xFFFFFFFFL)
+                    },
+                    valueRange = 0f..360f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = micColor,
+                        activeTrackColor = micColor,
+                        inactiveTrackColor = c.hairline,
+                    ),
+                )
             }
-
-            Spacer(Modifier.height(22.dp))
-            GlassSurface(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SliderBlock(
-                        title = "Size",
-                        caption = "${(settings.overlaySize * 100).roundToInt()}%",
-                        value = settings.overlaySize,
-                        range = 0.55f..1.45f,
-                        onChange = onSize,
-                    )
-                    SliderBlock(
-                        title = "Transparency",
-                        caption = "${((1f - settings.overlayAlpha) * 100).roundToInt()}% transparent",
-                        value = 1f - settings.overlayAlpha,
-                        range = 0f..0.75f,
-                        onChange = { onAlpha(1f - it) },
-                    )
-                    SliderBlock(
-                        title = "Wave emphasis",
-                        caption = "${(settings.overlayWaveScale * 100).roundToInt()}% bar height",
-                        value = settings.overlayWaveScale,
-                        range = 0.55f..1.55f,
-                        onChange = onWave,
-                    )
-
-                    Text("Mic color", color = c.text, modifier = Modifier.padding(top = 10.dp))
-                    Text(
-                        "Idle mic icon tint.",
-                        color = c.textDim,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        MicColorPresets.forEach { swatch ->
-                            val argb = swatch.toArgb().toLong() and 0xFFFFFFFFL
-                            val on = settings.overlayMicColor == argb ||
-                                (settings.overlayMicColor.toInt() == swatch.toArgb())
-                            Box(
-                                Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(swatch, CircleShape)
-                                    .border(
-                                        width = if (on) 2.5.dp else 1.dp,
-                                        color = if (on) Turquoise else Color.White.copy(alpha = 0.2f),
-                                        shape = CircleShape,
-                                    )
-                                    .clickable { onColor(argb) },
-                            )
-                        }
-                    }
-
-                    Text("Hue", color = c.text, modifier = Modifier.padding(top = 14.dp))
-                    val hsv = FloatArray(3)
-                    android.graphics.Color.colorToHSV(micColor.toArgb(), hsv)
-                    Slider(
-                        value = hsv[0],
-                        onValueChange = { hue ->
-                            val next = Color.hsv(
-                                hue,
-                                hsv[1].coerceAtLeast(0.45f),
-                                hsv[2].coerceAtLeast(0.75f),
-                            )
-                            onColor(next.toArgb().toLong() and 0xFFFFFFFFL)
-                        },
-                        valueRange = 0f..360f,
-                        colors = SliderDefaults.colors(
-                            thumbColor = micColor,
-                            activeTrackColor = micColor,
-                            inactiveTrackColor = c.hairline,
-                        ),
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(22.dp))
-            Text(
-                "Extras",
-                color = c.textDim,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(bottom = 10.dp),
-            )
-            ExtrasStylePicker(
-                style = settings.overlayStyle,
-                micColor = micColor,
-                sizeScale = scale,
-                surfaceAlpha = alpha,
-                waveScale = waveScale,
-                onStyle = onStyle,
-            )
         }
+
+        Spacer(Modifier.height(22.dp))
+        Text(
+            stringResource(R.string.look_extras),
+            color = c.textDim,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(bottom = 10.dp),
+        )
+        ExtrasStylePicker(
+            style = settings.overlayStyle,
+            micColor = micColor,
+            sizeScale = scale,
+            surfaceAlpha = alpha,
+            waveScale = waveScale,
+            onStyle = onStyle,
+        )
+        Spacer(Modifier.height(120.dp))
     }
 }
 
@@ -272,13 +243,14 @@ private fun ExtrasStylePicker(
     val c = LocalMsColors.current
     var open by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val press = remember { MutableInteractionSource() }
     val label = when (style) {
-        OverlayStyle.Floating -> "Floating bubble"
-        OverlayStyle.KeyboardBar -> "Keyboard bar"
+        OverlayStyle.Floating -> stringResource(R.string.look_bubble)
+        OverlayStyle.KeyboardBar -> stringResource(R.string.look_bar)
     }
     val hint = when (style) {
-        OverlayStyle.Floating -> "Drag anywhere · 6-bar pill"
-        OverlayStyle.KeyboardBar -> "Above keyboard · 12-bar strip"
+        OverlayStyle.Floating -> stringResource(R.string.look_bubble_hint)
+        OverlayStyle.KeyboardBar -> stringResource(R.string.look_bar_hint)
     }
     val pickLevels6 = remember { List(DesktopBarCount) { i -> 0.28f + (i % 4) * 0.12f } }
     val pickLevels12 = remember { List(KeyboardBarCount) { i -> 0.26f + (i % 5) * 0.11f } }
@@ -289,17 +261,16 @@ private fun ExtrasStylePicker(
             .clip(RoundedCornerShape(18.dp))
             .background(c.surface)
             .border(1.dp, c.hairline, RoundedCornerShape(18.dp))
-            .clickable { open = true }
+            .pressable(press) { open = true }
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Presentation", color = c.textDim, fontSize = 12.sp)
                 Text(label, color = c.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Text(hint, color = c.textDim, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
             }
-            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null, tint = c.textDim)
+            MsIcon(Ico.Down, c.textDim, press = press)
         }
         // Selected style = live mini preview of that widget.
         Box(
@@ -345,15 +316,15 @@ private fun ExtrasStylePicker(
                     .padding(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("Extras", color = c.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.look_extras), color = c.text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Pick a presentation — preview shows how it looks over other apps.",
+                    stringResource(R.string.look_extras_body),
                     color = c.textDim,
                     fontSize = 13.sp,
                 )
                 StyleOptionCard(
-                    title = "Floating bubble",
-                    subtitle = "Draggable mic. Compact 6-bar pill when listening.",
+                    title = stringResource(R.string.look_bubble),
+                    subtitle = stringResource(R.string.look_bubble_sub),
                     selected = style == OverlayStyle.Floating,
                     onClick = {
                         onStyle(OverlayStyle.Floating)
@@ -370,8 +341,8 @@ private fun ExtrasStylePicker(
                     )
                 }
                 StyleOptionCard(
-                    title = "Keyboard bar",
-                    subtitle = "Fades in above the keyboard. Wide 12-bar strip with X and ✓.",
+                    title = stringResource(R.string.look_bar),
+                    subtitle = stringResource(R.string.look_bar_sub),
                     selected = style == OverlayStyle.KeyboardBar,
                     onClick = {
                         onStyle(OverlayStyle.KeyboardBar)
@@ -405,10 +376,10 @@ private fun StyleOptionCard(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
-            .background(if (selected) Turquoise.copy(alpha = 0.12f) else c.bgSoft)
+            .background(if (selected) c.turquoise.copy(alpha = 0.12f) else c.bgSoft)
             .border(
                 width = if (selected) 1.5.dp else 1.dp,
-                color = if (selected) Turquoise.copy(alpha = 0.55f) else c.hairline,
+                color = if (selected) c.turquoise.copy(alpha = 0.55f) else c.hairline,
                 shape = RoundedCornerShape(18.dp),
             )
             .clickable(onClick = onClick)
@@ -419,19 +390,14 @@ private fun StyleOptionCard(
             Column(Modifier.weight(1f)) {
                 Text(
                     title,
-                    color = if (selected) Turquoise else c.text,
+                    color = if (selected) c.turquoise else c.text,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(subtitle, color = c.textDim, fontSize = 12.sp, modifier = Modifier.padding(top = 3.dp))
             }
             if (selected) {
-                Icon(
-                    Icons.Filled.Check,
-                    contentDescription = null,
-                    tint = Turquoise,
-                    modifier = Modifier.size(20.dp),
-                )
+                MsIcon(Ico.Check, c.turquoise, Modifier.size(20.dp), enterDelay = 120)
             }
         }
         Box(
@@ -480,12 +446,7 @@ private fun FloatingPreview(
                 .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                Icons.Filled.Mic,
-                contentDescription = null,
-                tint = micColor.copy(alpha = alpha),
-                modifier = Modifier.size(micSize * 0.42f),
-            )
+            MsIcon(Ico.MicSolid, micColor.copy(alpha = alpha), Modifier.size(micSize * 0.42f))
         }
 
         Row(
@@ -524,10 +485,10 @@ private fun FloatingPreview(
                 Modifier
                     .size(btn)
                     .clip(CircleShape)
-                    .background(Turquoise.copy(alpha = alpha), CircleShape),
+                    .background(c.turquoise.copy(alpha = alpha), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("✓", color = Color.White, fontSize = (16 * scale).sp)
+                MsIcon(Ico.Check, Color.White, Modifier.size(btn * 0.45f))
             }
         }
     }
@@ -572,14 +533,9 @@ private fun KeyboardPreview(
                         .border(1.dp, micColor.copy(alpha = 0.45f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        Icons.Filled.Mic,
-                        null,
-                        tint = micColor.copy(alpha = alpha),
-                        modifier = Modifier.size(15.dp * scale),
-                    )
+                    MsIcon(Ico.MicSolid, micColor.copy(alpha = alpha), Modifier.size(15.dp * scale))
                 }
-                Text("Tap to dictate", color = c.text.copy(alpha = 0.85f), fontSize = 13.sp)
+                Text(stringResource(R.string.mic_tap), color = c.text.copy(alpha = 0.85f), fontSize = 13.sp)
             }
         }
 
@@ -601,7 +557,7 @@ private fun KeyboardPreview(
                     .background(c.glassFill.copy(alpha = 0.35f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("✕", color = Color.White, fontSize = 13.sp)
+                MsIcon(Ico.Close, Color.White, Modifier.size(btn * 0.42f))
             }
             BoxWithConstraints(
                 Modifier
@@ -628,10 +584,10 @@ private fun KeyboardPreview(
                 Modifier
                     .size(btn)
                     .clip(CircleShape)
-                    .background(Turquoise.copy(alpha = alpha), CircleShape),
+                    .background(c.turquoise.copy(alpha = alpha), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("✓", color = Color.White, fontSize = 13.sp)
+                MsIcon(Ico.Check, Color.White, Modifier.size(btn * 0.42f))
             }
         }
     }
@@ -652,6 +608,6 @@ private fun SliderBlock(
         value = value,
         onValueChange = onChange,
         valueRange = range,
-        colors = SliderDefaults.colors(thumbColor = Turquoise, activeTrackColor = Turquoise),
+        colors = SliderDefaults.colors(thumbColor = c.turquoise, activeTrackColor = c.turquoise),
     )
 }

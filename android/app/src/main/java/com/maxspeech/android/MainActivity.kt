@@ -1,5 +1,7 @@
 package com.maxspeech.android
 
+import android.content.Context
+import com.maxspeech.android.data.AppLocale
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -43,6 +45,8 @@ class MainActivity : ComponentActivity() {
 
     private fun isExternalLaunch(i: Intent?) =
         i != null && !(i.action == Intent.ACTION_MAIN && i.hasCategory(Intent.CATEGORY_LAUNCHER))
+
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLocale.wrap(base))
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

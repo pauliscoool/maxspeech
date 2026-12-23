@@ -1,5 +1,7 @@
 package com.maxspeech.android.data
 
+import android.util.Log
+import com.maxspeech.android.R
 import android.content.Context
 import java.io.File
 import java.io.IOException
@@ -78,9 +80,13 @@ object LocalModels {
         _state.value = _state.value.copy(installedBytes = have, done = if (_state.value.downloading) _state.value.done else have)
     }
 
-    fun download(ctx: Context, scope: CoroutineScope) {
+    fun download(ctx: Context, scope: CoroutineScope, wifiOnly: Boolean) {
         if (job?.isActive == true) return
         val app = ctx.applicationContext
+        if (wifiOnly && app.getSystemService(android.net.ConnectivityManager::class.java).isActiveNetworkMetered) {
+            _state.value = _state.value.copy(error = AppLocale.text(R.string.fast_need_wifi))
+            return
+        }
         _state.value = _state.value.copy(downloading = true, error = null)
         job = scope.launch(Dispatchers.IO) {
             val error = try {
@@ -89,9 +95,10 @@ object LocalModels {
                 for (f in ALL.filterNot { complete(app, it) }) done = downloadFile(app, f, done)
                 null
             } catch (e: kotlinx.coroutines.CancellationException) {
-                "Download cancelled."
+                AppLocale.text(R.string.fast_cancelled)
             } catch (e: IOException) {
-                e.message ?: "Download failed."
+                Log.w("LocalModels", "download failed", e)
+                AppLocale.text(R.string.fast_failed)
             }
             _state.value = _state.value.copy(downloading = false, error = error)
             refresh(app)

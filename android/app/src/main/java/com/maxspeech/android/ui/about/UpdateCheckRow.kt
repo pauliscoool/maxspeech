@@ -1,5 +1,15 @@
 package com.maxspeech.android.ui.about
 
+import com.maxspeech.android.R
+import androidx.compose.ui.res.stringResource
+import com.maxspeech.android.ui.components.Ico
+import com.maxspeech.android.ui.components.MsIcon
+import com.maxspeech.android.ui.components.pressable
+import android.os.SystemClock
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
@@ -9,7 +19,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,12 +46,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.maxspeech.android.BuildConfig
@@ -55,14 +60,29 @@ import kotlinx.coroutines.launch
 /** One full spin, so a fast answer doesn't just flash. */
 private const val MIN_CHECK_MS = 900L
 
+/** Pause after a check before the next one, so the button can't be hammered. */
+private const val PAUSE_MS = 5_000L
+
 /** Desktop "About & updates" row: same wording, spinner and scan line. */
 @Composable
 fun UpdateCheckRow() {
     val c = LocalMsColors.current
+    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val press = remember { MutableInteractionSource() }
     var checking by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
+
+    var wait by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Updates.nextCheckAt) {
+        while (true) {
+            val left = Updates.nextCheckAt - SystemClock.elapsedRealtime()
+            wait = ((left + 999) / 1_000).toInt().coerceAtLeast(0)
+            if (wait == 0) break
+            delay(100)
+        }
+    }
 
     fun check() {
         checking = true
@@ -78,10 +98,12 @@ fun UpdateCheckRow() {
             }
             failed = result.isFailure
             message = when {
-                failed -> "Couldn't check for updates right now."
-                found != null -> "Version ${found.version} is available."
-                else -> "You're on the latest version."
+                failed -> ctx.getString(R.string.about_check_failed)
+                found != null -> ctx.getString(R.string.about_available, found.version)
+                else -> ctx.getString(R.string.about_latest)
             }
+            Updates.nextCheckAt = SystemClock.elapsedRealtime() + PAUSE_MS
+            wait = (PAUSE_MS / 1_000).toInt()
             checking = false
         }
     }
@@ -93,28 +115,28 @@ fun UpdateCheckRow() {
         ) {
             Column(Modifier.weight(1f)) {
                 Text("MaxSpeech", color = c.text, fontSize = 15.sp)
-                Text(
-                    buildAnnotatedString {
-                        append("Version ")
-                        withStyle(SpanStyle(color = c.turquoise)) { append(BuildConfig.VERSION_NAME) }
-                    },
-                    color = c.textDim,
-                    fontSize = 12.sp,
-                )
+                Text(stringResource(R.string.about_version, BuildConfig.VERSION_NAME), color = c.textDim, fontSize = 12.sp)
             }
-            val ink by animateColorAsState(if (checking) c.turquoise else c.text, tween(200), label = "checkInk")
+            val ink by animateColorAsState(if (checking) c.turquoise else if (wait > 0) c.textDim else c.text, tween(200), label = "checkInk")
             Row(
                 Modifier
                     .minimumInteractiveComponentSize()
                     .clip(RoundedCornerShape(50))
                     .background(c.surface2)
-                    .clickable(enabled = !checking, role = Role.Button, onClick = ::check)
+                    .pressable(press, enabled = !checking && wait == 0, onClick = ::check)
                     .padding(horizontal = 16.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
-                if (checking) ConicSpinner(ink)
-                Text(if (checking) "Checking" else "Check", color = ink, fontSize = 13.sp)
+                if (checking) ConicSpinner(ink) else MsIcon(if (wait > 0) Ico.Clock else Ico.Sync, ink, Modifier.size(14.dp), press = press)
+                Text(
+                    when {
+                        checking -> stringResource(R.string.about_checking)
+                        wait > 0 -> stringResource(R.string.about_wait, wait)
+                        else -> stringResource(R.string.about_check)
+                    },
+                    color = ink, fontSize = 13.sp,
+                )
             }
         }
         if (checking) ScanLine(c.turquoise)

@@ -1,5 +1,9 @@
 package com.maxspeech.android.ui.home
 
+import com.maxspeech.android.R
+import com.maxspeech.android.data.AppLocale
+import androidx.compose.ui.res.stringResource
+import com.maxspeech.android.data.Opt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -42,12 +46,12 @@ private const val TypingWpm = 40
 private const val SpeakingWpm = 150
 
 private val TIPS = listOf(
-    "Hold the mic, talk, let go.",
-    "Dictate a list and it types numbered lines.",
-    "Add names to your Dictionary.",
+    R.string.home_tip_1,
+    R.string.home_tip_2,
+    R.string.home_tip_3,
 )
 
-/** Strip at the top of Home that moves to the next card every 5 s; it ignores finger swipes. Shows: usage, this-week stats, writing style, tips. */
+/** Strip at the top of Home that moves to the next card every 5 s; swipe by hand when that is turned off in Settings. Shows: usage, this-week stats, writing style, tips. */
 @Composable
 fun HomeSlides(
     plan: PlanStatus,
@@ -61,8 +65,9 @@ fun HomeSlides(
 ) {
     val c = LocalMsColors.current
     val pager = rememberPagerState { 4 }
-    LaunchedEffect(pager) {
-        while (true) {
+    val auto = settings.isOn(Opt.AutoSlides)
+    LaunchedEffect(pager, auto) {
+        while (auto) {
             delay(5_000)
             pager.animateScrollToPage((pager.currentPage + 1) % pager.pageCount, animationSpec = tween(600))
         }
@@ -71,7 +76,7 @@ fun HomeSlides(
         HorizontalPager(
             state = pager,
             pageSpacing = 12.dp,
-            userScrollEnabled = false,
+            userScrollEnabled = !auto,
             modifier = Modifier.fillMaxWidth().height(SlideHeight.dp),
         ) { page ->
             val fill = Modifier.fillMaxSize()
@@ -118,13 +123,13 @@ private fun StatsSlide(history: List<HistoryEntity>, totalWords: Int, activeDays
     val c = LocalMsColors.current
     val stats = remember(history, totalWords, activeDays) { HomeStats.from(history, totalWords, activeDays) }
     SlideShell(modifier) {
-        Text("%,d".format(stats.totalWords), style = DisplayHero, color = c.turquoise)
-        Text("words dictated in total", color = c.textDim, fontSize = 14.sp)
+        Text("%,d".format(AppLocale.forNumbers(), stats.totalWords), style = DisplayHero, color = c.turquoise)
+        Text(stringResource(R.string.home_total), color = c.textDim, fontSize = 14.sp)
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Stat("Day streak", stats.streak.toString(), Modifier.weight(1f))
-            Stat("Today", "%,d words".format(stats.todayWords), Modifier.weight(1f))
-            Stat("Time saved", formatMinutes(stats.minutesSaved), Modifier.weight(1f))
+            Stat(stringResource(R.string.home_streak), stats.streak.toString(), Modifier.weight(1f))
+            Stat(stringResource(R.string.home_today), stringResource(R.string.home_words, "%,d".format(AppLocale.forNumbers(), stats.todayWords)), Modifier.weight(1f))
+            Stat(stringResource(R.string.home_saved), formatMinutes(stats.minutesSaved), Modifier.weight(1f))
         }
     }
 }
@@ -142,16 +147,17 @@ private fun Stat(label: String, value: String, modifier: Modifier) {
 private fun TipsSlide(modifier: Modifier) {
     val c = LocalMsColors.current
     SlideShell(modifier) {
-        Text("Tips", color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.home_tips), color = c.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(10.dp))
         TIPS.forEach {
-            Text("•  $it", color = c.textDim, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
+            Text("•  " + stringResource(it), color = c.textDim, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
         }
     }
 }
 
+@Composable
 private fun formatMinutes(min: Int): String =
-    if (min < 60) "$min min" else "%.1f h".format(min / 60f)
+    if (min < 60) stringResource(R.string.home_minutes, min) else stringResource(R.string.home_hours, "%.1f".format(AppLocale.forNumbers(), min / 60f))
 
 internal data class HomeStats(val totalWords: Int, val todayWords: Int, val streak: Int, val minutesSaved: Int) {
     companion object {

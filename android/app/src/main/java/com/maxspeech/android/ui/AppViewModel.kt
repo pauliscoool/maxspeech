@@ -1,5 +1,10 @@
 package com.maxspeech.android.ui
 
+import com.maxspeech.android.R
+import com.maxspeech.android.data.AppLocale
+import com.maxspeech.android.data.Opt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -176,12 +181,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun resetOverlayPosition() = viewModelScope.launch {
         ms.settings.setOverlayCenter(0.82f, 0.48f)
         ms.floatingMic.resetToDefault()
+        flash(AppLocale.text(R.string.mic_reset_done))
     }
 
     fun toggle(key: String, on: Boolean) = viewModelScope.launch {
         when (key) {
             "overlay" -> ms.settings.setOverlayEnabled(on)
-            "confirm" -> ms.settings.setOverlayConfirm(on)
             "enhance" -> ms.settings.setAiEnhance(on)
             "multi" -> {
                 ms.settings.setMultilingual(on)
@@ -192,7 +197,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
             }
-            "space" -> ms.settings.setTrailingSpace(on)
             "local" -> ms.settings.setUseLocalModel(
                 on && LocalModels.state.value.installed && PlanCalculator.from(ms.auth.current(), 0).tier.fastSpeech,
             )
@@ -230,14 +234,54 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Re-run the saved recording through speech-to-text and cleanup; the entry updates in place. */
     fun retranscribe(id: Long) = viewModelScope.launch {
-        toast.value = "Retranscribing…"
+        toast.value = AppLocale.text(R.string.retry_running)
         toast.value = ms.dictation.retranscribe(id).fold(
-            onSuccess = { "Retranscribed and copied" },
-            onFailure = { it.message ?: "Couldn't retranscribe" },
+            onSuccess = { AppLocale.text(R.string.retry_done) },
+            onFailure = { it.message ?: AppLocale.text(R.string.retry_failed) },
         )
-        val shown = toast.value
-        kotlinx.coroutines.delay(2500)
-        if (toast.value == shown) toast.value = null
+        flash(toast.value.orEmpty(), 2_500)
+    }
+
+    /** Short message at the bottom of the screen. */
+    private fun flash(text: String, ms: Long = 1_800) {
+        toast.value = text
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(ms)
+            if (toast.value == text) toast.value = null
+        }
+    }
+
+    fun setOpt(opt: Opt, value: String) = viewModelScope.launch {
+        ms.settings.setOpt(opt, value)
+        if (opt == Opt.KeepHistory || opt == Opt.KeepAudio) ms.dictation.applyRetention()
+    }
+
+    fun resetSettings() = viewModelScope.launch {
+        ms.settings.reset()
+        ms.floatingMic.resetToDefault()
+        flash(AppLocale.text(R.string.general_reset_done))
+    }
+
+    fun clearHistory() = viewModelScope.launch {
+        val now = System.currentTimeMillis()
+        ms.settings.setHistoryClearedAt(now)
+        ms.dictation.deleteHistoryBefore(now + 1)
+        flash(AppLocale.text(R.string.privacy_clear_done))
+    }
+
+    /** Writes every finished dictation, newest first, to the file the user picked. */
+    fun exportHistory(target: android.net.Uri) = viewModelScope.launch {
+        val rows = ms.db.historyDao().finished()
+        if (rows.isEmpty()) return@launch flash(AppLocale.text(R.string.privacy_export_empty))
+        val ok = withContext(Dispatchers.IO) {
+            runCatching {
+                val time = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.ROOT)
+                ms.contentResolver.openOutputStream(target, "wt")!!.bufferedWriter().use { out ->
+                    rows.forEach { out.write("${time.format(java.util.Date(it.createdAt))} · ${it.appName}\n${it.text}\n\n") }
+                }
+            }.isSuccess
+        }
+        flash(if (ok) AppLocale.text(R.string.privacy_export_done) else AppLocale.text(R.string.something_wrong))
     }
 
     fun toggleProfile(p: AppProfileEntity) = viewModelScope.launch {
@@ -287,7 +331,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         authError.value = null
         authInfo.value = null
         runCatching { ms.auth.signIn(email, password) }
-            .onFailure { authError.value = it.message ?: "Sign in failed" }
+            .onFailure { authError.value = it.message ?: AppLocale.text(R.string.auth_err_sign_in) }
         authBusy.value = false
     }
 
@@ -299,10 +343,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             .onSuccess { (_, confirm) ->
                 if (confirm) {
                     authInfo.value =
-                        "Check your email to confirm. The link opens the MaxSpeech website, then sign in here."
+                        AppLocale.text(R.string.auth_confirm_sent)
                 }
             }
-            .onFailure { authError.value = it.message ?: "Could not create account" }
+            .onFailure { authError.value = it.message ?: AppLocale.text(R.string.auth_err_create) }
         authBusy.value = false
     }
 
@@ -313,9 +357,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { ms.auth.requestPasswordReset(email) }
             .onSuccess {
                 authInfo.value =
-                    "Check your email. The reset link opens the MaxSpeech website, then sign in here."
+                    AppLocale.text(R.string.auth_reset_sent)
             }
-            .onFailure { authError.value = it.message ?: "Could not send reset email" }
+            .onFailure { authError.value = it.message ?: AppLocale.text(R.string.auth_err_reset) }
         authBusy.value = false
     }
 
@@ -353,11 +397,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun copied(text: String) {
-        toast.value = "Copied"
-        viewModelScope.launch {
-            kotlinx.coroutines.delay(1200)
-            if (toast.value == "Copied") toast.value = null
-        }
+        flash(AppLocale.text(R.string.copied), 1_200)
     }
 
     fun addSnippet(trigger: String, expansion: String) = viewModelScope.launch {

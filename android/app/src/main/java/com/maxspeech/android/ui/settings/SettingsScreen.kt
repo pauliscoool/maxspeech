@@ -1,592 +1,646 @@
 package com.maxspeech.android.ui.settings
 
+import android.app.Activity
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.AccessibilityNew
-import androidx.compose.material.icons.outlined.BatteryChargingFull
-import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.RestartAlt
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.maxspeech.android.MaxSpeechApp
+import com.maxspeech.android.R
+import com.maxspeech.android.data.AppLocale
 import com.maxspeech.android.data.AppSettings
-import com.maxspeech.android.data.AuthUser
 import com.maxspeech.android.data.LocalModels
-import com.maxspeech.android.data.PlanStatus
+import com.maxspeech.android.data.Opt
+import com.maxspeech.android.data.PlanTier
 import com.maxspeech.android.data.SttLanguages
 import com.maxspeech.android.data.UiTheme
-import com.maxspeech.android.ui.components.GlassChip
-import com.maxspeech.android.ui.components.GlassSurface
+import com.maxspeech.android.ui.AppViewModel
+import com.maxspeech.android.ui.UiState
+import com.maxspeech.android.ui.components.Ico
+import com.maxspeech.android.ui.components.MsIcon
+import com.maxspeech.android.ui.components.SlideNav
+import com.maxspeech.android.ui.components.SubPage
+import com.maxspeech.android.ui.plan.UsageCard
+import com.maxspeech.android.ui.theme.ACCENTS
 import com.maxspeech.android.ui.theme.DisplayLarge
 import com.maxspeech.android.ui.theme.LocalMsColors
 import com.maxspeech.android.ui.theme.msBackdrop
-import com.maxspeech.android.ui.theme.Orange
-import com.maxspeech.android.ui.theme.TitleSmall
-import com.maxspeech.android.ui.theme.Turquoise
 
-@OptIn(ExperimentalLayoutApi::class)
+enum class SettingsPage {
+    Main, Account, Language, Appearance, General, Dictation, SpeechLanguages, Mic, MicLook, Sound, Fast, Privacy, Permissions;
+
+    val parent: SettingsPage get() = if (this == MicLook) Mic else Main
+    val depth: Int get() = when (this) {
+        Main -> 0
+        MicLook -> 2
+        else -> 1
+    }
+}
+
 @Composable
 fun SettingsScreen(
-    settings: AppSettings,
-    user: AuthUser?,
-    plan: PlanStatus,
+    vm: AppViewModel,
+    state: UiState,
+    page: SettingsPage,
+    onPage: (SettingsPage) -> Unit,
     a11yOn: Boolean,
     overlayOn: Boolean,
-    onTheme: (UiTheme) -> Unit,
-    onSoundVolume: (Float) -> Unit,
-    onCleanupLevel: (String) -> Unit,
     onOpenPlan: () -> Unit,
-    onSoundVolumePreview: () -> Unit,
-    onResetMicPosition: () -> Unit,
-    onToggle: (String, Boolean) -> Unit,
-    onLanguage: (String) -> Unit,
-    onSignOut: () -> Unit,
     onOpenOverlaySettings: () -> Unit,
     onOpenA11ySettings: () -> Unit,
-    onOpenMicLook: () -> Unit,
-    signingOut: Boolean = false,
 ) {
+    val settings = state.settings
+    val back = { onPage(page.parent) }
+    val set: (Opt, String) -> Unit = { opt, value -> vm.setOpt(opt, value) }
+    SlideNav(page, { it.depth }, { it.parent }, back) { shown ->
+        when (shown) {
+            SettingsPage.Main -> MainPage(state, a11yOn && overlayOn, onPage)
+            SettingsPage.Account -> AccountPage(state, back, onOpenPlan, vm::signOut)
+            SettingsPage.Language -> AppLanguagePage(back)
+            SettingsPage.Appearance -> AppearancePage(settings, back, vm::setTheme, set)
+            SettingsPage.General -> GeneralPage(settings, back, set, vm::resetSettings)
+            SettingsPage.Dictation -> DictationPage(state, back, vm, set)
+            SettingsPage.SpeechLanguages -> SpeechLanguagesPage(state, back, vm)
+            SettingsPage.Mic -> MicPage(
+                settings, settings.overlayEnabled && overlayOn, back,
+                onShow = {
+                    vm.toggle("overlay", it)
+                    if (it && !overlayOn) onOpenOverlaySettings()
+                },
+                onLook = { onPage(SettingsPage.MicLook) },
+                onReset = vm::resetOverlayPosition,
+                set,
+            )
+            SettingsPage.MicLook -> MicLookScreen(
+                settings = settings,
+                onBack = back,
+                onSize = vm::setOverlaySize,
+                onAlpha = vm::setOverlayAlpha,
+                onWave = vm::setOverlayWaveScale,
+                onColor = vm::setOverlayMicColor,
+                onStyle = vm::setOverlayStyle,
+            )
+            SettingsPage.Sound -> SoundPage(settings, back, vm, set)
+            SettingsPage.Fast -> FastPage(state, back, vm, set)
+            SettingsPage.Privacy -> PrivacyPage(state, back, vm, set)
+            SettingsPage.Permissions -> PermissionsPage(a11yOn, overlayOn, back, onOpenOverlaySettings, onOpenA11ySettings)
+        }
+    }
+}
+
+@Composable
+private fun MainPage(state: UiState, ready: Boolean, onOpen: (SettingsPage) -> Unit) {
     val c = LocalMsColors.current
     val ctx = LocalContext.current
-    val multiOk = SttLanguages.multilingualAllowed(plan.tier)
-    val multiOn = multiOk && settings.multilingual
-    val danger = c.error
-    val setupReady = overlayOn && a11yOn
-    fun openBattery() {
-        runCatching {
-            ctx.startActivity(
-                Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+    val locale = LocalConfiguration.current.locales[0]
+    var seen by rememberSaveable { mutableStateOf(false) }
+    val play = remember { !seen }
+    LaunchedEffect(Unit) { seen = true }
+    val picked = remember { AppLocale.picked(ctx) }
+    var index = 0
+
+    @Composable
+    fun row(page: SettingsPage, icon: Ico, title: Int, subtitle: String, alert: Boolean = false) {
+        // Icons play one after the other down the list, the first time it opens.
+        val delay = if (play) 150 + minOf(index++, 8) * 60 else -1
+        MenuRow(icon, stringResource(title), subtitle, delay, if (alert) c.orange else c.turquoise) { onOpen(page) }
+    }
+    Column(
+        Modifier.fillMaxSize().msBackdrop(c).statusBarsPadding().verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Text(stringResource(R.string.tab_settings), style = DisplayLarge, color = c.text)
+        Card {
+            row(
+                SettingsPage.Account, Ico.User, R.string.set_account,
+                state.user?.username?.ifBlank { null } ?: stringResource(R.string.set_account_sub),
+            )
+        }
+        Card {
+            row(
+                SettingsPage.Language, Ico.Globe, R.string.set_language,
+                AppLocale.ALL.firstOrNull { it.first == picked }?.second ?: stringResource(R.string.set_language_phone),
+            )
+            row(SettingsPage.Appearance, Ico.Palette, R.string.set_appearance, stringResource(R.string.set_appearance_sub))
+            row(SettingsPage.General, Ico.Sliders, R.string.set_general, stringResource(R.string.set_general_sub))
+        }
+        Card {
+            row(SettingsPage.Dictation, Ico.Voice, R.string.set_dictation, stringResource(R.string.set_dictation_sub))
+            row(
+                SettingsPage.SpeechLanguages, Ico.Languages, R.string.set_speech_languages,
+                SttLanguages.ALL.filter { it.code in state.settings.languages }.joinToString(", ") { SttLanguages.nameIn(locale, it) },
+            )
+            row(SettingsPage.Fast, Ico.Bolt, R.string.set_fast, stringResource(R.string.set_fast_sub))
+        }
+        Card {
+            row(SettingsPage.Mic, Ico.Mic, R.string.set_mic, stringResource(R.string.set_mic_sub))
+            row(SettingsPage.Sound, Ico.Sound, R.string.set_sound, stringResource(R.string.set_sound_sub))
+        }
+        Card {
+            row(SettingsPage.Privacy, Ico.Shield, R.string.set_privacy, stringResource(R.string.set_privacy_sub))
+            row(
+                SettingsPage.Permissions, Ico.Access, R.string.set_permissions,
+                stringResource(if (ready) R.string.set_permissions_ready else R.string.set_permissions_needed),
+                alert = !ready,
             )
         }
     }
-    Column(
-        Modifier
-            .fillMaxSize()
-            .msBackdrop(c)
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
-            .padding(top = 12.dp, bottom = 120.dp),
-    ) {
-        Text("Settings", style = DisplayLarge, color = c.text)
-        Spacer(Modifier.height(18.dp))
+}
 
-        // 1 — Account
-        Section("Account")
-        GlassSurface(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text(user?.username.orEmpty(), color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                Text(user?.email.orEmpty(), color = c.textDim, fontSize = 13.sp)
+@Composable
+private fun Page(title: Int, onBack: () -> Unit, subtitle: String = "", content: @Composable ColumnScope.() -> Unit) {
+    SubPage(stringResource(title), subtitle, onBack, Modifier.verticalScroll(rememberScrollState())) {
+        content()
+        Spacer(Modifier.height(120.dp))
+    }
+}
+
+@Composable
+private fun AccountPage(state: UiState, onBack: () -> Unit, onOpenPlan: () -> Unit, onSignOut: () -> Unit) {
+    val c = LocalMsColors.current
+    Page(R.string.set_account, onBack) {
+        Card {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                Text(state.user?.username.orEmpty(), color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                Text(state.user?.email.orEmpty(), color = c.textDim, fontSize = 13.sp)
             }
         }
-        Spacer(Modifier.height(10.dp))
-        com.maxspeech.android.ui.plan.UsageCard(plan, onClick = onOpenPlan)
+        Spacer(Modifier.height(12.dp))
+        UsageCard(state.plan, onClick = onOpenPlan)
+        Spacer(Modifier.height(28.dp))
+        Card {
+            MenuRow(
+                Ico.LogOut,
+                stringResource(if (state.authBusy) R.string.account_logging_out else R.string.account_logout),
+                stringResource(R.string.account_logout_body),
+                tint = c.error, arrow = false, enabled = !state.authBusy, onClick = onSignOut,
+            )
+        }
+    }
+}
 
-        // 2 — Theme
-        Section("Theme")
-        GlassSurface(Modifier.fillMaxWidth()) {
+@Composable
+private fun AppearancePage(settings: AppSettings, onBack: () -> Unit, onTheme: (UiTheme) -> Unit, set: (Opt, String) -> Unit) {
+    val c = LocalMsColors.current
+    Page(R.string.set_appearance, onBack) {
+        Section(stringResource(R.string.look_theme))
+        Card {
             Row(
-                Modifier.padding(12.dp),
+                Modifier.height(IntrinsicSize.Min).padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ThemeCard("Dark", "Black glass", UiTheme.Dark, settings.theme, Modifier.weight(1f), onTheme)
-                ThemeCard("Gray", "Soft charcoal", UiTheme.Gray, settings.theme, Modifier.weight(1f), onTheme)
-                ThemeCard("Light", "Daylight", UiTheme.Light, settings.theme, Modifier.weight(1f), onTheme)
+                PickCard(R.string.theme_dark, R.string.theme_dark_sub, settings.theme == UiTheme.Dark, Modifier.weight(1f)) { onTheme(UiTheme.Dark) }
+                PickCard(R.string.theme_gray, R.string.theme_gray_sub, settings.theme == UiTheme.Gray, Modifier.weight(1f)) { onTheme(UiTheme.Gray) }
+                PickCard(R.string.theme_light, R.string.theme_light_sub, settings.theme == UiTheme.Light, Modifier.weight(1f)) { onTheme(UiTheme.Light) }
             }
+            OptToggle(settings, Opt.AutoTheme, stringResource(R.string.theme_auto), stringResource(R.string.theme_auto_sub), onSet = set)
         }
-
-        // 3 — Permissions (highest functional priority)
-        Section("Permissions")
-        GlassSurface(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    if (setupReady) {
-                        "Ready to dictate in other apps."
-                    } else {
-                        "Turn these on so MaxSpeech can show the mic and paste."
-                    },
-                    color = c.textDim,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                )
-                SettingsActionButton(
-                    icon = Icons.Outlined.Layers,
-                    title = "Display over other apps",
-                    subtitle = if (overlayOn) "Allowed — floating mic can appear" else "Required — tap to allow overlay",
-                    status = if (overlayOn) ActionStatus.Ready else ActionStatus.Needed,
-                    onClick = onOpenOverlaySettings,
-                )
-                SettingsActionButton(
-                    icon = Icons.Outlined.AccessibilityNew,
-                    title = "Accessibility",
-                    subtitle = if (a11yOn) {
-                        "On — paste into other apps works"
-                    } else {
-                        "Required — enable MaxSpeech in Accessibility"
-                    },
-                    status = if (a11yOn) ActionStatus.Ready else ActionStatus.Needed,
-                    onClick = onOpenA11ySettings,
-                )
-                SettingsActionButton(
-                    icon = Icons.Outlined.BatteryChargingFull,
-                    title = "Battery optimization",
-                    subtitle = "Keep MaxSpeech alive in the background",
-                    status = ActionStatus.Neutral,
-                    onClick = ::openBattery,
-                )
-                if (!a11yOn) {
-                    Text(
-                        "If Accessibility is locked for sideloaded apps: Settings → Apps → MaxSpeech → ⋮ → " +
-                            "Allow restricted settings. Don’t Clear cache or data.",
-                        color = c.textDim,
-                        fontSize = 11.sp,
-                        lineHeight = 15.sp,
-                        modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 4.dp, bottom = 2.dp),
-                    )
-                }
-            }
-        }
-
-        // 4 — Floating mic
-        Section("Floating mic")
-        GlassSurface(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                ToggleRow(
-                    "Floating capsule",
-                    "Show the mic bubble when a text field is focused.",
-                    overlayOn,
-                ) {
-                    onToggle("overlay", it)
-                    if (it) onOpenOverlaySettings()
-                }
-                ToggleRow(
-                    "Confirm before paste",
-                    "Review text before it goes into the field",
-                    settings.overlayConfirm,
-                ) {
-                    onToggle("confirm", it)
-                }
-                Spacer(Modifier.height(4.dp))
-                SettingsActionButton(
-                    icon = Icons.Outlined.Palette,
-                    title = "Mic look",
-                    subtitle = "Size, transparency, wave, color, style",
-                    status = ActionStatus.Neutral,
-                    onClick = onOpenMicLook,
-                )
-                SettingsActionButton(
-                    icon = Icons.Outlined.RestartAlt,
-                    title = "Reset mic position",
-                    subtitle = "Snap the floating bubble back to default",
-                    status = ActionStatus.Neutral,
-                    onClick = onResetMicPosition,
-                )
-            }
-        }
-
-        // 5 — Dictation
-        Section("Dictation")
-        GlassSurface(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                ToggleRow(
-                    "AI enhance",
-                    "Fix misheard words, fillers, self-corrections and lists",
-                    settings.aiEnhance,
-                ) { onToggle("enhance", it) }
-                if (settings.aiEnhance) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        val names = listOf(R.string.accent_cyan, R.string.accent_blue, R.string.accent_violet, R.string.accent_green, R.string.accent_pink, R.string.accent_amber)
+        val chosen = Opt.Accent.values.indexOf(settings[Opt.Accent])
+        Section(stringResource(R.string.accent_title))
+        Card {
+            Text(stringResource(names[chosen]), color = c.text, fontSize = 16.sp, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Opt.Accent.values.forEachIndexed { i, value ->
+                    val name = stringResource(names[i])
+                    val shade = ACCENTS.getValue(value).let { if (c.light) it.second else it.first }
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape)
+                            .selectable(i == chosen, role = Role.RadioButton) { set(Opt.Accent, value) }
+                            .semantics { contentDescription = name },
+                        Alignment.Center,
                     ) {
-                        listOf(
-                            Triple("light", "Light", "Fix words only"),
-                            Triple("medium", "Medium", "Default"),
-                            Triple("high", "High", "Polish phrasing"),
-                        ).forEach { (value, title, desc) ->
-                            val on = settings.cleanupLevel == value
-                            Column(
-                                Modifier
-                                    .weight(1f)
-                                    .background(
-                                        if (on) c.turquoise.copy(alpha = 0.16f) else c.bgSoft,
-                                        RoundedCornerShape(14.dp),
-                                    )
-                                    .clickable { onCleanupLevel(value) }
-                                    .padding(horizontal = 10.dp, vertical = 12.dp),
-                            ) {
-                                Text(title, color = if (on) c.turquoise else c.text, fontSize = 14.sp)
-                                Text(desc, color = c.textDim, fontSize = 11.sp)
-                            }
-                        }
+                        Box(
+                            Modifier.size(34.dp).clip(CircleShape).background(shade)
+                                .then(if (i == chosen) Modifier.border(2.dp, c.text, CircleShape) else Modifier),
+                            Alignment.Center,
+                        ) { if (i == chosen) MsIcon(Ico.Check, c.onAccent, Modifier.size(18.dp), enterDelay = 0) }
                     }
                 }
-                ToggleRow(
-                    "Trailing space",
-                    "Add a space after each insertion so you can keep typing",
-                    settings.trailingSpace,
-                ) { onToggle("space", it) }
-                ToggleRow(
-                    "Start / stop sound",
-                    "Click when dictation starts and stops",
-                    settings.soundCue,
-                ) { onToggle("sound", it) }
-                if (settings.soundCue) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("Volume", color = c.textDim, fontSize = 13.sp, modifier = Modifier.width(64.dp))
-                        Slider(
-                            value = settings.soundVolume,
-                            onValueChange = onSoundVolume,
-                            onValueChangeFinished = onSoundVolumePreview,
-                            modifier = Modifier.weight(1f),
-                            colors = SliderDefaults.colors(thumbColor = Turquoise, activeTrackColor = Turquoise),
-                        )
-                        Text("${(settings.soundVolume * 100).toInt()}%", color = c.textDim, fontSize = 13.sp, modifier = Modifier.width(44.dp).padding(start = 8.dp))
-                    }
-                }
-                ToggleRow(
-                    "Haptics",
-                    "Light vibration when a session starts",
-                    settings.haptics,
-                ) { onToggle("haptics", it) }
-                ToggleRow(
-                    "Multilingual",
-                    if (multiOk) {
-                        "Code-switch between languages in one dictation (pick up to 5). Off = one language."
-                    } else {
-                        "Pro and Max only. Free plan can use one language at a time."
+            }
+        }
+        Section(stringResource(R.string.text_size))
+        Card {
+            OptChoice(settings, Opt.TextSize, "", values = listOf("small", "normal", "large", "xlarge"), label = {
+                stringResource(
+                    when (it) {
+                        "small" -> R.string.size_small
+                        "large" -> R.string.size_large
+                        "xlarge" -> R.string.size_xlarge
+                        else -> R.string.size_normal
                     },
-                    multiOn,
-                    enabled = multiOk,
-                ) { onToggle("multi", it) }
-                Text(
-                    if (multiOn) "Languages (up to 5)" else "Language",
-                    color = c.text,
-                    modifier = Modifier.padding(top = 12.dp),
                 )
-                Text(
-                    if (multiOn) {
-                        "Code-switch mid-sentence. For clearest English-only dictation, turn Multilingual off and select English."
-                    } else {
-                        "Speech recognition language for live dictation."
+            }, onSet = set)
+        }
+        Section(stringResource(R.string.motion_title))
+        Card {
+            OptToggle(settings, Opt.PageMotion, stringResource(R.string.motion_pages), stringResource(R.string.motion_pages_sub), onSet = set)
+            OptToggle(settings, Opt.IconMotion, stringResource(R.string.motion_icons), stringResource(R.string.motion_icons_sub), onSet = set)
+        }
+    }
+}
+
+@Composable
+private fun GeneralPage(settings: AppSettings, onBack: () -> Unit, set: (Opt, String) -> Unit, onReset: () -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    Page(R.string.set_general, onBack) {
+        Card {
+            OptChoice(settings, Opt.StartPage, stringResource(R.string.general_start), label = {
+                stringResource(
+                    when (it) {
+                        "scratchpad" -> R.string.tool_scratchpad
+                        "insights" -> R.string.tool_insights
+                        "style" -> R.string.tab_style
+                        else -> R.string.tab_home
                     },
-                    color = c.textDim,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
                 )
-                LanguagePicker(
-                    selectedCodes = settings.languages,
-                    multilingual = multiOn,
-                    onToggle = onLanguage,
+            }, onSet = set)
+            OptChoice(settings, Opt.TimeFormat, stringResource(R.string.general_time), label = {
+                stringResource(
+                    when (it) {
+                        "12" -> R.string.time_12
+                        "24" -> R.string.time_24
+                        else -> R.string.time_auto
+                    },
                 )
+            }, onSet = set)
+            OptToggle(settings, Opt.AutoSlides, stringResource(R.string.general_slides), stringResource(R.string.general_slides_sub), onSet = set)
+            OptToggle(settings, Opt.AutoUpdate, stringResource(R.string.general_updates), stringResource(R.string.general_updates_sub), onSet = set)
+        }
+        Spacer(Modifier.height(28.dp))
+        Card {
+            MenuRow(
+                Ico.Reset, stringResource(R.string.general_reset), stringResource(R.string.general_reset_sub),
+                tint = LocalMsColors.current.error, arrow = false,
+            ) { confirm = true }
+        }
+    }
+    if (confirm) {
+        ConfirmDialog(
+            stringResource(R.string.general_reset_title), stringResource(R.string.general_reset_sub),
+            stringResource(R.string.general_reset_do), onReset,
+        ) { confirm = false }
+    }
+}
+
+@Composable
+private fun DictationPage(state: UiState, onBack: () -> Unit, vm: AppViewModel, set: (Opt, String) -> Unit) {
+    val settings = state.settings
+    Page(R.string.set_dictation, onBack) {
+        Card {
+            ToggleRow(stringResource(R.string.clean_title), stringResource(R.string.clean_sub), settings.aiEnhance) { vm.toggle("enhance", it) }
+            if (settings.aiEnhance) {
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    Modifier.height(IntrinsicSize.Min).padding(horizontal = 12.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Max recording", color = c.text)
-                        Text("Per recording on your plan. Fast Speech: 5 minutes.", color = c.textDim, fontSize = 12.sp)
-                    }
-                    Text("${plan.tier.maxTakeMs(local = false) / 60_000} min", color = c.turquoise, fontSize = 14.sp)
+                    val level = settings.cleanupLevel
+                    PickCard(R.string.clean_light, R.string.clean_light_sub, level == "light", Modifier.weight(1f)) { vm.setCleanupLevel("light") }
+                    PickCard(R.string.clean_medium, R.string.clean_medium_sub, level == "medium", Modifier.weight(1f)) { vm.setCleanupLevel("medium") }
+                    PickCard(R.string.clean_high, R.string.clean_high_sub, level == "high", Modifier.weight(1f)) { vm.setCleanupLevel("high") }
                 }
             }
+            OptToggle(settings, Opt.VoiceCommands, stringResource(R.string.dict_commands), stringResource(R.string.dict_commands_sub), onSet = set)
         }
+        Section(stringResource(R.string.dict_recording))
+        Card {
+            OptChoice(settings, Opt.SilenceStop, stringResource(R.string.dict_silence), stringResource(R.string.dict_silence_sub), label = {
+                if (it == "off") stringResource(R.string.off) else stringResource(R.string.seconds, it)
+            }, onSet = set)
+            OptChoice(
+                settings, Opt.TakeLimit, stringResource(R.string.dict_limit),
+                stringResource(R.string.dict_limit_sub, state.plan.tier.maxTakeMs(local = false) / 60_000),
+                label = { if (it == "plan") stringResource(R.string.dict_limit_plan) else stringResource(R.string.minutes, it) },
+                onSet = set,
+            )
+        }
+        Section(stringResource(R.string.dict_result))
+        Card {
+            OptToggle(settings, Opt.FinalPeriod, stringResource(R.string.dict_period), stringResource(R.string.dict_period_sub), onSet = set)
+            OptToggle(settings, Opt.AfterSpace, stringResource(R.string.dict_space), stringResource(R.string.dict_space_sub), onSet = set)
+            OptToggle(settings, Opt.AlsoCopy, stringResource(R.string.dict_copy), stringResource(R.string.dict_copy_sub), onSet = set)
+        }
+    }
+}
 
-        Section("Maximus Fast Speech")
-        LocalModelCard(settings.useLocalModel, plan.tier.fastSpeech) { onToggle("local", it) }
-
-        // 6 — Danger zone last
-        Text(
-            "Danger zone",
-            style = TitleSmall,
-            color = danger,
-            modifier = Modifier.padding(top = 28.dp, bottom = 8.dp),
-        )
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(danger.copy(alpha = 0.08f))
-                .border(1.dp, danger.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
-                .padding(16.dp),
+@Composable
+private fun SpeechLanguagesPage(state: UiState, onBack: () -> Unit, vm: AppViewModel) {
+    val allowed = SttLanguages.multilingualAllowed(state.plan.tier)
+    val multi = allowed && state.settings.multilingual
+    val locale = LocalConfiguration.current.locales[0]
+    val chosen = state.settings.languages
+    // Your languages first, but only as the page opens: rows must not jump away under the finger.
+    val rows = remember(locale) {
+        SttLanguages.ALL.map { LanguageRow(it.code, SttLanguages.nameIn(locale, it), it.label) }.sortedByDescending { it.code in chosen }
+    }
+    SubPage(stringResource(R.string.set_speech_languages), "", onBack) {
+        LanguageList(
+            rows = rows,
+            selected = { it in chosen },
+            enabled = { !multi || it in chosen || chosen.size < SttLanguages.MAX },
+            onPick = vm::toggleLanguage,
         ) {
-            Text("Log out", color = c.text, fontWeight = FontWeight.Medium)
+            Card {
+                ToggleRow(
+                    stringResource(R.string.lang_multi),
+                    stringResource(if (allowed) R.string.lang_multi_sub else R.string.lang_multi_locked),
+                    multi, allowed,
+                ) { vm.toggle("multi", it) }
+            }
+            Section(stringResource(if (multi) R.string.lang_many else R.string.lang_one))
             Text(
-                "Signs you out of MaxSpeech cloud and returns you to sign in.",
-                color = c.textDim,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
+                stringResource(if (multi) R.string.lang_many_sub else R.string.lang_one_sub),
+                color = LocalMsColors.current.textDim, fontSize = 13.sp,
             )
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(danger)
-                    .clickable(enabled = !signingOut, onClick = onSignOut)
-                    .padding(vertical = 13.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    if (signingOut) "Signing out…" else "Log out",
-                    color = Color.White,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp,
-                )
-            }
         }
-        Spacer(Modifier.height(24.dp))
     }
 }
 
-private enum class ActionStatus { Ready, Needed, Neutral }
+@Composable
+private fun AppLanguagePage(onBack: () -> Unit) {
+    val activity = LocalContext.current as? Activity ?: return
+    val locale = LocalConfiguration.current.locales[0]
+    val phone = stringResource(R.string.set_language_phone)
+    val picked = remember(locale) { AppLocale.picked(activity) }
+    val rows = remember(locale) {
+        listOf(LanguageRow("", phone, "")) + AppLocale.ALL.map { (code, own) ->
+            LanguageRow(code, own, SttLanguages.ALL.first { it.code == code }.let { SttLanguages.nameIn(locale, it) })
+        }
+    }
+    SubPage(stringResource(R.string.set_language), stringResource(R.string.set_language_sub), onBack) {
+        LanguageList(rows, selected = { it == picked }, enabled = { true }, onPick = { AppLocale.set(activity, it) }, showHint = true)
+    }
+}
 
 @Composable
-private fun SettingsActionButton(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    status: ActionStatus,
-    onClick: () -> Unit,
+private fun MicPage(
+    settings: AppSettings,
+    shown: Boolean,
+    onBack: () -> Unit,
+    onShow: (Boolean) -> Unit,
+    onLook: () -> Unit,
+    onReset: () -> Unit,
+    set: (Opt, String) -> Unit,
 ) {
-    val c = LocalMsColors.current
-    val statusTint = when (status) {
-        ActionStatus.Ready -> Turquoise
-        ActionStatus.Needed -> Orange
-        ActionStatus.Neutral -> c.textDim
-    }
-    val shape = RoundedCornerShape(16.dp)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(c.bgSoft)
-            .border(1.dp, c.hairline, shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(
-            Modifier
-                .size(42.dp)
-                .clip(CircleShape)
-                .background(c.surface),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = when (status) {
-                    ActionStatus.Ready -> Turquoise
-                    ActionStatus.Needed -> Orange
-                    ActionStatus.Neutral -> c.text
-                },
-                modifier = Modifier.size(22.dp),
-            )
+    Page(R.string.set_mic, onBack) {
+        Card {
+            ToggleRow(stringResource(R.string.mic_show), stringResource(R.string.mic_show_sub), shown, onChange = onShow)
+            OptChoice(settings, Opt.Snooze, stringResource(R.string.mic_snooze), stringResource(R.string.mic_snooze_sub), label = {
+                stringResource(R.string.minutes, it)
+            }, onSet = set)
         }
-        Column(Modifier.weight(1f)) {
-            Text(title, color = c.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text(
-                subtitle,
-                color = c.textDim,
-                fontSize = 12.sp,
-                lineHeight = 15.sp,
-                modifier = Modifier.padding(top = 2.dp),
-            )
+        Spacer(Modifier.height(14.dp))
+        Card {
+            MenuRow(Ico.Palette, stringResource(R.string.look_title), stringResource(R.string.mic_look_sub), onClick = onLook)
+            MenuRow(Ico.Reset, stringResource(R.string.mic_reset), stringResource(R.string.mic_reset_sub), arrow = false, onClick = onReset)
         }
-        when (status) {
-            ActionStatus.Ready -> {
-                Text(
-                    "On",
-                    color = Turquoise,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            ActionStatus.Needed -> {
-                Text(
-                    "Set up",
-                    color = Orange,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            ActionStatus.Neutral -> Unit
-        }
-        Icon(
-            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = statusTint,
-            modifier = Modifier.size(22.dp),
-        )
     }
 }
 
 @Composable
-private fun ThemeCard(
-    title: String,
-    desc: String,
-    value: UiTheme,
-    selected: UiTheme,
-    modifier: Modifier,
-    onTheme: (UiTheme) -> Unit,
-) {
+private fun SoundPage(settings: AppSettings, onBack: () -> Unit, vm: AppViewModel, set: (Opt, String) -> Unit) {
     val c = LocalMsColors.current
-    val on = selected == value
-    Column(
-        modifier
-            .background(if (on) c.turquoise.copy(alpha = 0.16f) else c.bgSoft, RoundedCornerShape(16.dp))
-            .clickable { onTheme(value) }
-            .padding(12.dp),
-    ) {
-        Text(title, color = if (on) c.turquoise else c.text, fontSize = 14.sp)
-        Text(desc, color = c.textDim, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+    Page(R.string.set_sound, onBack) {
+        Card {
+            ToggleRow(stringResource(R.string.sound_title), stringResource(R.string.sound_sub), settings.soundCue) { vm.toggle("sound", it) }
+            if (settings.soundCue) {
+                val volume = stringResource(R.string.sound_volume)
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(volume, color = c.text, fontSize = 16.sp)
+                    Slider(
+                        value = settings.soundVolume,
+                        onValueChange = vm::setSoundVolume,
+                        onValueChangeFinished = vm::previewSound,
+                        modifier = Modifier.weight(1f).padding(horizontal = 12.dp).semantics { contentDescription = volume },
+                        colors = SliderDefaults.colors(thumbColor = c.turquoise, activeTrackColor = c.turquoise),
+                    )
+                    Text("${(settings.soundVolume * 100).toInt()}%", color = c.textDim, fontSize = 13.sp, modifier = Modifier.widthIn(min = 36.dp))
+                }
+                OptChoice(settings, Opt.SoundWhen, stringResource(R.string.sound_when), label = {
+                    stringResource(
+                        when (it) {
+                            "start" -> R.string.sound_start
+                            "stop" -> R.string.sound_stop
+                            else -> R.string.sound_both
+                        },
+                    )
+                }, onSet = set)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Card {
+            ToggleRow(stringResource(R.string.haptic_title), stringResource(R.string.haptic_sub), settings.haptics) { vm.toggle("haptics", it) }
+            if (settings.haptics) {
+                OptChoice(settings, Opt.HapticStrength, stringResource(R.string.haptic_strength), label = {
+                    stringResource(
+                        when (it) {
+                            "medium" -> R.string.haptic_medium
+                            "strong" -> R.string.haptic_strong
+                            else -> R.string.haptic_light
+                        },
+                    )
+                }, onSet = set)
+            }
+        }
     }
 }
 
-/** Optional on-device speech + cleanup: size before download, progress, delete; cloud stays the fallback. */
+/** On-device speech: size before download, progress, delete. The cloud stays the fallback. */
 @Composable
-private fun LocalModelCard(useLocal: Boolean, paid: Boolean, onToggle: (Boolean) -> Unit) {
+private fun FastPage(state: UiState, onBack: () -> Unit, vm: AppViewModel, set: (Opt, String) -> Unit) {
     val c = LocalMsColors.current
     val ctx = LocalContext.current
+    val settings = state.settings
+    val paid = state.plan.tier.fastSpeech
     val st by LocalModels.state.collectAsState()
     LaunchedEffect(Unit) { LocalModels.refresh(ctx) }
     val mb = { b: Long -> "${b / 1_000_000} MB" }
     val total = LocalModels.totalBytes
-    GlassSurface(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp)) {
+    val usable = paid && st.installed
+    Page(R.string.set_fast, onBack) {
+        Card {
             ToggleRow(
-                "Use Maximus Fast Speech",
-                when {
-                    !paid -> "Included with any paid plan: dictate on this phone, even without internet."
-                    st.installed -> "Transcribe on this phone instead of the cloud. In airplane mode or with no signal it's used automatically, even with this off."
-                    else -> "Download Maximus Fast Speech below to dictate without internet."
-                },
-                paid && useLocal && st.installed,
-                enabled = paid && st.installed,
-                onChange = onToggle,
-            )
-            Text("Model files · ${mb(total)}", color = c.text, modifier = Modifier.padding(start = 6.dp, top = 10.dp))
-            Text(
-                "English and 24 European languages (including Russian, Ukrainian and Bulgarian). Your dictionary, snippets and style still apply. Other languages keep using the cloud. Checked before use. Use Wi-Fi.",
-                color = c.textDim,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(start = 6.dp, top = 2.dp, bottom = 10.dp),
-            )
-            if (st.downloading) {
-                LinearProgressIndicator(
-                    progress = { (st.done.toFloat() / total).coerceIn(0f, 1f) },
-                    color = Turquoise,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                stringResource(R.string.fast_use),
+                stringResource(
+                    when {
+                        !paid -> R.string.fast_locked
+                        st.installed -> R.string.fast_ready
+                        else -> R.string.fast_missing
+                    },
+                ),
+                usable && settings.useLocalModel,
+                enabled = usable,
+            ) { vm.toggle("local", it) }
+            OptToggle(settings, Opt.OfflineAuto, stringResource(R.string.fast_offline), stringResource(R.string.fast_offline_sub), usable, set)
+            OptToggle(settings, Opt.WifiOnly, stringResource(R.string.fast_wifi), stringResource(R.string.fast_wifi_sub), paid, set)
+        }
+        Spacer(Modifier.height(14.dp))
+        Card {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text(stringResource(R.string.fast_files, mb(total)), color = c.text, fontSize = 16.sp)
+                Text(
+                    stringResource(R.string.fast_body), color = c.textDim, fontSize = 13.sp, lineHeight = 18.sp,
+                    modifier = Modifier.padding(top = 2.dp),
                 )
-                Text("${mb(st.done)} / ${mb(total)}", color = c.textDim, fontSize = 12.sp, modifier = Modifier.padding(6.dp))
+                if (st.downloading) {
+                    LinearProgressIndicator(
+                        progress = { (st.done.toFloat() / total).coerceIn(0f, 1f) },
+                        color = c.turquoise,
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    )
+                    Text("${mb(st.done)} / ${mb(total)}", color = c.textDim, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                }
+                st.error?.let { Text(it, color = c.orange, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
             }
-            val label = when {
-                st.downloading -> "Cancel"
-                st.installed -> "Delete (${mb(total)})"
-                st.installedBytes > 0 -> "Resume download (${mb(total - st.installedBytes)} left)"
-                else -> "Download (${mb(total)})"
+            when {
+                st.downloading -> MenuRow(Ico.Close, stringResource(R.string.cancel), "${mb(st.done)} / ${mb(total)}", arrow = false) { LocalModels.cancel() }
+                st.installed -> MenuRow(Ico.Trash, stringResource(R.string.fast_delete, mb(total)), stringResource(R.string.fast_delete_sub), tint = c.error, arrow = false) {
+                    vm.toggle("local", false)
+                    LocalModels.delete(ctx)
+                }
+                paid -> MenuRow(
+                    Ico.Download,
+                    if (st.installedBytes > 0) stringResource(R.string.fast_resume, mb(total - st.installedBytes)) else stringResource(R.string.fast_download, mb(total)),
+                    stringResource(R.string.set_fast_sub),
+                    arrow = false,
+                ) { LocalModels.download(ctx, MaxSpeechApp.instance.appScope, settings.isOn(Opt.WifiOnly)) }
             }
-            if (paid || st.installed || st.downloading) Box(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(c.bgSoft)
-                    .border(1.dp, c.hairline, RoundedCornerShape(28.dp))
-                    .clickable {
-                        when {
-                            st.downloading -> LocalModels.cancel()
-                            st.installed -> {
-                                onToggle(false)
-                                LocalModels.delete(ctx)
-                            }
-                            else -> LocalModels.download(ctx, com.maxspeech.android.MaxSpeechApp.instance.appScope)
-                        }
-                    }
-                    .padding(vertical = 13.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(label, color = if (st.installed && !st.downloading) c.error else Turquoise, fontWeight = FontWeight.SemiBold)
-            }
-            st.error?.let { Text(it, color = Orange, fontSize = 12.sp, modifier = Modifier.padding(6.dp)) }
         }
     }
 }
 
 @Composable
-private fun Section(title: String) {
-    Text(
-        title,
-        style = TitleSmall,
-        color = LocalMsColors.current.textDim,
-        modifier = Modifier.padding(top = 22.dp, bottom = 8.dp),
-    )
+private fun PrivacyPage(state: UiState, onBack: () -> Unit, vm: AppViewModel, set: (Opt, String) -> Unit) {
+    val settings = state.settings
+    var keepDays by remember { mutableStateOf<String?>(null) }
+    var clear by remember { mutableStateOf(false) }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { it?.let(vm::exportHistory) }
+    Page(R.string.set_privacy, onBack) {
+        Section(stringResource(R.string.privacy_history))
+        Card {
+            OptToggle(settings, Opt.SaveHistory, stringResource(R.string.privacy_save), stringResource(R.string.privacy_save_sub), onSet = set)
+            OptChoice(settings, Opt.KeepHistory, stringResource(R.string.privacy_keep), label = {
+                if (it == "forever") stringResource(R.string.keep_forever) else stringResource(R.string.days, it)
+            }, onSet = { opt, value -> if (value == "forever" || value == settings[opt]) set(opt, value) else keepDays = value })
+            OptToggle(settings, Opt.KeepAudio, stringResource(R.string.privacy_audio), stringResource(R.string.privacy_audio_sub), onSet = set)
+            OptToggle(
+                settings, Opt.SyncHistory, stringResource(R.string.privacy_sync), stringResource(R.string.privacy_sync_sub),
+                enabled = state.plan.tier == PlanTier.Max, onSet = set,
+            )
+            OptToggle(settings, Opt.BlockShots, stringResource(R.string.privacy_shots), stringResource(R.string.privacy_shots_sub), onSet = set)
+        }
+        Section(stringResource(R.string.privacy_data))
+        Card {
+            MenuRow(Ico.Share, stringResource(R.string.privacy_export), stringResource(R.string.privacy_export_sub), arrow = false) {
+                save.launch("maxspeech-history.txt")
+            }
+            MenuRow(
+                Ico.Trash, stringResource(R.string.privacy_clear), stringResource(R.string.privacy_clear_sub),
+                tint = LocalMsColors.current.error, arrow = false,
+            ) { clear = true }
+        }
+    }
+    keepDays?.let { days ->
+        ConfirmDialog(
+            stringResource(R.string.privacy_keep_title), stringResource(R.string.privacy_keep_body, days), stringResource(R.string.delete),
+            onConfirm = { set(Opt.KeepHistory, days) },
+        ) { keepDays = null }
+    }
+    if (clear) {
+        ConfirmDialog(
+            stringResource(R.string.privacy_clear_title), stringResource(R.string.privacy_clear_body), stringResource(R.string.delete),
+            onConfirm = { vm.clearHistory() },
+        ) { clear = false }
+    }
 }
 
 @Composable
-private fun ToggleRow(
-    title: String,
-    desc: String,
-    checked: Boolean,
-    enabled: Boolean = true,
-    onChange: (Boolean) -> Unit,
-) {
+private fun PermissionsPage(a11yOn: Boolean, overlayOn: Boolean, onBack: () -> Unit, onOverlay: () -> Unit, onA11y: () -> Unit) {
     val c = LocalMsColors.current
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title, color = c.text)
-            Text(desc, color = c.textDim, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+    val ctx = LocalContext.current
+
+    @Composable
+    fun row(icon: Ico, title: Int, on: Boolean, yes: Int, no: Int, open: () -> Unit) = MenuRow(
+        icon, stringResource(title), stringResource(if (on) yes else no),
+        tint = if (on) c.turquoise else c.orange,
+        status = stringResource(if (on) R.string.on else R.string.perm_setup),
+        onClick = open,
+    )
+    Page(R.string.set_permissions, onBack, stringResource(R.string.perm_body)) {
+        Card {
+            row(Ico.Layers, R.string.perm_overlay, overlayOn, R.string.perm_overlay_on, R.string.perm_overlay_off, onOverlay)
+            row(Ico.Access, R.string.perm_a11y, a11yOn, R.string.perm_a11y_on, R.string.perm_a11y_off, onA11y)
+            MenuRow(Ico.Battery, stringResource(R.string.perm_battery), stringResource(R.string.perm_battery_sub)) {
+                runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+            }
         }
-        Switch(
-            checked = checked,
-            onCheckedChange = onChange,
-            enabled = enabled,
-            colors = SwitchDefaults.colors(checkedTrackColor = Turquoise),
-        )
+        if (!a11yOn) {
+            Text(
+                stringResource(R.string.perm_restricted), color = c.textDim, fontSize = 13.sp, lineHeight = 18.sp,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 12.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun PickCard(title: Int, desc: Int, on: Boolean, modifier: Modifier, onPick: () -> Unit) {
+    val c = LocalMsColors.current
+    Column(
+        modifier
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (on) c.turquoise.copy(alpha = 0.16f) else c.bgSoft)
+            .selectable(on, role = Role.RadioButton, onClick = onPick)
+            .padding(12.dp),
+    ) {
+        Text(stringResource(title), color = if (on) c.turquoise else c.text, fontSize = 14.sp)
+        Text(stringResource(desc), color = c.textDim, fontSize = 12.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 4.dp))
     }
 }

@@ -1,5 +1,11 @@
 package com.maxspeech.android.ui.overlay
 
+import com.maxspeech.android.R
+import androidx.compose.ui.res.stringResource
+import com.maxspeech.android.ui.components.Ico
+import com.maxspeech.android.ui.components.MsIcon
+import com.maxspeech.android.ui.components.pressable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.SizeTransform
@@ -29,11 +35,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -72,7 +73,6 @@ import com.maxspeech.android.ui.components.DesktopBarWidth
 import com.maxspeech.android.ui.components.WindowsWaveform
 import com.maxspeech.android.ui.theme.LocalMsColors
 import com.maxspeech.android.ui.theme.Orange
-import com.maxspeech.android.ui.theme.Turquoise
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Idle mic disc — ~5% larger than prior 51dp. */
@@ -92,7 +92,7 @@ fun OverlayCapsule(
     ui: DictationUi,
     sizeScale: Float,
     surfaceAlpha: Float,
-    micColor: Color = Turquoise,
+    micColor: Color = LocalMsColors.current.turquoise,
     waveScale: Float = 1f,
     onHoldStart: () -> Unit,
     onHoldEnd: () -> Unit,
@@ -182,6 +182,7 @@ fun OverlayCapsule(
                     horizontalArrangement = Arrangement.spacedBy(8.dp * scale),
                 ) {
                     if (showRetryChip) {
+                        val retryLabel = stringResource(R.string.mic_retry)
                         Box(
                             Modifier
                                 .height(BaseMic * scale * 0.72f)
@@ -189,11 +190,11 @@ fun OverlayCapsule(
                                 .background(Orange, RoundedCornerShape(percent = 50))
                                 .clickable(onClick = onRetry)
                                 .padding(horizontal = 14.dp * scale)
-                                .semantics { contentDescription = "Retry dictation" },
+                                .semantics { contentDescription = retryLabel },
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = "Retry",
+                                text = stringResource(R.string.retry),
                                 color = Color.White,
                                 fontSize = (13 * scale).sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -249,6 +250,10 @@ private fun ListeningControls(
 ) {
     val c = LocalMsColors.current
     val btn = SideBtn * sizeScale
+    val closePress = remember { MutableInteractionSource() }
+    val donePress = remember { MutableInteractionSource() }
+    val cancelLabel = stringResource(R.string.mic_cancel)
+    val doneLabel = stringResource(if (phase == DictationPhase.Confirm) R.string.mic_confirm else R.string.mic_finish)
     val barW = DesktopBarWidth * sizeScale
     val barGap = DesktopBarGap * sizeScale
     val waveH = DesktopBarMaxH * sizeScale * waveScale.coerceIn(0.55f, 1.55f)
@@ -259,8 +264,8 @@ private fun ListeningControls(
     )
     val checkBg = when (phase) {
         DictationPhase.Confirm -> Orange
-        DictationPhase.Processing -> Turquoise.copy(alpha = 0.45f)
-        else -> Turquoise
+        DictationPhase.Processing -> c.turquoise.copy(alpha = 0.45f)
+        else -> c.turquoise
     }
     var moving by remember { mutableStateOf(false) }
 
@@ -274,16 +279,11 @@ private fun ListeningControls(
                 .size(btn)
                 .clip(CircleShape)
                 .background(Orange, CircleShape)
-                .clickable(onClick = onCancel)
-                .semantics { contentDescription = "Cancel dictation" },
+                .pressable(closePress, onClick = onCancel)
+                .semantics { contentDescription = cancelLabel },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                Icons.Filled.Close,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(btn * 0.45f),
-            )
+            MsIcon(Ico.Close, Color.White, Modifier.size(btn * 0.45f), press = closePress)
         }
 
         Box(
@@ -293,7 +293,7 @@ private fun ListeningControls(
                 .background(pillBg, pillShape)
                 .border(
                     1.dp,
-                    if (moving) Turquoise.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.9f),
+                    if (moving) c.turquoise.copy(alpha = 0.55f) else Color.Black.copy(alpha = 0.9f),
                     pillShape,
                 )
                 .padding(horizontal = WavePadH * sizeScale, vertical = WavePadV * sizeScale)
@@ -325,26 +325,17 @@ private fun ListeningControls(
                 .background(checkBg, CircleShape)
                 .then(
                     if (phase == DictationPhase.Listening || phase == DictationPhase.Confirm) {
-                        Modifier.clickable(onClick = onProceed)
+                        Modifier.pressable(donePress, onClick = onProceed)
                     } else {
                         Modifier
                     },
                 )
                 .semantics {
-                    contentDescription = if (phase == DictationPhase.Confirm) {
-                        "Confirm dictation"
-                    } else {
-                        "Finish dictation"
-                    }
+                    contentDescription = doneLabel
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                Icons.Filled.Check,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(btn * 0.45f),
-            )
+            MsIcon(Ico.Check, Color.White, Modifier.size(btn * 0.45f), press = donePress)
         }
     }
 }
@@ -363,9 +354,11 @@ fun FloatingMicBubble(
     onDragEnd: () -> Unit = {},
     onDismissArmed: (Boolean) -> Unit = {},
     errorRing: Boolean = false,
-    micColor: Color = Turquoise,
+    micColor: Color = LocalMsColors.current.turquoise,
     modifier: Modifier = Modifier,
 ) {
+    val c = LocalMsColors.current
+    val micLabel = stringResource(R.string.mic_tap_hold)
     var pressing by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
     val pressAlpha by animateFloatAsState(
@@ -379,10 +372,10 @@ fun FloatingMicBubble(
     )
     val ring by animateColorAsState(
         targetValue = when {
-            talking -> Turquoise
-            moving -> Turquoise.copy(alpha = 0.7f)
+            talking -> c.turquoise
+            moving -> c.turquoise.copy(alpha = 0.7f)
             errorRing -> Orange.copy(alpha = 0.85f)
-            pressing -> Turquoise.copy(alpha = 0.55f)
+            pressing -> c.turquoise.copy(alpha = 0.55f)
             else -> Color.White.copy(alpha = 0.10f)
         },
         animationSpec = tween(120),
@@ -420,7 +413,7 @@ fun FloatingMicBubble(
                 onPressing = { pressing = it },
                 onMoving = { moving = it },
             )
-            .semantics { contentDescription = "Tap to dictate, or hold to talk" },
+            .semantics { contentDescription = micLabel },
         contentAlignment = Alignment.Center,
     ) {
         if (talking && levels.isNotEmpty()) {
@@ -433,12 +426,7 @@ fun FloatingMicBubble(
                 modifier = Modifier.height(size * 0.42f).width(size * 0.55f),
             )
         } else {
-            Icon(
-                Icons.Filled.Mic,
-                contentDescription = null,
-                tint = micColor,
-                modifier = Modifier.size(size * 0.42f),
-            )
+            MsIcon(Ico.MicSolid, micColor, Modifier.size(size * 0.42f), active = pressing)
         }
     }
 }

@@ -1,5 +1,15 @@
 package com.maxspeech.android.ui.tools
 
+import com.maxspeech.android.R
+import com.maxspeech.android.data.AppLocale
+import androidx.compose.ui.res.stringResource
+import com.maxspeech.android.ui.components.Ico
+import com.maxspeech.android.ui.components.MsIcon
+import com.maxspeech.android.ui.components.pressable
+import com.maxspeech.android.ui.components.SubPage
+import androidx.annotation.StringRes
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.text.TextAutoSize
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,13 +34,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.EditNote
-import androidx.compose.material.icons.outlined.Insights
-import androidx.compose.material.icons.outlined.RecordVoiceOver
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -69,10 +72,10 @@ import com.maxspeech.android.ui.theme.LocalMsColors
 import com.maxspeech.android.ui.theme.msBackdrop
 
 /** Desktop pages opened from Home. */
-enum class Tool(val label: String, val icon: ImageVector) {
-    Insights("Insights", Icons.Outlined.Insights),
-    Commands("Commands", Icons.Outlined.RecordVoiceOver),
-    Scratchpad("Scratchpad", Icons.Outlined.EditNote),
+enum class Tool(@StringRes val label: Int, val icon: Ico) {
+    Insights(R.string.tool_insights, Ico.Chart),
+    Commands(R.string.tool_commands, Ico.Voice),
+    Scratchpad(R.string.tool_scratchpad, Ico.Note),
 }
 
 @Composable
@@ -80,42 +83,23 @@ fun ToolRow(onOpen: (Tool) -> Unit, modifier: Modifier = Modifier) {
     val c = LocalMsColors.current
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Tool.entries.forEach { tool ->
+            val press = remember { MutableInteractionSource() }
             SurfaceCard(Modifier.weight(1f)) {
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .clickable(role = Role.Button) { onOpen(tool) }
+                        .pressable(press) { onOpen(tool) }
                         .padding(horizontal = 6.dp, vertical = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Icon(tool.icon, contentDescription = null, tint = c.turquoise, modifier = Modifier.size(22.dp))
-                    Text(tool.label, color = c.text, fontSize = 13.sp, maxLines = 1)
+                    MsIcon(tool.icon, c.turquoise, press = press)
+                    Text(
+                        stringResource(tool.label), color = c.text, maxLines = 1, softWrap = false,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 13.sp, stepSize = 0.5.sp),
+                    )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ToolPage(
-    title: String,
-    subtitle: String,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val c = LocalMsColors.current
-    Column(Modifier.fillMaxSize().msBackdrop(c).statusBarsPadding()) {
-        Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = c.text)
-            }
-            Text(title, style = DisplayLarge, color = c.text)
-        }
-        Column(modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-            Text(subtitle, color = c.textDim, fontSize = 14.sp, modifier = Modifier.padding(bottom = 16.dp))
-            content()
         }
     }
 }
@@ -130,17 +114,17 @@ fun InsightsScreen(
     onBack: () -> Unit,
 ) {
     val c = LocalMsColors.current
-    ToolPage("Insights", "Your dictation rhythm at a glance.", onBack, Modifier.verticalScroll(rememberScrollState())) {
+    SubPage(stringResource(R.string.tool_insights), stringResource(R.string.insights_body), onBack, Modifier.verticalScroll(rememberScrollState())) {
         UsageCard(plan, Modifier.fillMaxWidth(), onClick = onOpenPlan)
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            InsightCard("Words dictated", totals.words, "All time", c.turquoise, Modifier.weight(1f))
-            InsightCard("Dictations", totals.entries, "Sessions saved", c.orange, Modifier.weight(1f))
+            InsightCard(stringResource(R.string.insights_words), totals.words, stringResource(R.string.insights_words_hint), c.turquoise, Modifier.weight(1f))
+            InsightCard(stringResource(R.string.insights_count), totals.entries, stringResource(R.string.insights_count_hint), c.orange, Modifier.weight(1f))
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            InsightCard("Active days", activeDays, "Days with activity", c.turquoise, Modifier.weight(1f))
-            InsightCard("Day streak", streak, "Days in a row", c.orange, Modifier.weight(1f))
+            InsightCard(stringResource(R.string.insights_days), activeDays, stringResource(R.string.insights_days_hint), c.turquoise, Modifier.weight(1f))
+            InsightCard(stringResource(R.string.home_streak), streak, stringResource(R.string.insights_streak_hint), c.orange, Modifier.weight(1f))
         }
         Spacer(Modifier.height(120.dp))
     }
@@ -152,7 +136,7 @@ private fun InsightCard(title: String, value: Int, hint: String, accent: Color, 
     SurfaceCard(modifier) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, color = c.textDim, fontSize = 13.sp)
-            Text("%,d".format(value), color = accent, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text("%,d".format(AppLocale.forNumbers(), value), color = accent, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
             Text(hint, color = c.textDim, fontSize = 12.sp)
         }
     }
@@ -160,25 +144,25 @@ private fun InsightCard(title: String, value: Int, hint: String, accent: Color, 
 
 /** Same list as the desktop Transforms page; every phrase is checked against VoiceCommands in a test. */
 internal val COMMANDS = listOf(
-    "make it formal" to "Rewrites the last dictation in a professional tone",
-    "make it shorter" to "Cuts the last dictation down to its key points",
-    "make it casual" to "Loosens the tone for chat apps",
-    "bullet that" to "Turns the last dictation into a bulleted list",
-    "fix grammar" to "Corrects spelling, grammar and punctuation only. The wording stays yours",
-    "summarize that" to "Boils the last dictation down to one or two sentences",
-    "make it an email" to "Formats it as a short email with a greeting and sign-off",
-    "translate to Spanish" to "Translates it. Other languages work too, like French or Japanese",
-    "all caps" to "Makes the last dictation uppercase. Say “all lowercase” to flip it back",
-    "scratch that" to "Deletes the last dictation",
-    "new line" to "Adds a line break. “New paragraph” adds a blank line",
+    "make it formal" to R.string.command_formal,
+    "make it shorter" to R.string.command_shorter,
+    "make it casual" to R.string.command_casual,
+    "bullet that" to R.string.command_bullets,
+    "fix grammar" to R.string.command_grammar,
+    "summarize that" to R.string.command_summary,
+    "make it an email" to R.string.command_email,
+    "translate to Spanish" to R.string.command_translate,
+    "all caps" to R.string.command_caps,
+    "scratch that" to R.string.command_scratch,
+    "new line" to R.string.command_line,
 )
 
 @Composable
 fun CommandsScreen(onBack: () -> Unit) {
     val c = LocalMsColors.current
-    ToolPage(
-        "Voice commands",
-        "Dictate first, then say one of these on its own. MaxSpeech edits what it just typed.",
+    SubPage(
+        stringResource(R.string.commands_title),
+        stringResource(R.string.commands_body),
         onBack,
         Modifier.verticalScroll(rememberScrollState()),
     ) {
@@ -186,13 +170,12 @@ fun CommandsScreen(onBack: () -> Unit) {
             SurfaceCard(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("“$say”", color = c.turquoise, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                    Text(does, color = c.textDim, fontSize = 13.sp, lineHeight = 18.sp)
+                    Text(stringResource(does), color = c.textDim, fontSize = 13.sp, lineHeight = 18.sp)
                 }
             }
         }
         Text(
-            "Also works: make it longer, clearer, more polite, more direct or more confident, or “rewrite as” plus a " +
-                "short instruction. A longer sentence that starts the same way is typed as normal dictation.",
+            stringResource(R.string.commands_more),
             color = c.textDim,
             fontSize = 13.sp,
             lineHeight = 18.sp,
@@ -250,7 +233,7 @@ fun ScratchpadScreen(
         }
     }
 
-    ToolPage("Scratchpad", "A quiet place to dump thoughts. Saved on this phone.", onBack, Modifier.imePadding()) {
+    SubPage(stringResource(R.string.tool_scratchpad), stringResource(R.string.scratch_body), onBack, Modifier.imePadding()) {
         GlassSurface(Modifier.fillMaxWidth().weight(1f)) {
             BasicTextField(
                 value = field,
@@ -260,7 +243,7 @@ fun ScratchpadScreen(
                 modifier = Modifier.fillMaxSize().padding(16.dp),
                 decorationBox = { inner ->
                     Box {
-                        if (field.text.isEmpty()) Text("Start typing or dictating…", color = c.textDim, fontSize = 16.sp)
+                        if (field.text.isEmpty()) Text(stringResource(R.string.scratch_hint), color = c.textDim, fontSize = 16.sp)
                         inner()
                     }
                 },
@@ -273,16 +256,16 @@ fun ScratchpadScreen(
         ) {
             Text(
                 when {
-                    !mine -> "${field.text.split(Regex("\\s+")).count { it.isNotEmpty() }} words"
-                    dictation.phase == DictationPhase.Processing -> "Writing it down…"
-                    else -> "Listening…"
+                    !mine -> stringResource(R.string.home_words, field.text.split(Regex("\\s+")).count { it.isNotEmpty() })
+                    dictation.phase == DictationPhase.Processing -> stringResource(R.string.scratch_writing)
+                    else -> stringResource(R.string.scratch_listening)
                 },
                 color = c.textDim,
                 fontSize = 13.sp,
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = { onCopy(field.text) }, enabled = field.text.isNotEmpty()) {
-                Text("Copy all", color = if (field.text.isEmpty()) c.textDim else c.turquoise, fontSize = 14.sp)
+                Text(stringResource(R.string.scratch_copy), color = if (field.text.isEmpty()) c.textDim else c.turquoise, fontSize = 14.sp)
             }
             DictateFab(
                 phase = if (mine) dictation.phase else DictationPhase.Idle,

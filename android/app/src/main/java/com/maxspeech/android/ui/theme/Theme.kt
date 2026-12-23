@@ -17,7 +17,15 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import com.maxspeech.android.data.AppSettings
+import com.maxspeech.android.data.Opt
 import com.maxspeech.android.data.UiTheme
+import com.maxspeech.android.ui.components.LocalMotion
+import com.maxspeech.android.ui.components.MotionPrefs
+import java.util.Locale
 
 /** The single accent (cyan-400). Name kept so every screen picks it up. */
 val Turquoise = Color(0xFF22D3EE)
@@ -40,6 +48,9 @@ data class MsColors(
     val capsule: Brush,
 ) {
     val light: Boolean get() = bg.luminance() > 0.5f
+
+    /** Black or white, whichever reads better on the accent. */
+    val onAccent: Color get() = if (turquoise.luminance() > 0.18f) Color.Black else Color.White
 }
 
 val LocalMsColors = staticCompositionLocalOf { darkColors(0.50f) }
@@ -83,28 +94,31 @@ fun lightColors(glass: Float) = MsColors(
     capsule = Brush.linearGradient(listOf(Color(0xFF0891B2), Color(0xFF0891B2))),
 )
 
+/** Letters that join or stack (Arabic, Hindi, Thai) are measured wrong and break when they are squeezed together. */
+private fun spacing(sp: Double) = if (Locale.getDefault().language in setOf("ar", "hi", "th")) 0.sp else sp.sp
+
 /** Big serif number / headline, Wispr-style. */
-val DisplayHero = TextStyle(
+val DisplayHero get() = TextStyle(
     fontFamily = FontFamily.Serif,
     fontWeight = FontWeight.Normal,
     fontSize = 44.sp,
-    letterSpacing = (-0.8).sp,
+    letterSpacing = spacing(-0.8),
     lineHeight = 50.sp,
 )
 
-val DisplayLarge = TextStyle(
+val DisplayLarge get() = TextStyle(
     fontFamily = FontFamily.SansSerif,
     fontWeight = FontWeight.SemiBold,
     fontSize = 26.sp,
-    letterSpacing = (-0.4).sp,
+    letterSpacing = spacing(-0.4),
     lineHeight = 32.sp,
 )
 
-val TitleSmall = TextStyle(
+val TitleSmall get() = TextStyle(
     fontFamily = FontFamily.SansSerif,
     fontWeight = FontWeight.Medium,
     fontSize = 13.sp,
-    letterSpacing = 0.2.sp,
+    letterSpacing = spacing(0.2),
 )
 
 @Composable
@@ -112,19 +126,23 @@ fun MaxSpeechTheme(
     theme: UiTheme,
     glassAlpha: Float,
     blurStrength: Float = 0.70f,
+    accent: String = "cyan",
     content: @Composable () -> Unit,
 ) {
-    val colors = when (theme) {
+    val base = when (theme) {
         UiTheme.Dark -> darkColors(glassAlpha)
         UiTheme.Gray -> grayColors(glassAlpha)
         UiTheme.Light -> lightColors(glassAlpha)
     }
+    val shades = ACCENTS[accent] ?: ACCENTS.getValue("cyan")
+    val tint = if (theme == UiTheme.Light) shades.second else shades.first
+    val colors = base.copy(turquoise = tint, capsule = Brush.linearGradient(listOf(tint, tint)))
     val scheme = if (theme == UiTheme.Light) {
         lightColorScheme(
             background = colors.bg,
             surface = colors.surface,
             primary = colors.turquoise,
-            onPrimary = Color.White,
+            onPrimary = colors.onAccent,
             onBackground = colors.text,
             onSurface = colors.text,
         )
@@ -133,7 +151,7 @@ fun MaxSpeechTheme(
             background = colors.bg,
             surface = colors.surface,
             primary = colors.turquoise,
-            onPrimary = Color.Black,
+            onPrimary = colors.onAccent,
             onBackground = colors.text,
             onSurface = colors.text,
         )
@@ -145,6 +163,39 @@ fun MaxSpeechTheme(
     ) {
         MaterialTheme(colorScheme = scheme, content = content)
     }
+}
+
+/** Accent choices: the shade for dark themes and a darker one that stays readable on light. */
+val ACCENTS = mapOf(
+    "cyan" to (Turquoise to Color(0xFF0891B2)),
+    "blue" to (Color(0xFF60A5FA) to Color(0xFF2563EB)),
+    "violet" to (Color(0xFFA78BFA) to Color(0xFF7C3AED)),
+    "green" to (Color(0xFF34D399) to Color(0xFF047857)),
+    "pink" to (Color(0xFFF472B6) to Color(0xFFDB2777)),
+    "amber" to (Color(0xFFFBBF24) to Color(0xFFB45309)),
+)
+
+private val TEXT_SCALE = mapOf("small" to 0.9f, "large" to 1.12f, "xlarge" to 1.25f)
+
+/** The theme with everything from Settings → Appearance applied. */
+@Composable
+fun MaxSpeechTheme(settings: AppSettings, content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(
+        LocalMotion provides MotionPrefs(settings.isOn(Opt.PageMotion), settings.isOn(Opt.IconMotion)),
+        LocalDensity provides Density(density.density, density.fontScale * (TEXT_SCALE[settings[Opt.TextSize]] ?: 1f)),
+    ) {
+        MaxSpeechTheme(shownTheme(settings), settings.glassAlpha, settings.blurStrength, settings[Opt.Accent], content)
+    }
+}
+
+/** With "Match the phone" on: light by day, and the picked dark theme when the phone is dark. */
+@Composable
+fun shownTheme(settings: AppSettings): UiTheme = when {
+    !settings.isOn(Opt.AutoTheme) -> settings.theme
+    !isSystemInDarkTheme() -> UiTheme.Light
+    settings.theme == UiTheme.Light -> UiTheme.Dark
+    else -> settings.theme
 }
 
 /** Page background: the flat colour plus a turquoise glow top-left and an orange glow bottom-right, like the website. */

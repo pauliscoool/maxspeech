@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.maxspeech.android.pipeline.AudioCapture
 import com.maxspeech.android.ui.theme.Orange
-import com.maxspeech.android.ui.theme.Turquoise
+import com.maxspeech.android.ui.theme.LocalMsColors
 
 /** Overlay compact pill uses 6 bands; keyboard dock uses a wider 12-bar ribbon. */
 const val KeyboardBarCount = 12
@@ -58,6 +58,7 @@ fun WindowsWaveform(
 ) {
     val n = barCount.coerceAtLeast(1)
     val waveW = barWidth * n + barGap * (n - 1)
+    val accent = LocalMsColors.current.turquoise
     Canvas(
         modifier
             .width(waveW)
@@ -66,7 +67,7 @@ fun WindowsWaveform(
         if (levels.isEmpty()) return@Canvas
         val gap = barGap.toPx()
         val barW = barWidth.toPx()
-        val brush = androidx.compose.ui.graphics.SolidColor(Turquoise)
+        val brush = androidx.compose.ui.graphics.SolidColor(accent)
         val denom = ((n - 1) / 2f).coerceAtLeast(1f)
         for (i in 0 until n) {
             val src = if (levels.size == n) {

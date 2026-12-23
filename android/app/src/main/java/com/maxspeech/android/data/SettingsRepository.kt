@@ -28,7 +28,6 @@ data class AppSettings(
     val blurStrength: Float = 0.70f,
     val theme: UiTheme = UiTheme.Dark,
     val overlayEnabled: Boolean = true,
-    val overlayConfirm: Boolean = true,
     val overlayStyle: OverlayStyle = OverlayStyle.Floating,
     /** Floating mic / pill scale. 0.80 = 20% smaller than the original. */
     val overlaySize: Float = 0.80f,
@@ -48,7 +47,6 @@ data class AppSettings(
     val cleanupLevel: String = "medium",
     val multilingual: Boolean = false,
     val languages: List<String> = listOf("en"),
-    val trailingSpace: Boolean = true,
     /** On-device speech + cleanup (needs LocalModels downloaded); cloud is the fallback. */
     val useLocalModel: Boolean = false,
     val soundCue: Boolean = true,
@@ -66,7 +64,18 @@ data class AppSettings(
     val styleToneSocial: String = "casual",
     val styleGroupsConfigured: Boolean = false,
     val homeStyleGroup: String = StyleGroupId.Messaging.key,
-)
+    /** Only the extra settings that were changed; read through [get] / [isOn]. */
+    val opts: Map<Opt, String> = emptyMap(),
+    /** Dictations made before this moment were deleted by the user and must not sync back. */
+    val historyClearedAt: Long = 0L,
+) {
+    operator fun get(opt: Opt): String = opts[opt] ?: opt.default
+    fun isOn(opt: Opt): Boolean = get(opt) == "on"
+
+    /** Dictations made before this moment don't belong on this phone (deleted, or older than "Keep dictations for"). */
+    fun historyCutoff(now: Long = System.currentTimeMillis()): Long =
+        maxOf(historyClearedAt, get(Opt.KeepHistory).toLongOrNull()?.let { now - it * 86_400_000L } ?: 0L)
+}
 
 class SettingsRepository(private val context: Context) {
     val flow: Flow<AppSettings> = context.dataStore.data.map { it.toSettings() }
@@ -87,7 +96,6 @@ class SettingsRepository(private val context: Context) {
     suspend fun setBlur(value: Float) = set(Keys.blur, value.coerceIn(0f, 1f))
     suspend fun setTheme(theme: UiTheme) = set(Keys.theme, theme.name.lowercase())
     suspend fun setOverlayEnabled(on: Boolean) = set(Keys.overlay, on)
-    suspend fun setOverlayConfirm(on: Boolean) = set(Keys.confirm, on)
     suspend fun setOverlayStyle(style: OverlayStyle) = set(Keys.overlayStyle, style.name.lowercase())
     suspend fun setOverlaySize(value: Float) = set(Keys.overlaySize, value.coerceIn(0.55f, 1.45f))
     suspend fun setOverlayAlpha(value: Float) = set(Keys.overlayAlpha, value.coerceIn(0.25f, 1f))
@@ -107,7 +115,6 @@ class SettingsRepository(private val context: Context) {
     suspend fun setCleanupLevel(level: String) = set(Keys.cleanupLevel, level)
     suspend fun setMultilingual(on: Boolean) = set(Keys.multi, on)
     suspend fun setLanguages(codes: List<String>) = set(Keys.langs, codes.joinToString(","))
-    suspend fun setTrailingSpace(on: Boolean) = set(Keys.space, on)
     suspend fun setUseLocalModel(on: Boolean) = set(Keys.useLocalModel, on)
     suspend fun setSoundCue(on: Boolean) = set(Keys.sound, on)
     suspend fun setSoundVolume(value: Float) = set(Keys.soundVolume, value.coerceIn(0f, 1f))
@@ -133,6 +140,19 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun setHomeStyleGroup(id: StyleGroupId) = set(Keys.homeStyleGroup, id.key)
+    suspend fun setOpt(opt: Opt, value: String) {
+        if (value in opt.values) set(stringPreferencesKey(opt.key), value)
+    }
+
+    suspend fun setHistoryClearedAt(epochMs: Long) = set(Keys.historyClearedAt, epochMs.toString())
+
+    /** Everything under Settings back to its default; sign-in, style, onboarding and privacy choices stay. */
+    suspend fun reset() {
+        context.dataStore.edit { prefs ->
+            prefs.asMap().keys.filter { it.name !in KEEP_ON_RESET }.forEach { prefs.remove(it) }
+        }
+    }
+
     suspend fun setStyleGroupsConfigured(on: Boolean) = set(Keys.styleGroupsConfigured, on)
 
     private suspend fun set(key: Preferences.Key<Float>, value: Float) {
@@ -152,7 +172,6 @@ class SettingsRepository(private val context: Context) {
         val blur = floatPreferencesKey("blur_strength")
         val theme = stringPreferencesKey("ui_theme")
         val overlay = booleanPreferencesKey("overlay_enabled")
-        val confirm = booleanPreferencesKey("overlay_confirm")
         val overlayStyle = stringPreferencesKey("overlay_style")
         val overlaySize = floatPreferencesKey("overlay_size")
         val overlayAlpha = floatPreferencesKey("overlay_alpha")
@@ -165,7 +184,6 @@ class SettingsRepository(private val context: Context) {
         val cleanupLevel = stringPreferencesKey("cleanup_level")
         val multi = booleanPreferencesKey("stt_multilingual")
         val langs = stringPreferencesKey("stt_languages")
-        val space = booleanPreferencesKey("trailing_space")
         val useLocalModel = booleanPreferencesKey("use_local_model")
         // v2: default flipped to on; the old key stored an explicit off from the old default UI.
         val sound = booleanPreferencesKey("sound_cue_v2")
@@ -182,6 +200,15 @@ class SettingsRepository(private val context: Context) {
         val styleGroupsConfigured = booleanPreferencesKey("style_groups_configured")
         val homeStyleGroup = stringPreferencesKey("home_style_group")
         val overlayBubbleV1 = booleanPreferencesKey("overlay_keyboard_bubble_v1")
+        val historyClearedAt = stringPreferencesKey("history_cleared_at")
+    }
+
+    internal companion object {
+        val KEEP_ON_RESET = setOf(
+            "onboarded", "local_mode", "deepgram_api_key", "tone_override", "style_tone_messaging", "style_tone_email",
+            "style_tone_work", "style_tone_social", "style_groups_configured", "home_style_group",
+            "overlay_keyboard_bubble_v1", "history_cleared_at",
+        ) + listOf(Opt.SaveHistory, Opt.KeepHistory, Opt.KeepAudio, Opt.SyncHistory, Opt.BlockShots).map { it.key }
     }
 
     private fun Preferences.toSettings(): AppSettings {
@@ -200,7 +227,6 @@ class SettingsRepository(private val context: Context) {
                 else -> UiTheme.Dark
             },
             overlayEnabled = this[Keys.overlay] ?: true,
-            overlayConfirm = this[Keys.confirm] ?: true,
             overlayStyle = when (this[Keys.overlayStyle]) {
                 "keyboardbar", "keyboard_bar" -> OverlayStyle.KeyboardBar
                 else -> OverlayStyle.Floating
@@ -216,7 +242,6 @@ class SettingsRepository(private val context: Context) {
             cleanupLevel = this[Keys.cleanupLevel] ?: "medium",
             multilingual = this[Keys.multi] ?: false,
             languages = langs,
-            trailingSpace = this[Keys.space] ?: true,
             useLocalModel = this[Keys.useLocalModel] ?: false,
             soundCue = this[Keys.sound] ?: true,
             soundVolume = this[Keys.soundVolume] ?: 0.1f,
@@ -231,6 +256,10 @@ class SettingsRepository(private val context: Context) {
             styleToneSocial = this[Keys.styleToneSocial] ?: "casual",
             styleGroupsConfigured = this[Keys.styleGroupsConfigured] ?: false,
             homeStyleGroup = this[Keys.homeStyleGroup] ?: StyleGroupId.Messaging.key,
+            opts = Opt.entries.mapNotNull { opt ->
+                this[stringPreferencesKey(opt.key)]?.takeIf { it in opt.values }?.let { opt to it }
+            }.toMap(),
+            historyClearedAt = this[Keys.historyClearedAt]?.toLongOrNull() ?: 0L,
         )
     }
 }
