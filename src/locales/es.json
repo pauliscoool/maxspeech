@@ -453,5 +453,9 @@
   "rt_recent": "Solo se pueden retranscribir tus 10 grabaciones más recientes de este PC.",
   "failed_detail": "La transcripción falló: {1}",
   "failed_timeout": "La transcripción tardó demasiado.",
-  "auth_err_exists": "Este correo ya tiene una cuenta. Inicia sesión."
+  "auth_err_exists": "Este correo ya tiene una cuenta. Inicia sesión.",
+  "fast_download_title": "¿Descargar Maximus Fast Speech?",
+  "fast_download_body": "Se descargarán {1} de archivos de voz en este PC.",
+  "remove_title": "¿Quitar «{1}»?",
+  "cant_undo": "Esta acción no se puede deshacer."
 }

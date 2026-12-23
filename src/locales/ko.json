@@ -453,5 +453,9 @@
   "rt_recent": "이 PC에 있는 최근 녹음 10개만 다시 변환할 수 있습니다.",
   "failed_detail": "변환 실패: {1}",
   "failed_timeout": "변환이 너무 오래 걸렸습니다.",
-  "auth_err_exists": "이 이메일로 만든 계정이 이미 있습니다. 로그인하세요."
+  "auth_err_exists": "이 이메일로 만든 계정이 이미 있습니다. 로그인하세요.",
+  "fast_download_title": "Maximus Fast Speech를 다운로드할까요?",
+  "fast_download_body": "음성 파일 {1}을(를) 이 PC에 다운로드합니다.",
+  "remove_title": "“{1}”을(를) 삭제할까요?",
+  "cant_undo": "이 작업은 되돌릴 수 없습니다."
 }

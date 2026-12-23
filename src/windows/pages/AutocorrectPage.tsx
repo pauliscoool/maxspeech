@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import ConfirmModal from "../../components/ConfirmModal";
 import Toggle from "../../components/Toggle";
 import { t, type TextKey } from "../../lib/i18n";
 
@@ -24,6 +25,7 @@ export default function AutocorrectPage() {
   const [ignoreInput, setIgnoreInput] = useState("");
   const [appInput, setAppInput] = useState("");
   const [error, setError] = useState("");
+  const [removing, setRemoving] = useState<{ name: string; run: () => Promise<void> } | null>(null);
 
   async function loadStatus() {
     try {
@@ -181,7 +183,7 @@ export default function AutocorrectPage() {
           <div key={w} className="surface-card px-4 py-3 flex items-center justify-between gap-3">
             <span className="text-sm truncate">{w}</span>
             <button
-              onClick={() => void removeIgnored(w)}
+              onClick={() => setRemoving({ name: w, run: () => removeIgnored(w) })}
               className="text-xs text-[var(--ms-text-dim)] hover:text-[var(--ms-error)] transition-colors shrink-0"
             >
               {t("remove")}
@@ -212,7 +214,7 @@ export default function AutocorrectPage() {
           {excluded.map((exe) => (
             <button
               key={exe}
-              onClick={() => void saveExcluded(excluded.filter((e) => e !== exe))}
+              onClick={() => setRemoving({ name: exe, run: () => saveExcluded(excluded.filter((e) => e !== exe)) })}
               title={t("ac_apps_remove")}
               className="surface-card px-3 py-1.5 text-xs hover:text-[var(--ms-error)] transition-colors"
             >
@@ -221,6 +223,17 @@ export default function AutocorrectPage() {
           ))}
         </div>
       </section>
+      <ConfirmModal
+        open={removing !== null}
+        title={t("remove_title", removing?.name ?? "")}
+        confirmLabel={t("remove")}
+        destructive
+        onCancel={() => setRemoving(null)}
+        onConfirm={() => {
+          void removing?.run();
+          setRemoving(null);
+        }}
+      />
     </div>
   );
 }

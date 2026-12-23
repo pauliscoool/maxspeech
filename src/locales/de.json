@@ -453,5 +453,9 @@
   "rt_recent": "Nur deine 10 neuesten Aufnahmen auf diesem PC können neu transkribiert werden.",
   "failed_detail": "Transkription fehlgeschlagen: {1}",
   "failed_timeout": "Die Transkription hat zu lange gedauert.",
-  "auth_err_exists": "Für diese E-Mail gibt es schon ein Konto. Melde dich stattdessen an."
+  "auth_err_exists": "Für diese E-Mail gibt es schon ein Konto. Melde dich stattdessen an.",
+  "fast_download_title": "Maximus Fast Speech herunterladen?",
+  "fast_download_body": "Es werden {1} Sprachdateien auf diesen PC geladen.",
+  "remove_title": "„{1}“ entfernen?",
+  "cant_undo": "Das lässt sich nicht rückgängig machen."
 }

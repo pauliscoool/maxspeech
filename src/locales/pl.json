@@ -453,5 +453,9 @@
   "rt_recent": "Ponownie przepisać można tylko 10 najnowszych nagrań na tym komputerze.",
   "failed_detail": "Transkrypcja nie powiodła się: {1}",
   "failed_timeout": "Transkrypcja trwała zbyt długo.",
-  "auth_err_exists": "Ten e-mail ma już konto. Zaloguj się."
+  "auth_err_exists": "Ten e-mail ma już konto. Zaloguj się.",
+  "fast_download_title": "Pobrać Maximus Fast Speech?",
+  "fast_download_body": "Na ten komputer zostaną pobrane pliki mowy ({1}).",
+  "remove_title": "Usunąć „{1}”?",
+  "cant_undo": "Tej operacji nie można cofnąć."
 }

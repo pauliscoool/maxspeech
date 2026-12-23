@@ -453,5 +453,9 @@
   "rt_recent": "Hanya 10 rekaman terbaru di PC ini yang bisa ditranskripsikan ulang.",
   "failed_detail": "Transkripsi gagal: {1}",
   "failed_timeout": "Transkripsi memakan waktu terlalu lama.",
-  "auth_err_exists": "Email ini sudah punya akun. Masuk saja."
+  "auth_err_exists": "Email ini sudah punya akun. Masuk saja.",
+  "fast_download_title": "Unduh Maximus Fast Speech?",
+  "fast_download_body": "File suara sebesar {1} akan diunduh ke PC ini.",
+  "remove_title": "Hapus “{1}”?",
+  "cant_undo": "Tindakan ini tidak bisa dibatalkan."
 }
