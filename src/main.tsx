@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { followLanguage, loadLanguage } from "./lib/i18n";
 import "./index.css";
 
 // Mark window role before first paint so CSS can keep overlay clear
@@ -15,23 +16,25 @@ try {
 document.documentElement.setAttribute("data-window", label);
 
 const root = document.getElementById("root")!;
+const language = loadLanguage();
+followLanguage();
 
 // Overlay must stay a tiny bundle — importing App/Shell here would boot
 // every settings page inside the hidden listening WebView.
 if (label === "overlay") {
-  void import("./windows/Overlay").then(({ default: Overlay }) => {
+  void Promise.all([import("./windows/Overlay"), language]).then(([{ default: Overlay }]) => {
     ReactDOM.createRoot(root).render(<Overlay />);
   });
 } else if (label === "autocorrect-chip") {
-  void import("./windows/AutocorrectChip").then(({ default: Chip }) => {
+  void Promise.all([import("./windows/AutocorrectChip"), language]).then(([{ default: Chip }]) => {
     ReactDOM.createRoot(root).render(<Chip />);
   });
 } else if (label === "enhancer") {
-  void import("./windows/Enhancer").then(({ default: Enhancer }) => {
+  void Promise.all([import("./windows/Enhancer"), language]).then(([{ default: Enhancer }]) => {
     ReactDOM.createRoot(root).render(<Enhancer />);
   });
 } else {
-  void import("./App").then(({ default: App }) => {
+  void Promise.all([import("./App"), language]).then(([{ default: App }]) => {
     ReactDOM.createRoot(root).render(
       <React.StrictMode>
         <App />

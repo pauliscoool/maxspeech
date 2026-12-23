@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import Toggle from "../../components/Toggle";
+import { t, type TextKey } from "../../lib/i18n";
 
 interface Status {
   enabled: boolean;
@@ -8,6 +9,7 @@ interface Status {
   fixed: number;
   suggested: number;
   keys: number;
+  /** "slack.exe: ac_active": the app, then a text key (autocorrect/win.rs `set_note`). */
   note: string;
 }
 
@@ -108,58 +110,60 @@ export default function AutocorrectPage() {
     setAppInput("");
   }
 
+  const [app, reason] = (status?.note ?? "").split(": ");
+
   return (
     <div className="page-shell space-y-5">
       <header>
-        <h1 className="page-title">Autocorrect</h1>
+        <h1 className="page-title">{t("nav_autocorrect")}</h1>
         <p className="page-subtitle">
-          Fixes typos as you type in any app. Runs entirely on this PC.
+          {t("ac_sub")}
         </p>
       </header>
 
       <div className="surface-card p-4 space-y-3">
         <div className="flex items-center justify-between gap-4">
           <div className="min-w-0">
-            <div className="text-sm font-medium">Fix typos while I type</div>
+            <div className="text-sm font-medium">{t("ac_fix")}</div>
             <div className="text-xs text-[var(--ms-text-dim)] mt-0.5">
-              Corrects a word when you press space. Press Backspace right after to undo a fix.
+              {t("ac_fix_sub")}
             </div>
           </div>
-          <Toggle checked={enabled} onChange={toggle} label="Fix typos while I type" />
+          <Toggle checked={enabled} onChange={toggle} label={t("ac_fix")} />
         </div>
         <div className="flex items-center justify-between gap-4">
           <div className="min-w-0">
-            <div className="text-sm font-medium">Suggest grammar fixes</div>
+            <div className="text-sm font-medium">{t("ac_grammar")}</div>
             <div className="text-xs text-[var(--ms-text-dim)] mt-0.5">
-              Shows a small chip after a sentence for things like “she go” or “an test”. Never
-              changes anything until you click it.
+              {t("ac_grammar_sub")}
             </div>
           </div>
-          <Toggle checked={grammar} onChange={toggleGrammar} label="Suggest grammar fixes" />
+          <Toggle checked={grammar} onChange={toggleGrammar} label={t("ac_grammar")} />
         </div>
         {enabled && status && (
           <div className="text-xs text-[var(--ms-text-dim)]">
-            {status.ready ? "Ready" : "Loading dictionary…"} · {status.keys} letters seen ·{" "}
-            {status.fixed} fixed this session
-            {status.note && <div className="mt-0.5">Last app: {status.note}</div>}
+            {t(status.ready ? "ac_ready" : "loading")} · {t("ac_status", status.keys, status.fixed)}
+            {app && reason ? (
+              <div className="mt-0.5">
+                {t("ac_last_app", app)} · {t(reason as TextKey)}
+              </div>
+            ) : null}
           </div>
         )}
         {error && <div className="text-xs text-[var(--ms-error)]">{error}</div>}
         <p className="text-xs text-[var(--ms-text-dim)]">
-          Keystrokes are read only to spot misspelled words. Nothing you type is stored, logged, or
-          sent anywhere, and password fields, terminals, and code editors are skipped. Dictated text
-          is never changed.
+          {t("ac_privacy")}
         </p>
       </div>
 
       <section className="space-y-2">
-        <h2 className="text-sm font-medium">Never change these words</h2>
+        <h2 className="text-sm font-medium">{t("ac_ignore")}</h2>
         <div className="flex gap-2">
           <input
             value={ignoreInput}
             onChange={(e) => setIgnoreInput(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && void addIgnored()}
-            placeholder="Add a word…"
+            placeholder={t("ac_ignore_hint")}
             className="input-field flex-1 min-w-0 px-3 py-2.5 text-sm"
           />
           <button
@@ -167,11 +171,11 @@ export default function AutocorrectPage() {
             disabled={!ignoreInput.trim()}
             className="btn-primary px-4 py-2.5 text-sm shrink-0"
           >
-            Add
+            {t("add")}
           </button>
         </div>
         <p className="text-xs text-[var(--ms-text-dim)]">
-          Words in your Dictionary are also left alone.
+          {t("ac_ignore_sub")}
         </p>
         {ignored.map((w) => (
           <div key={w} className="surface-card px-4 py-3 flex items-center justify-between gap-3">
@@ -180,20 +184,20 @@ export default function AutocorrectPage() {
               onClick={() => void removeIgnored(w)}
               className="text-xs text-[var(--ms-text-dim)] hover:text-[var(--ms-error)] transition-colors shrink-0"
             >
-              Remove
+              {t("remove")}
             </button>
           </div>
         ))}
       </section>
 
       <section className="space-y-2">
-        <h2 className="text-sm font-medium">Turned off in these apps</h2>
+        <h2 className="text-sm font-medium">{t("ac_apps")}</h2>
         <div className="flex gap-2">
           <input
             value={appInput}
             onChange={(e) => setAppInput(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && void addApp()}
-            placeholder="app name, e.g. slack.exe"
+            placeholder={t("ac_apps_hint")}
             className="input-field flex-1 min-w-0 px-3 py-2.5 text-sm"
           />
           <button
@@ -201,7 +205,7 @@ export default function AutocorrectPage() {
             disabled={!appInput.trim()}
             className="btn-primary px-4 py-2.5 text-sm shrink-0"
           >
-            Add
+            {t("add")}
           </button>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -209,7 +213,7 @@ export default function AutocorrectPage() {
             <button
               key={exe}
               onClick={() => void saveExcluded(excluded.filter((e) => e !== exe))}
-              title="Click to turn autocorrect back on for this app"
+              title={t("ac_apps_remove")}
               className="surface-card px-3 py-1.5 text-xs hover:text-[var(--ms-error)] transition-colors"
             >
               {exe} ✕

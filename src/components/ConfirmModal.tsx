@@ -1,12 +1,12 @@
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
+import { t } from "../lib/i18n";
 
 export default function ConfirmModal({
   open,
   title,
   description,
-  confirmLabel = "Confirm",
-  cancelLabel = "Cancel",
+  confirmLabel,
   destructive = false,
   busy = false,
   onConfirm,
@@ -15,8 +15,7 @@ export default function ConfirmModal({
   open: boolean;
   title: string;
   description?: string;
-  confirmLabel?: string;
-  cancelLabel?: string;
+  confirmLabel: string;
   destructive?: boolean;
   busy?: boolean;
   onConfirm: () => void;
@@ -67,7 +66,7 @@ export default function ConfirmModal({
             className="px-3.5 py-1.5 text-xs rounded-full text-[var(--ms-text-dim)] hover:text-[var(--ms-hover-fg)] transition-colors disabled:opacity-50"
             style={{ background: "var(--ms-fill-muted)" }}
           >
-            {cancelLabel}
+            {t("cancel")}
           </button>
           <button
             type="button"
@@ -79,7 +78,7 @@ export default function ConfirmModal({
                 : "btn-primary"
             }`}
           >
-            {busy ? "Working…" : confirmLabel}
+            {busy ? t("update_working") : confirmLabel}
           </button>
         </div>
       </div>

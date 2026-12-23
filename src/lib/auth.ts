@@ -1,4 +1,5 @@
 import { supabase, type Profile } from "./supabase";
+import { t } from "./i18n";
 import type { PlanTier } from "./plan";
 import { pullCloudSettings, pushCloudSettings } from "./cloudSync";
 
@@ -175,6 +176,11 @@ export async function ensureProfile(
   return data as Profile;
 }
 
+/** Supabase answers in English: name the offline case, else show our line with its detail. */
+function authErrorText(error: Error, key: "auth_err_sign_in" | "auth_err_create"): string {
+  return /fetch|network/i.test(error.message) ? t("auth_err_offline") : `${t(key)} (${error.message})`;
+}
+
 export async function signUp(
   email: string,
   password: string,
@@ -191,8 +197,8 @@ export async function signUp(
       emailRedirectTo: "https://maxspeech.vercel.app/reset",
     },
   });
-  if (error) throw new Error(error.message);
-  if (!data.user) throw new Error("Sign up failed — no user returned.");
+  if (error) throw new Error(authErrorText(error, "auth_err_create"));
+  if (!data.user) throw new Error(t("auth_err_create"));
 
   // Existing accounts return a user with empty identities and no session.
   if (
@@ -200,7 +206,7 @@ export async function signUp(
     Array.isArray(data.user.identities) &&
     data.user.identities.length === 0
   ) {
-    throw new Error("Account already exists — sign in instead.");
+    throw new Error(t("auth_err_exists"));
   }
 
   const needsEmailConfirm = !data.session;
@@ -241,11 +247,11 @@ export async function signIn(
   if (error) {
     const msg = error.message.toLowerCase();
     if (msg.includes("invalid login") || msg.includes("invalid credentials")) {
-      throw new Error("Wrong email or password.");
+      throw new Error(t("auth_err_wrong"));
     }
-    throw new Error(error.message);
+    throw new Error(authErrorText(error, "auth_err_sign_in"));
   }
-  if (!data.user) throw new Error("Sign in failed.");
+  if (!data.user) throw new Error(t("auth_err_sign_in"));
 
   clearLocalUser();
   const profile = await ensureProfile(

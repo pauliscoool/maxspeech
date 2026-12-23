@@ -2,27 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 export type UiTheme = "dark" | "gray" | "light";
 
-export const THEME_OPTIONS: {
-  id: UiTheme;
-  label: string;
-  desc: string;
-}[] = [
-  {
-    id: "dark",
-    label: "Dark",
-    desc: "Black surfaces, turquoise & orange",
-  },
-  {
-    id: "gray",
-    label: "Gray",
-    desc: "Softer charcoal panels",
-  },
-  {
-    id: "light",
-    label: "Light",
-    desc: "Soft light background",
-  },
-];
+export const THEME_OPTIONS: UiTheme[] = ["dark", "gray", "light"];
 
 export function normalizeTheme(value: string | null | undefined): UiTheme {
   if (value === "gray" || value === "light" || value === "dark") return value;

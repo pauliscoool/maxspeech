@@ -10,6 +10,7 @@ import WindowFrame from "./components/TitleBar";
 import { loadAndApplyTheme } from "./lib/theme";
 import { getSessionUser, onAuthChange, type AuthUser } from "./lib/auth";
 import { pullCloudSettings } from "./lib/cloudSync";
+import { useLanguage } from "./lib/i18n";
 
 /** Keep Rust hotkey gate in sync with the login screen. */
 async function syncDictationAuth(user: AuthUser | null) {
@@ -35,6 +36,7 @@ function initialView(): View {
 }
 
 export default function App() {
+  useLanguage();
   // The main window has no native title bar; onboarding keeps its own.
   const inner = <AppInner />;
   return initialView() === "shell" ? <WindowFrame>{inner}</WindowFrame> : inner;
@@ -130,13 +132,13 @@ function AppInner() {
 
   if (view === "onboarding") {
     return (
-      <ErrorBoundary label="Settings could not load.">
+      <ErrorBoundary>
         <Onboarding />
       </ErrorBoundary>
     );
   }
   return (
-    <ErrorBoundary label="MaxSpeech could not load the main window.">
+    <ErrorBoundary>
       <Shell authUser={authUser} />
     </ErrorBoundary>
   );

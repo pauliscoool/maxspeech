@@ -103,7 +103,7 @@ fn register_shortcut(app: &AppHandle, shortcut_str: &str, mode: &str) -> Result<
 
     if is_modifier_only(&cleaned) {
         if !is_supported_modifier_only(&cleaned) {
-            return Err(format!("Unsupported modifier-only hotkey '{cleaned}'"));
+            return Err(crate::i18n::t1("hotkey_unsupported", &cleaned));
         }
         #[cfg(not(windows))]
         {
@@ -113,7 +113,7 @@ fn register_shortcut(app: &AppHandle, shortcut_str: &str, mode: &str) -> Result<
         }
         #[cfg(windows)]
         {
-            return Err(format!("Unsupported modifier-only hotkey '{cleaned}'"));
+            return Err(crate::i18n::t1("hotkey_unsupported", &cleaned));
         }
     }
 
@@ -359,7 +359,7 @@ pub fn set_hotkey(app: &AppHandle, shortcut_str: &str) -> Result<(), String> {
         // ok
     } else if is_modifier_only(&cleaned) {
         if !is_supported_modifier_only(&cleaned) {
-            return Err(format!("Unsupported modifier-only hotkey '{cleaned}'"));
+            return Err(crate::i18n::t1("hotkey_unsupported", &cleaned));
         }
     } else {
         let _: Shortcut = cleaned

@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { PageId } from "../Shell";
 import { friendlyAppName } from "../../lib/appNames";
+import { locale, rich, t } from "../../lib/i18n";
 import ConfirmModal from "../../components/ConfirmModal";
 import AppleSpinner from "../../components/AppleSpinner";
 
@@ -37,7 +38,7 @@ export default function HomePage({
   selectMode?: boolean;
   onSelectModeChange?: (on: boolean) => void;
 }) {
-  const [name, setName] = useState(displayName || "there");
+  const [name, setName] = useState(displayName || "…");
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [search, setSearch] = useState("");
   const [hasMore, setHasMore] = useState(false);
@@ -402,27 +403,26 @@ export default function HomePage({
       <div className="home-layout">
       <div className="home-main space-y-5">
       <h1 className="page-title">
-        Welcome back, <span className="accent-gradient-text">{name}</span>
+        {rich("home_welcome", <span className="accent-gradient-text">{name}</span>)}
       </h1>
 
       <div className="relative overflow-hidden rounded-2xl bg-[var(--ms-surface)]">
         <div className="relative p-4 sm:p-5 space-y-3">
           <p className="text-sm text-[var(--ms-text-soft)] leading-relaxed">
-            Dictate anywhere. Use your hotkey, speak, release — MaxSpeech types into whatever
-            app you&apos;re in.
+            {t("home_intro")}
           </p>
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               onClick={() => onNavigate("transforms")}
               className="btn-primary px-4 py-2 text-xs"
             >
-              Try transforms
+              {t("home_commands")}
             </button>
             <button
               onClick={() => onNavigate("settings")}
               className="text-xs text-[var(--ms-text-dim)] hover:text-[var(--ms-turquoise)] transition-colors px-1"
             >
-              Set hotkey
+              {t("home_hotkey")}
             </button>
           </div>
         </div>
@@ -430,7 +430,7 @@ export default function HomePage({
 
       <div className="flex items-center gap-3">
         <span className="text-[11px] tracking-wider text-[var(--ms-text-dim)] uppercase shrink-0">
-          {selectMode ? "Select to delete" : "Activity"}
+          {t(selectMode ? "home_select_delete" : "home_activity")}
         </span>
         <div className="h-px flex-1" style={{ background: "var(--ms-hairline)" }} />
         {selectMode ? (
@@ -441,7 +441,7 @@ export default function HomePage({
               className="text-[11px] px-2.5 py-1 rounded-full text-[var(--ms-text-dim)] hover:text-[var(--ms-hover-fg)] transition-colors"
               style={{ background: "var(--ms-fill-muted)" }}
             >
-              Cancel
+              {t("cancel")}
             </button>
             <button
               type="button"
@@ -451,8 +451,8 @@ export default function HomePage({
               style={{ background: "var(--ms-fill-muted)" }}
             >
               {entries.length > 0 && entries.every((e) => selected.has(e.id))
-                ? "Deselect all"
-                : "Select all"}
+                ? t("home_select_none")
+                : t("home_select_all")}
             </button>
             <button
               type="button"
@@ -460,7 +460,7 @@ export default function HomePage({
               onClick={() => setBulkConfirm(true)}
               className="text-[11px] px-2.5 py-1 rounded-full font-semibold bg-[var(--ms-error)] text-white disabled:opacity-40 transition-opacity"
             >
-              Delete ({selected.size})
+              {t("home_delete_n", selected.size)}
             </button>
           </div>
         ) : (
@@ -469,7 +469,7 @@ export default function HomePage({
               <button
                 type="button"
                 className="act-search-btn"
-                aria-label="Search"
+                aria-label={t("search")}
                 onClick={() => {
                   setSearchOpen(true);
                   searchInputRef.current?.focus();
@@ -486,21 +486,21 @@ export default function HomePage({
                 onChange={(e) => setSearch(e.target.value)}
                 onFocus={() => setSearchOpen(true)}
                 onBlur={() => setSearchOpen(false)}
-                placeholder="Search…"
+                placeholder={t("home_search_hint")}
                 tabIndex={searchOpen || search ? 0 : -1}
               />
             </div>
             <button
               type="button"
               className="act-select"
-              aria-label="Select transcriptions"
+              aria-label={t("home_ask_title")}
               onClick={() => setSelectAsk(true)}
             >
               <svg viewBox="0 0 24 24" aria-hidden>
                 <rect className="act-box" x="3.5" y="3.5" width="17" height="17" rx="4.5" />
                 <path className="act-tick" d="M8 12.5l3 3 5-6" />
               </svg>
-              <span className="act-select-label">Select</span>
+              <span className="act-select-label">{t("select")}</span>
             </button>
           </div>
         )}
@@ -512,9 +512,9 @@ export default function HomePage({
         </div>
       ) : entries.length === 0 ? (
         <div className="surface-card p-8 text-center space-y-2">
-          <p className="text-sm text-[var(--ms-text)]">No dictations yet</p>
+          <p className="text-sm text-[var(--ms-text)]">{t("home_empty_title")}</p>
           <p className="text-xs text-[var(--ms-text-dim)]">
-            Hold your hotkey and say something — it&apos;ll show up here.
+            {t("home_empty_body")}
           </p>
         </div>
       ) : (
@@ -548,7 +548,7 @@ export default function HomePage({
                     aria-pressed={selectMode ? isSelected : undefined}
                     aria-label={
                       selectMode
-                        ? `${isSelected ? "Deselect" : "Select"} dictation from ${formatTime(entry.created_at)}`
+                        ? `${t("select")}: ${formatTime(entry.created_at)}`
                         : undefined
                     }
                     tabIndex={selectMode ? 0 : undefined}
@@ -580,13 +580,13 @@ export default function HomePage({
                           <div className="text-[11px] text-[var(--ms-text-dim)] min-w-0">
                             {failed && (
                               <span
-                                className="mr-2 px-1.5 py-0.5 rounded-full text-[10px] font-semibold"
+                                className="me-2 px-1.5 py-0.5 rounded-full text-[10px] font-semibold"
                                 style={{
                                   background: "rgba(239, 68, 68, 0.15)",
                                   color: "var(--ms-error)",
                                 }}
                               >
-                                Failed
+                                {t("home_failed")}
                               </span>
                             )}
                             {formatTime(entry.created_at)}
@@ -609,7 +609,7 @@ export default function HomePage({
                             }`}
                           >
                             <IconBtn
-                              label={cState === "ok" ? "Copied" : "Copy"}
+                              label={t(cState === "ok" ? "copied" : "copy")}
                               state={cState}
                               onClick={() => copyText(entry.id, entry.text)}
                             />
@@ -619,23 +619,21 @@ export default function HomePage({
                                   rState === "loading"
                                     ? "…"
                                     : rState === "ok"
-                                      ? "Copied"
-                                      : failed
-                                        ? "Retry"
-                                        : "Remake"
+                                      ? t("copied")
+                                      : t(failed ? "retry" : "home_retranscribe")
                                 }
                                 state={rState}
                                 onClick={() => remake(entry.id)}
-                                title="Re-transcribe from the saved recording and copy the result"
+                                title={t("home_retranscribe_sub")}
                               />
                             ) : null}
                             <IconBtn
-                              label="Edit"
+                              label={t("edit")}
                               onClick={() => beginEdit(entry)}
-                              title="Edit text — name fixes are saved to your dictionary"
+                              title={t("home_edit_sub")}
                             />
                             <IconBtn
-                              label="Delete"
+                              label={t("delete")}
                               onClick={() => setDeleteId(entry.id)}
                               danger
                             />
@@ -648,6 +646,7 @@ export default function HomePage({
                             value={editDraft}
                             onChange={(e) => setEditDraft(e.target.value)}
                             rows={3}
+                            dir="auto"
                             className="input-field w-full px-3 py-2 text-sm leading-relaxed resize-y min-h-[4.5rem]"
                             autoFocus
                             onKeyDown={(e) => {
@@ -662,7 +661,7 @@ export default function HomePage({
                           />
                           <div className="flex items-center justify-between gap-2">
                             <p className="text-[10px] text-[var(--ms-text-dim)]">
-                              Name fixes are added to your dictionary for future dictation
+                              {t("home_edit_sub")}
                             </p>
                             <div className="flex gap-1.5 shrink-0">
                               <button
@@ -672,7 +671,7 @@ export default function HomePage({
                                 disabled={editSaving}
                                 onClick={() => setEditingId(null)}
                               >
-                                Cancel
+                                {t("cancel")}
                               </button>
                               <button
                                 type="button"
@@ -680,13 +679,14 @@ export default function HomePage({
                                 disabled={editSaving || !editDraft.trim()}
                                 onClick={() => void saveEdit()}
                               >
-                                {editSaving ? "Saving…" : "Save"}
+                                {t(editSaving ? "saving" : "save")}
                               </button>
                             </div>
                           </div>
                         </div>
                       ) : (
                         <p
+                          dir="auto"
                           className={`text-sm leading-relaxed whitespace-pre-wrap break-words ${
                             failed
                               ? "text-[var(--ms-text-dim)] italic"
@@ -695,7 +695,7 @@ export default function HomePage({
                           onDoubleClick={
                             selectMode ? undefined : () => beginEdit(entry)
                           }
-                          title={selectMode ? undefined : "Double-click to edit"}
+                          title={selectMode ? undefined : t("home_edit_hint")}
                         >
                           {entry.text}
                         </p>
@@ -708,35 +708,35 @@ export default function HomePage({
           ))}
           <div ref={sentinelRef} className="h-4" aria-hidden />
           {loadingMore ? (
-            <p className="text-center text-[11px] text-[var(--ms-text-dim)] pb-2">Loading more…</p>
+            <p className="text-center text-[11px] text-[var(--ms-text-dim)] pb-2">{t("loading")}</p>
           ) : null}
         </div>
       )}
       </div>
 
-      <aside className="home-rail" aria-label="Status">
+      <aside className="home-rail" aria-label={t("tool_insights")}>
         <HomeStat
-          title="Words"
+          title={t("insights_words")}
           value={stats ? formatHomeStat(stats.total_words) : "—"}
-          hint="All time"
+          hint={t("insights_words_hint")}
           accent="teal"
         />
         <HomeStat
-          title="Dictations"
+          title={t("insights_count")}
           value={stats ? String(stats.total_entries) : "—"}
-          hint="Sessions"
+          hint={t("insights_count_hint")}
           accent="orange"
         />
         <HomeStat
-          title="Active days"
+          title={t("insights_days")}
           value={stats ? String(stats.days_active) : "—"}
-          hint="With activity"
+          hint={t("insights_days_hint")}
           accent="teal"
         />
         <HomeStat
-          title="WPM"
+          title={t("stat_wpm")}
           value={stats && stats.avg_wpm > 0 ? String(stats.avg_wpm) : "—"}
-          hint="Speaking pace"
+          hint={t("stat_wpm_hint")}
           accent="orange"
         />
       </aside>
@@ -744,9 +744,9 @@ export default function HomePage({
 
       <ConfirmModal
         open={deleteId != null}
-        title="Delete this dictation?"
-        description="This removes it from your local history. You can’t undo this."
-        confirmLabel="Delete"
+        title={t("home_delete_title")}
+        description={t("home_no_undo")}
+        confirmLabel={t("delete")}
         destructive
         busy={deleting}
         onCancel={() => {
@@ -757,9 +757,9 @@ export default function HomePage({
 
       <ConfirmModal
         open={selectAsk}
-        title="Select previous transcriptions?"
-        description="You'll be able to pick transcriptions from your history and delete them. Nothing is removed until you confirm the delete."
-        confirmLabel="Start selecting"
+        title={t("home_ask_title")}
+        description={t("home_ask_body")}
+        confirmLabel={t("home_ask_start")}
         onConfirm={() => {
           setSelectAsk(false);
           onSelectModeChange?.(true);
@@ -768,9 +768,9 @@ export default function HomePage({
       />
       <ConfirmModal
         open={bulkConfirm}
-        title={`Delete ${selected.size} dictation${selected.size === 1 ? "" : "s"}?`}
-        description="Selected items will be removed from local history permanently."
-        confirmLabel="Delete selected"
+        title={t("home_bulk_title", selected.size)}
+        description={t("home_no_undo")}
+        confirmLabel={t("delete")}
         destructive
         busy={bulkBusy}
         onCancel={() => {
@@ -805,8 +805,7 @@ function HomeStat({
 }
 
 function formatHomeStat(n: number) {
-  if (n >= 1000) return `${(n / 1000).toFixed(1)}K`;
-  return String(n);
+  return n.toLocaleString(locale(), { notation: "compact", maximumFractionDigits: 1 });
 }
 
 function IconBtn({
@@ -852,13 +851,11 @@ function groupByDate(entries: HistoryEntry[]) {
     const d = new Date(e.created_at.includes("T") ? e.created_at : e.created_at + "Z");
     const key = isNaN(d.getTime())
       ? e.created_at.slice(0, 10)
-      : d
-          .toLocaleDateString(undefined, {
-            month: "short",
-            day: "numeric",
-            year: "numeric",
-          })
-          .toUpperCase();
+      : d.toLocaleDateString(locale(), {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+        });
     (map[key] ||= []).push(e);
   }
   return map;
@@ -867,5 +864,5 @@ function groupByDate(entries: HistoryEntry[]) {
 function formatTime(iso: string) {
   const d = new Date(iso.includes("T") ? iso : iso + "Z");
   if (isNaN(d.getTime())) return iso;
-  return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return d.toLocaleTimeString(locale(), { hour: "numeric", minute: "2-digit" });
 }

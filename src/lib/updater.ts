@@ -3,6 +3,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { t } from "./i18n";
 
 export type UpdateInfo = {
   version: string;
@@ -11,9 +12,6 @@ export type UpdateInfo = {
 };
 
 const UPDATE_WEBSITE_URL = "https://maxspeech.maximus-dev.com/#download";
-
-export const UPDATE_FAILED_MESSAGE =
-  "The update didn't go through. Try again, or install it from the website.";
 
 export async function getAppVersion(): Promise<string> {
   try {
@@ -59,6 +57,5 @@ export async function openUpdateWebsite(): Promise<void> {
 }
 
 export function formatUpdateFailure(err: unknown): string {
-  const msg = String(err).replace(/^Error:\s*/i, "").trim();
-  return /already on the latest/i.test(msg) ? msg : UPDATE_FAILED_MESSAGE;
+  return t(/already on the latest/i.test(String(err)) ? "about_latest" : "update_error_body");
 }

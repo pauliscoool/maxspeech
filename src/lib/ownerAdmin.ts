@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { supabase } from "./supabase";
 import type { PlanTier } from "./plan";
 import { isOwnerAccount } from "./planAccess";
@@ -105,14 +106,14 @@ export async function getCloudPerson(
 ): Promise<CloudPerson> {
   if (!isOwnerAccount(ownerEmail)) throw new Error("Owner only");
   const id = userId.trim();
-  if (!id) throw new Error("Enter a user ID");
+  if (!id) throw new Error(t("owner_need_id"));
   const { data, error } = await supabase
     .from("profiles")
     .select("id, email, username, plan_tier, updated_at")
     .eq("id", id)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  if (!data) throw new Error("No account with that user ID");
+  if (!data) throw new Error(t("owner_not_found"));
   const { data: settingsRow, error: setErr } = await supabase
     .from("user_settings")
     .select("settings")

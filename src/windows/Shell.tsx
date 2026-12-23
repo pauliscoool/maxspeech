@@ -36,6 +36,7 @@ import {
 import { isOwnerAccount } from "../lib/planAccess";
 import type { AuthUser } from "../lib/auth";
 import { syncAllLocalHistoryIfMax } from "../lib/cloudSync";
+import { t, type TextKey } from "../lib/i18n";
 import { formatHotkey as formatHotkeyOs } from "../lib/platform";
 import {
   PROFILE_CHANGED_EVENT,
@@ -59,16 +60,16 @@ export type PageId =
   | "profile"
   | "usage";
 
-const NAV: { id: PageId; label: string; icon: (active: boolean) => ReactNode }[] = [
-  { id: "home", label: "Home", icon: (a) => <IconHome active={a} /> },
-  { id: "insights", label: "Insights", icon: (a) => <IconChart active={a} /> },
-  { id: "dictionary", label: "Dictionary", icon: (a) => <IconBook active={a} /> },
-  { id: "autocorrect", label: "Autocorrect", icon: (a) => <IconAutocorrect active={a} /> },
-  { id: "snippets", label: "Snippets", icon: (a) => <IconSnippets active={a} /> },
-  { id: "style", label: "Style", icon: (a) => <IconSpark active={a} /> },
-  { id: "transforms", label: "Transforms", icon: (a) => <IconRefresh active={a} /> },
-  { id: "scratchpad", label: "Scratchpad", icon: (a) => <IconPen active={a} /> },
-  { id: "transcriber", label: "Transcriber", icon: (a) => <IconWave active={a} /> },
+const NAV: { id: PageId; label: TextKey; icon: (active: boolean) => ReactNode }[] = [
+  { id: "home", label: "tab_home", icon: (a) => <IconHome active={a} /> },
+  { id: "insights", label: "tool_insights", icon: (a) => <IconChart active={a} /> },
+  { id: "dictionary", label: "style_dictionary", icon: (a) => <IconBook active={a} /> },
+  { id: "autocorrect", label: "nav_autocorrect", icon: (a) => <IconAutocorrect active={a} /> },
+  { id: "snippets", label: "style_snippets", icon: (a) => <IconSnippets active={a} /> },
+  { id: "style", label: "tab_style", icon: (a) => <IconSpark active={a} /> },
+  { id: "transforms", label: "tool_commands", icon: (a) => <IconRefresh active={a} /> },
+  { id: "scratchpad", label: "tool_scratchpad", icon: (a) => <IconPen active={a} /> },
+  { id: "transcriber", label: "nav_transcriber", icon: (a) => <IconWave active={a} /> },
 ];
 
 export default function Shell({ authUser }: { authUser: AuthUser | null }) {
@@ -150,7 +151,7 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
         { top: `${midTop}px`, height: `${h + d * 0.5}px`, offset: 0.45 },
         { top: `${to}px`, height: `${h}px` },
       ],
-      { duration: 420, easing: "cubic-bezier(0.22, 0.9, 0.24, 1)" },
+      { duration: 420, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
     );
   }, [navSel]);
 
@@ -359,7 +360,7 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
       <div className="flex flex-1 min-h-0 overflow-hidden">
       <aside
         className="w-[168px] shrink-0 bg-[var(--ms-bg-soft)] flex flex-col min-h-0 h-full relative overflow-visible"
-        style={{ borderRight: "1px solid var(--ms-hairline)" }}
+        style={{ borderInlineEnd: "1px solid var(--ms-hairline)" }}
       >
         <div className="sidebar-drag" data-tauri-drag-region />
         <div className="px-3 pt-2 pb-3">
@@ -373,6 +374,7 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
               <div
                 className="brand-word text-sm font-semibold tracking-tight leading-tight truncate"
                 aria-label="MaxSpeech"
+                dir="ltr"
               >
                 {[..."MaxSpeech"].map((ch, i) => (
                   <span key={i} aria-hidden style={{ transitionDelay: `${i * 28}ms`, animationDelay: `${i * 45}ms` }}>
@@ -382,11 +384,11 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
               </div>
               <div className="text-[10px] text-[var(--ms-text-dim)] flex items-center gap-1">
                 {isOwnerAccount(authUser?.email) ? (
-                  <span className="owner-tag owner-tag--quiet">Owner</span>
+                  <span className="owner-tag owner-tag--quiet">{t("owner")}</span>
                 ) : authUser?.local ? (
-                  "Local"
+                  t("session_local")
                 ) : (
-                  "Cloud"
+                  t("session_cloud")
                 )}
               </div>
             </div>
@@ -411,7 +413,7 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
                 <span className={`nav-icon shrink-0 ${active ? "nav-icon-active" : ""}`}>
                   {item.icon(active)}
                 </span>
-                <span className="truncate text-left">{item.label}</span>
+                <span className="truncate text-start">{t(item.label)}</span>
               </button>
             );
           })}
@@ -449,8 +451,7 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
 
       {/* 34px = the custom title bar, which floats over this column. */}
       <div className="flex-1 min-w-0 mt-[34px] flex flex-col">
-      {/* Settings already has its own About & updates card — skip shell chrome there. */}
-      {updateInfo && page !== "settings" && (
+      {updateInfo && (
         <div
           role="status"
           className="shrink-0 px-4 py-2.5 flex items-center justify-between gap-3"
@@ -470,8 +471,8 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
               }`}
             >
               {updateError
-                ? "Update failed"
-                : `Update available — v${updateInfo.version}`}
+                ? t("update_error")
+                : t("about_available", updateInfo.version)}
             </div>
             <div
               className={`text-xs ${
@@ -480,8 +481,7 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
                   : "text-[var(--ms-text-dim)]"
               }`}
             >
-              {updateError ||
-                "Downloads, installs, and restarts MaxSpeech automatically"}
+              {updateError || t("update_body")}
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -492,7 +492,7 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
                 className="px-3.5 py-1.5 text-xs rounded-full font-semibold text-[var(--ms-text)] hover:text-[var(--ms-hover-fg)] transition-colors"
                 style={{ background: "var(--ms-fill-muted)" }}
               >
-                Open website
+                {t("open_website")}
               </button>
             ) : null}
             <button
@@ -502,13 +502,13 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
             >
               {updating
                 ? updatePct != null && updatePct >= 100
-                  ? "Restarting…"
+                  ? t("update_restarting")
                   : updatePct != null
                     ? `${updatePct}%`
-                    : "Restarting…"
+                    : t("update_restarting")
                 : updateError
-                  ? "Try again"
-                  : "Update now"}
+                  ? t("try_again")
+                  : t("update_now")}
             </button>
           </div>
         </div>
@@ -585,7 +585,7 @@ function AccountMenu({
     <div
       className={`account-pop${leaving ? " is-out" : ""}`}
       role="menu"
-      aria-label="Account"
+      aria-label={t("set_account")}
     >
       {meter && plan ? (
         <button
@@ -595,7 +595,7 @@ function AccountMenu({
         >
           <div className="flex items-baseline justify-between gap-2">
             <span className="truncate">{usageMeterTitle(plan)}</span>
-            <span className="tabular-nums shrink-0" style={{ color: usageTone(pct, plan.can_dictate) }}>
+            <span dir="ltr" className="tabular-nums shrink-0" style={{ color: usageTone(pct, plan.can_dictate) }}>
               {formatWeeklyUsage(plan)}
             </span>
           </div>
@@ -617,7 +617,7 @@ function AccountMenu({
         onClick={() => onPick("usage")}
       >
         <IconChart active={activePage === "usage"} />
-        Usage
+        {t("nav_usage")}
       </button>
       <button
         type="button"
@@ -626,7 +626,7 @@ function AccountMenu({
         onClick={() => onPick("profile")}
       >
         <IconUser />
-        Profile
+        {t("nav_profile")}
       </button>
       <button
         type="button"
@@ -635,7 +635,7 @@ function AccountMenu({
         onClick={() => onPick("settings")}
       >
         <IconGear />
-        Settings
+        {t("tab_settings")}
       </button>
     </div>
   );
@@ -658,7 +658,7 @@ function ProfileNavButton({
 }) {
   const first = identity?.firstName ?? "";
   const last = identity?.lastName ?? "";
-  const fullName = formatFullName(first, last) || username || "Account";
+  const fullName = formatFullName(first, last) || username || t("set_account");
   const mail = (identity?.email || email).trim();
   const avatar = identity?.avatarDataUrl;
   const [avatarBroken, setAvatarBroken] = useState(false);
@@ -669,14 +669,14 @@ function ProfileNavButton({
       type="button"
       onClick={onOpen}
       aria-current={active ? "page" : undefined}
-      className={`nav-item nav-item--account w-full flex items-center gap-2 px-1.5 py-1.5 rounded-2xl text-left ${
+      className={`nav-item nav-item--account w-full flex items-center gap-2 px-1.5 py-1.5 rounded-2xl text-start ${
         active
           ? "nav-active"
           : ""
       }`}
       aria-expanded={expanded}
       aria-haspopup="menu"
-      aria-label="Account menu"
+      aria-label={t("account_menu")}
     >
       {showAvatar ? (
         <img

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { t } from "../lib/i18n";
 
 type Win = ReturnType<typeof getCurrentWindow>;
 
@@ -56,13 +57,13 @@ export function TitleBar() {
     <header className={`titlebar${focused ? "" : " is-blurred"}${maximized ? " is-max" : ""}${busy ? " is-busy" : ""}`}>
       <div className="titlebar-drag" data-tauri-drag-region />
       <div className="titlebar-controls">
-        <CtlButton label="Minimize" kind="min" onClick={() => void win.minimize()}>
+        <CtlButton label={t("win_minimize")} kind="min" onClick={() => void win.minimize()}>
           <svg viewBox="0 0 10 10" aria-hidden>
             <path className="ctl-min-line" d="M1.5 5.5h7" />
           </svg>
         </CtlButton>
         <CtlButton
-          label={maximized ? "Restore" : "Maximize"}
+          label={t(maximized ? "win_restore" : "win_maximize")}
           kind="max"
           onClick={() => void win.toggleMaximize()}
         >
@@ -71,7 +72,7 @@ export function TitleBar() {
             <path className="ctl-max-back" d="M3.6 1.6h3.2a1.6 1.6 0 0 1 1.6 1.6v3.2" />
           </svg>
         </CtlButton>
-        <CtlButton label="Close" kind="close" onClick={() => void win.close()}>
+        <CtlButton label={t("close")} kind="close" onClick={() => void win.close()}>
           <svg viewBox="0 0 10 10" aria-hidden>
             <path className="ctl-x" d="M2 2l6 6M8 2L2 8" />
           </svg>

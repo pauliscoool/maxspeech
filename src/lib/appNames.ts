@@ -1,3 +1,5 @@
+import { t } from "./i18n";
+
 /** Map process / exe / bundle names to friendly app labels. */
 const APP_LABELS: Record<string, string> = {
   "cursor.exe": "Cursor",
@@ -180,12 +182,11 @@ const APP_LABELS: Record<string, string> = {
   "fantastical.app": "Fantastical",
   "raycast.app": "Raycast",
   "alfred.app": "Alfred",
-  unknown: "Unknown",
 };
 
 export function friendlyAppName(raw: string): string {
-  if (!raw) return "Unknown";
   const lower = raw.toLowerCase().trim();
+  if (!lower || lower === "unknown") return t("app_unknown");
   if (APP_LABELS[lower]) return APP_LABELS[lower];
 
   // Strip path if present

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { pushCloudSettings } from "../../lib/cloudSync";
+import { t } from "../../lib/i18n";
 
 const VARS = ["{clipboard}", "{date}", "{time}"];
 
@@ -62,9 +63,9 @@ export default function SnippetsPage() {
   return (
     <div className="page-shell space-y-5">
       <header>
-        <h1 className="page-title">Snippets</h1>
+        <h1 className="page-title">{t("style_snippets")}</h1>
         <p className="page-subtitle">
-          Say a short phrase and MaxSpeech types the full text for you.
+          {t("snip_sub")}
         </p>
       </header>
 
@@ -76,27 +77,28 @@ export default function SnippetsPage() {
         }}
       >
         <label className="snip-field">
-          <span className="snip-label">When I say</span>
+          <span className="snip-label">{t("snip_say")}</span>
           <input
             value={trigger}
             onChange={(e) => setTrigger(e.target.value)}
-            placeholder="sign off"
+            placeholder={t("snip_say_hint")}
             className="snip-input"
           />
         </label>
         <label className="snip-field">
-          <span className="snip-label">Type this</span>
+          <span className="snip-label">{t("snip_type")}</span>
           <textarea
+            dir={expansion ? "auto" : undefined}
             ref={expansionRef}
             value={expansion}
             onChange={(e) => setExpansion(e.target.value)}
-            placeholder={"Thanks,\nPaul"}
+            placeholder={t("snip_type_hint")}
             rows={3}
             className="snip-input resize-none"
           />
         </label>
         <div className="snip-foot">
-          <div className="snip-vars" aria-label="Insert a variable">
+          <div className="snip-vars" role="group" aria-label={t("snip_var")}>
             {VARS.map((v) => (
               <button key={v} type="button" className="snip-var" onClick={() => insertVar(v)}>
                 {v}
@@ -104,32 +106,32 @@ export default function SnippetsPage() {
             ))}
           </div>
           <button type="submit" disabled={!ready} className="btn-primary snip-add">
-            Add snippet
+            {t("style_add_snippet")}
           </button>
         </div>
       </form>
 
       <section className="space-y-2">
         <div className="snip-count">
-          {macros.length} {macros.length === 1 ? "snippet" : "snippets"}
+          {t("style_snippets")} ({macros.length})
         </div>
         {macros.length === 0 && (
           <div className="snip-empty">
-            Nothing here yet. Try “sign off” → your email signature.
+            {t("snip_empty")}
           </div>
         )}
         {macros.map((m) => (
           <div key={m.id} className="snip-row">
             <div className="min-w-0 flex-1">
               <div className="snip-trigger">“{m.trigger}”</div>
-              <p className="snip-expansion">{m.expansion}</p>
+              <p className="snip-expansion" dir="auto">{m.expansion}</p>
             </div>
             <button
               type="button"
               onClick={() => remove(m.id)}
               className="snip-remove"
-              aria-label={`Remove snippet ${m.trigger}`}
-              title="Remove"
+              aria-label={`${t("remove")}: ${m.trigger}`}
+              title={t("remove")}
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14" />

@@ -1,4 +1,5 @@
 import type { AuthUser } from "../../lib/auth";
+import { t } from "../../lib/i18n";
 import type { PlanStatus } from "../../lib/plan";
 import UsageTab from "./UsageTab";
 
@@ -14,9 +15,9 @@ export default function UsagePage({
   return (
     <div className="page-shell space-y-7">
       <header>
-        <h1 className="page-title">Usage</h1>
+        <h1 className="page-title">{t("nav_usage")}</h1>
         <p className="page-subtitle">
-          Plan allowance and what you&apos;ve used. Paid plans reset Monday (UTC).
+          {t("usage_sub")}
         </p>
       </header>
       <UsageTab authUser={authUser} plan={plan} onPlanChanged={onPlanChanged} />

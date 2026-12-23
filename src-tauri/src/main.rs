@@ -5,6 +5,7 @@ mod autocorrect;
 mod context;
 mod enhancer;
 mod hotkey;
+mod i18n;
 mod inject;
 mod local_models;
 mod local_stt;
@@ -316,10 +317,10 @@ async fn set_setting(app: tauri::AppHandle, key: String, value: String) -> Resul
         return Err("Multilingual requires Starter or higher.".into());
     }
     if key == "use_local_model" && value == "true" && !store.fast_speech_allowed() {
-        return Err("Maximus Fast Speech comes with any paid plan.".into());
+        return Err(i18n::t("fast_locked_pc"));
     }
     if key == "use_local_model" && value == "true" && !local_models::status().installed {
-        return Err("Download the local model first.".into());
+        return Err(i18n::t("fast_missing"));
     }
     let value = if key == "stt_languages" {
         let langs = stt::deepgram::parse_languages_setting(Some(&value));
@@ -346,6 +347,16 @@ async fn set_setting(app: tauri::AppHandle, key: String, value: String) -> Resul
     }
     if key == "use_local_model" {
         local_stt::set_pinned(value == "true");
+    }
+    if key == "ui_language" {
+        i18n::apply(&app);
+        if let Some(tray) = app.tray_by_id("maxspeech-tray") {
+            match tray_menu(&app) {
+                Ok(menu) => drop(tray.set_menu(Some(menu))),
+                Err(e) => log::warn!("Could not translate the tray menu: {e}"),
+            }
+            let _ = tray.set_tooltip(Some(i18n::t("tray_tip")));
+        }
     }
     if key == "autocorrect_enabled" {
         let on = value == "true";
@@ -432,7 +443,7 @@ async fn set_microphone(app: tauri::AppHandle, device: String) -> Result<String,
         .map_err(|e| e.to_string())??;
         audio::resolve_saved_mic_name(&want, &mics)
             .filter(|v| v != audio::MIC_DEVICE_DEFAULT)
-            .ok_or_else(|| format!("Microphone not found: {want}"))?
+            .ok_or_else(|| i18n::t1("mic_not_found", &want))?
     };
     store
         .set_setting("mic_device", &value)
@@ -550,7 +561,7 @@ async fn clear_session(app: tauri::AppHandle) -> Result<(), String> {
     if let Some(w) = app.get_webview_window("onboarding") {
         let _ = w.close();
     }
-    open_window(&app, "onboarding", "Welcome to MaxSpeech", 560, 520);
+    open_window(&app, "onboarding", &i18n::t("win_welcome"), 560, 520);
     Ok(())
 }
 
@@ -858,7 +869,7 @@ async fn remake_dictation(app: tauri::AppHandle, id: i64) -> Result<String, Stri
     match remake_core(&app, id, None, false).await {
         Ok((text, _)) => Ok(text),
         Err(e) => {
-            pipeline::recovery::notify(&app, "Remake failed", &e);
+            pipeline::recovery::notify(&app, "retry_failed", &e);
             Err(e)
         }
     }
@@ -879,18 +890,15 @@ async fn remake_core(
     let entry = store
         .get_history_by_id(id)
         .map_err(|e| e.to_string())?
-        .ok_or_else(|| "Dictation not found".to_string())?;
+        .ok_or_else(|| i18n::t("retry_missing"))?;
 
     if !entry.can_remake {
-        return Err(
-            "Remake is only available for your 10 most recent recordings still saved on this PC."
-                .into(),
-        );
+        return Err(i18n::t("rt_recent"));
     }
     let wav_path = entry
         .recording_path
         .clone()
-        .ok_or_else(|| "Recording file missing".to_string())?;
+        .ok_or_else(|| i18n::t("retry_no_audio"))?;
 
     let (language, hints) = stt_language_from_store(&store);
     let dict_terms: Vec<String> = store
@@ -911,13 +919,16 @@ async fn remake_core(
     } else {
         stt::batch::transcribe_with_language_and_keyterms(&wav_path, &language, &hints, &keyterms)
             .await
-            .map_err(|e| e.to_string())?
+            .map_err(|e| {
+                log::warn!("Retranscribe failed: {e}");
+                i18n::t("retry_unreachable")
+            })?
             .text
             .trim()
             .to_string()
     };
     if text.is_empty() {
-        return Err("Could not re-transcribe that recording.".into());
+        return Err(i18n::t("retry_no_words"));
     }
 
     let expanded = pipeline::vocab::expand_macros(&text, &store);
@@ -1031,7 +1042,7 @@ async fn update_history_text(
     store
         .get_history_by_id(id)
         .map_err(|e| e.to_string())?
-        .ok_or_else(|| "Dictation not found".to_string())?;
+        .ok_or_else(|| i18n::t("retry_missing"))?;
     let cleaned = pipeline::tone::scrub_profanity(text.trim());
     store
         .update_history_text(id, &cleaned)
@@ -1170,6 +1181,7 @@ fn main() {
             has_secret,
             clear_secret,
             get_setting,
+            i18n::get_app_language,
             set_setting,
             local_model_status,
             local_model_download,
@@ -1234,6 +1246,7 @@ fn main() {
         ])
         .setup(|app| {
             let handle = app.handle().clone();
+            i18n::apply(&handle);
             pipeline::vocab::purge_learned_junk(&handle.state::<Store>());
             let autocorrect_on = handle
                 .state::<Store>()
@@ -1252,11 +1265,7 @@ fn main() {
                 webview2_runtime_version()
             );
 
-            let show_item = MenuItem::with_id(app, "show", "Open MaxSpeech", true, None::<&str>)?;
-            let copy_last_item =
-                MenuItem::with_id(app, "copy_last", "Copy last transcript", true, None::<&str>)?;
-            let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show_item, &copy_last_item, &quit_item])?;
+            let menu = tray_menu(&handle)?;
             inject::set_restore_clipboard(
                 handle.state::<Store>().get_setting("restore_clipboard").ok().flatten().as_deref()
                     == Some("true"),
@@ -1268,7 +1277,7 @@ fn main() {
                     log::error!("Missing default window icon — continuing without tray");
                     let store = handle.state::<Store>();
                     if !store.is_onboarded() {
-                        open_window(&handle, "onboarding", "Welcome to MaxSpeech", 560, 520);
+                        open_window(&handle, "onboarding", &i18n::t("win_welcome"), 560, 520);
                     } else {
                         open_window(&handle, "settings", "MaxSpeech", 935, 612);
                     }
@@ -1280,7 +1289,7 @@ fn main() {
             match TrayIconBuilder::with_id("maxspeech-tray")
                 .icon(icon)
                 .menu(&menu)
-                .tooltip("MaxSpeech - Voice to Text")
+                .tooltip(i18n::t("tray_tip"))
                 .show_menu_on_left_click(false)
                 .on_menu_event({
                     let handle = handle.clone();
@@ -1288,7 +1297,7 @@ fn main() {
                         "show" => {
                             let store = handle.state::<Store>();
                             if !store.is_onboarded() {
-                                open_window(app, "onboarding", "Welcome to MaxSpeech", 560, 520);
+                                open_window(app, "onboarding", &i18n::t("win_welcome"), 560, 520);
                             } else {
                                 open_window(app, "settings", "MaxSpeech", 935, 612);
                             }
@@ -1326,7 +1335,7 @@ fn main() {
                             let app = tray.app_handle();
                             let store = handle.state::<Store>();
                             if !store.is_onboarded() {
-                                open_window(app, "onboarding", "Welcome to MaxSpeech", 560, 520);
+                                open_window(app, "onboarding", &i18n::t("win_welcome"), 560, 520);
                             } else {
                                 open_window(app, "settings", "MaxSpeech", 935, 612);
                             }
@@ -1346,7 +1355,7 @@ fn main() {
             let store = handle.state::<Store>();
             let from_autostart = std::env::args().any(|a| a == "--autostart");
             if !store.is_onboarded() {
-                open_window(&handle, "onboarding", "Welcome to MaxSpeech", 560, 520);
+                open_window(&handle, "onboarding", &i18n::t("win_welcome"), 560, 520);
                 let already = store
                     .get_setting("tray_tip_shown")
                     .ok()
@@ -1355,13 +1364,7 @@ fn main() {
                     .unwrap_or(false);
                 if !already {
                     let _ = store.set_setting("tray_tip_shown", "true");
-                    use tauri_plugin_notification::NotificationExt;
-                    let _ = handle
-                        .notification()
-                        .builder()
-                        .title("MaxSpeech is running")
-                        .body("Look for the tray icon if the window is closed. Click it to reopen.")
-                        .show();
+                    pipeline::recovery::notify(&handle, "note_running", &i18n::t("note_running_body"));
                 }
             } else if from_autostart {
                 let show_at_login = store
@@ -1465,6 +1468,11 @@ fn main() {
         }
         _ => {}
     });
+}
+
+fn tray_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let item = |id: &str, key: &str| MenuItem::with_id(app, id, i18n::t(key), true, None::<&str>);
+    Menu::with_items(app, &[&item("show", "tray_open")?, &item("copy_last", "tray_copy")?, &item("quit", "tray_quit")?])
 }
 
 fn open_window(app: &tauri::AppHandle, label: &str, title: &str, width: u32, height: u32) {

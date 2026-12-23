@@ -7,6 +7,8 @@ use std::time::Duration;
 use tauri::{Emitter, Manager};
 use tauri_plugin_notification::NotificationExt;
 
+use crate::i18n::t;
+
 use crate::recording::{self, MAX_REMAKE_RECORDINGS, WAV_SAMPLE_RATE};
 use crate::store::Store;
 use crate::stt::batch;
@@ -86,8 +88,8 @@ pub async fn retry_transcribe(
                 recording::delete_recording_file(&path_str);
                 return Ok(text);
             }
-            Ok(Err(e)) => last = format!("Transcription failed: {e}"),
-            Err(_) => last = "Transcription timed out".into(),
+            Ok(Err(e)) => last = crate::i18n::t1("failed_detail", e),
+            Err(_) => last = crate::i18n::t("failed_timeout"),
         }
         log::warn!("Dictation retry {} failed: {last}", attempt + 1);
         if attempt + 1 < ATTEMPTS {
@@ -160,8 +162,9 @@ pub fn save_failed(
 }
 
 /// Native toast so a failure is visible even when the overlay pill is gone.
-pub fn notify(app: &tauri::AppHandle, title: &str, body: &str) {
-    if let Err(e) = app.notification().builder().title(title).body(body).show() {
+/// `title_key` is a line in src/locales; `body` is finished text.
+pub fn notify(app: &tauri::AppHandle, title_key: &str, body: &str) {
+    if let Err(e) = app.notification().builder().title(t(title_key)).body(body).show() {
         log::warn!("Could not show notification: {e}");
     }
 }
@@ -177,28 +180,20 @@ pub fn spawn_auto_retry(app: tauri::AppHandle, history_id: i64, target_exe: Opti
             let auto = target_exe.as_deref().map(|exe| (exe, epoch));
             match crate::remake_core(&app, history_id, auto, false).await {
                 Ok((_, pasted)) => {
-                    let body = if pasted {
-                        "Transcribed and pasted."
-                    } else {
-                        "Transcribed. Copied to your clipboard, press Ctrl+V."
-                    };
-                    notify(&app, "Recovered your dictation", body);
+                    let body = if pasted { "note_recovered_pasted" } else { "note_recovered_copied" };
+                    notify(&app, "note_recovered", &t(body));
                     let _ = app.emit("history-updated", history_id);
                     return;
                 }
                 Err(e) => {
                     log::warn!("Auto-retry {attempt}/{AUTO_RETRIES} failed: {e}");
                     if attempt < AUTO_RETRIES {
-                        notify(&app, "Still couldn't transcribe", "Retrying again in 5 seconds.");
+                        notify(&app, "note_again", &t("note_again_body"));
                     }
                 }
             }
         }
-        notify(
-            &app,
-            "Couldn't transcribe",
-            "Your recording is saved in History. Tap Remake to try again.",
-        );
+        notify(&app, "note_failed", &t("note_gave_up_body"));
     });
 }
 
@@ -210,22 +205,14 @@ pub fn spawn_full_recovery(app: tauri::AppHandle, history_id: i64) {
             tokio::time::sleep(AUTO_RETRY_DELAY).await;
             match crate::remake_core(&app, history_id, None, true).await {
                 Ok(_) => {
-                    notify(
-                        &app,
-                        "Got your full dictation",
-                        "Only part of it was pasted. The full text is copied, press Ctrl+V.",
-                    );
+                    notify(&app, "note_full", &t("note_full_body"));
                     let _ = app.emit("history-updated", history_id);
                     return;
                 }
                 Err(e) => log::warn!("Full-transcript recovery {attempt}/{AUTO_RETRIES} failed: {e}"),
             }
         }
-        notify(
-            &app,
-            "Only part of your dictation was pasted",
-            "The recording is saved in History. Tap Remake to get the full text.",
-        );
+        notify(&app, "note_part", &t("note_part_body"));
     });
 }
 

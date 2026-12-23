@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
@@ -845,21 +845,21 @@ impl Worker {
     fn check_field(&mut self, hwnd: isize) -> Result<bool, &'static str> {
         let exe = self.exe_for(hwnd);
         if exe.is_empty() {
-            return Err("couldn't identify the app");
+            return Err("ac_off_unknown");
         }
         if excluded_apps(&self.app.state::<Store>()).contains(&exe) {
-            return Err("app is on the turned-off list");
+            return Err("ac_off_listed");
         }
         if !target_reachable(hwnd) {
-            return Err("app runs with higher privileges");
+            return Err("ac_off_admin");
         }
         // Fail closed: a corrupted password is worse than a missed correction.
-        let Some(automation) = &self.automation else { return Err("UI Automation unavailable") };
-        let element = unsafe { automation.GetFocusedElement() }.map_err(|_| "couldn't inspect the focused field")?;
+        let Some(automation) = &self.automation else { return Err("ac_off_field") };
+        let element = unsafe { automation.GetFocusedElement() }.map_err(|_| "ac_off_field")?;
         match unsafe { element.CurrentIsPassword() } {
             Ok(b) if !b.as_bool() => {}
-            Ok(_) => return Err("password field"),
-            Err(_) => return Err("couldn't tell if this is a password field"),
+            Ok(_) => return Err("ac_off_password"),
+            Err(_) => return Err("ac_off_field"),
         }
         let empty = field_is_empty(&element);
         self.field = Some(element);
@@ -886,7 +886,7 @@ impl Worker {
                     self.tracker.feed(Event::Enter);
                     self.sentence_complete = true;
                 }
-                set_note(&exe, if empty { "active (empty field)" } else { "active" });
+                set_note(&exe, "ac_active");
                 true
             }
             Err(reason) => {

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { signIn, signUp, lockDictation, type AuthUser } from "../lib/auth";
+import { t } from "../lib/i18n";
 
 export default function AuthPanel({
   onAuthed,
@@ -29,7 +30,7 @@ export default function AuthPanel({
       if (mode === "signup") {
         const { user, needsEmailConfirm } = await signUp(email, password, username);
         if (needsEmailConfirm) {
-          setInfo("Check your email to confirm your account, then sign in.");
+          setInfo(t("auth_confirm_sent"));
           setMode("login");
         } else {
           onAuthed(user);
@@ -59,23 +60,23 @@ export default function AuthPanel({
           />
         </div>
         <h1 className="text-3xl font-bold accent-gradient-text">
-          {mode === "login" ? "Sign in" : "Create account"}
+          {t(mode === "login" ? "auth_sign_in" : "auth_create")}
         </h1>
         <p className="text-sm text-[var(--ms-text-dim)]">
-          Cloud sync is optional — you can also continue locally on this PC.
+          {t("auth_sign_in_body")}
         </p>
       </div>
 
       <form onSubmit={submit} className="space-y-3">
         {mode === "signup" && (
           <label className="block space-y-1.5">
-            <span className="text-xs text-[var(--ms-text-dim)]">Username</span>
+            <span className="text-xs text-[var(--ms-text-dim)]">{t("auth_username")}</span>
             <input
               type="text"
               autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="yourname"
+              dir="auto"
               className="w-full px-3 py-2.5 rounded-xl bg-[var(--ms-surface)] border border-[var(--ms-border)] text-sm outline-none focus:border-[var(--ms-turquoise)]"
               required
               minLength={2}
@@ -83,7 +84,7 @@ export default function AuthPanel({
           </label>
         )}
         <label className="block space-y-1.5">
-          <span className="text-xs text-[var(--ms-text-dim)]">Email</span>
+          <span className="text-xs text-[var(--ms-text-dim)]">{t("auth_email")}</span>
           <input
             type="email"
             autoComplete="email"
@@ -95,7 +96,7 @@ export default function AuthPanel({
           />
         </label>
         <label className="block space-y-1.5">
-          <span className="text-xs text-[var(--ms-text-dim)]">Password</span>
+          <span className="text-xs text-[var(--ms-text-dim)]">{t("auth_password")}</span>
           <input
             type="password"
             autoComplete={mode === "login" ? "current-password" : "new-password"}
@@ -116,42 +117,22 @@ export default function AuthPanel({
           disabled={busy}
           className="btn-primary w-full px-4 py-2.5 text-sm disabled:opacity-50"
         >
-          {busy ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}
+          {busy ? t("loading") : t(mode === "login" ? "auth_sign_in" : "auth_create")}
         </button>
       </form>
 
       <p className="text-center text-sm text-[var(--ms-text-dim)]">
-        {mode === "login" ? (
-          <>
-            No account?{" "}
-            <button
-              type="button"
-              className="text-[var(--ms-turquoise)] hover:underline"
-              onClick={() => {
-                setMode("signup");
-                setError("");
-                setInfo("");
-              }}
-            >
-              Sign up
-            </button>
-          </>
-        ) : (
-          <>
-            Already have one?{" "}
-            <button
-              type="button"
-              className="text-[var(--ms-turquoise)] hover:underline"
-              onClick={() => {
-                setMode("login");
-                setError("");
-                setInfo("");
-              }}
-            >
-              Sign in
-            </button>
-          </>
-        )}
+        <button
+          type="button"
+          className="text-[var(--ms-turquoise)] hover:underline"
+          onClick={() => {
+            setMode(mode === "login" ? "signup" : "login");
+            setError("");
+            setInfo("");
+          }}
+        >
+          {t(mode === "login" ? "auth_no_account" : "auth_have_one")}
+        </button>
       </p>
     </div>
   );
