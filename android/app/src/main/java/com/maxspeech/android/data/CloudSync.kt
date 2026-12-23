@@ -33,6 +33,7 @@ import java.util.concurrent.TimeUnit
 class CloudSync(
     private val db: AppDatabase,
     private val auth: AuthRepository,
+    private val settings: SettingsRepository,
     /** Learning junk from old builds must not come back from the account copy. */
     private val isJunk: (String) -> Boolean = { false },
 ) {
@@ -131,12 +132,14 @@ class CloudSync(
                 "&order=created_at.desc&limit=$HISTORY_WINDOW",
             token,
         ) ?: return@withContext 0
+        val cutoff = settings.snapshot().historyCutoff()
         var added = 0
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
             val text = o.optString("text").trim()
             if (text.isEmpty()) continue
             val at = parseInstant(o.optString("created_at")) ?: System.currentTimeMillis()
+            if (at < cutoff) continue
             val row = HistoryEntity(
                 text = text,
                 appName = o.optString("app_name").ifBlank { "Desktop" },
@@ -206,7 +209,7 @@ class CloudSync(
 
     /** History syncs on Max only (owner counts as Max), same rule as desktop. */
     private suspend fun historySession(): Pair<String, String>? {
-        if (PlanCalculator.from(auth.current(), 0).tier != PlanTier.Max) return null
+        if (PlanCalculator.from(auth.current(), 0).tier != PlanTier.Max || !settings.snapshot().isOn(Opt.SyncHistory)) return null
         return session()
     }
 

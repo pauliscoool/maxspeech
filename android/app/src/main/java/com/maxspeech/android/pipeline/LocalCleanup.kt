@@ -14,7 +14,7 @@ object LocalCleanup {
     fun hasNonLatinScript(text: String): Boolean = text.any { c ->
         val n = c.code
         n in 0x0400..0x04FF || n in 0x0500..0x052F || n in 0x0370..0x03FF ||
-            n in 0x0590..0x05FF || n in 0x0600..0x06FF || n in 0x0900..0x097F ||
+            n in 0x0590..0x05FF || n in 0x0600..0x06FF || n in 0x0900..0x0CFF ||
             n in 0x0E00..0x0E7F || n in 0x3040..0x30FF || n in 0x3400..0x9FFF ||
             n in 0xAC00..0xD7AF
     }
@@ -44,6 +44,12 @@ object LocalCleanup {
         }
         if (tone == "casual" || !last.isLetterOrDigit()) return s
         return if (looksLikeFinishedSentence(s)) "$s." else s
+    }
+
+    /** Settings → "Period at the end" off: chats read softer without it. "…" and "?" stay. */
+    fun dropFinalPeriod(text: String): String {
+        val s = text.trimEnd()
+        return if ((s.endsWith('.') && !s.endsWith("..")) || s.endsWith('。') || s.endsWith('।')) s.dropLast(1) else s
     }
 
     private fun looksLikeFinishedSentence(s: String): Boolean {

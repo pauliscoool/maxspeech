@@ -1,5 +1,10 @@
 package com.maxspeech.android.overlay
 
+import com.maxspeech.android.R
+import com.maxspeech.android.data.AppLocale
+import com.maxspeech.android.data.Opt
+import com.maxspeech.android.ui.components.Ico
+import com.maxspeech.android.ui.components.MsIcon
 import android.content.Context
 import android.graphics.PixelFormat
 import android.os.Build
@@ -63,7 +68,7 @@ import kotlinx.coroutines.launch
 /**
  * Floating mic overlay. Anchored by right edge so expand/collapse does not jitter.
  * Position is persisted after the user long-presses and drags.
- * Hold ~3s then drag onto the bottom X to snooze for 10 minutes.
+ * Hold ~3s then drag onto the bottom X to hide it for a while (Settings → Hide time).
  */
 class FloatingMicController(private val app: MaxSpeechApp) :
     LifecycleOwner,
@@ -201,7 +206,7 @@ class FloatingMicController(private val app: MaxSpeechApp) :
             setViewTreeSavedStateRegistryOwner(this@FloatingMicController)
             setViewTreeViewModelStoreOwner(this@FloatingMicController)
         }
-        val compose = ComposeView(app).apply {
+        val compose = ComposeView(AppLocale.wrap(app)).apply {
             setViewTreeLifecycleOwner(this@FloatingMicController)
             setViewTreeSavedStateRegistryOwner(this@FloatingMicController)
             setViewTreeViewModelStoreOwner(this@FloatingMicController)
@@ -279,11 +284,7 @@ class FloatingMicController(private val app: MaxSpeechApp) :
             if (showBubble) {
                 Log.d(TAG, "show bubble phase=${ui.phase} editable=${focus.editable} ime=${focus.imeTop} pkg=$focusPkg")
             }
-            MaxSpeechTheme(
-                theme = settings.theme,
-                glassAlpha = settings.glassAlpha,
-                blurStrength = settings.blurStrength,
-            ) {
+            MaxSpeechTheme(settings) {
                 // Respect Mic Look style — Floating vs Keyboard bar.
                 val preferDock = settings.overlayStyle == OverlayStyle.KeyboardBar
                 // Keep dock UI while dragging that style to the dismiss X.
@@ -555,7 +556,7 @@ class FloatingMicController(private val app: MaxSpeechApp) :
         allowDockDrag = false
         _dismissHot.value = false
         if (shouldSnooze) {
-            snoozeForMinutes(10)
+            snooze()
             return
         }
         if (keyboardDock) {
@@ -565,14 +566,15 @@ class FloatingMicController(private val app: MaxSpeechApp) :
         }
     }
 
-    private fun snoozeForMinutes(minutes: Int) {
-        val until = System.currentTimeMillis() + minutes * 60_000L
-        _snoozedUntil.value = until
-        Log.i(TAG, "overlay snoozed until $until (${minutes}m)")
+    private fun snooze() {
         scope.launch {
+            val minutes = app.settings.snapshot()[Opt.Snooze].toLong()
+            val until = System.currentTimeMillis() + minutes * 60_000L
+            _snoozedUntil.value = until
+            Log.i(TAG, "overlay snoozed until $until (${minutes}m)")
+            scheduleSnoozeWake()
             runCatching { app.settings.setOverlaySnoozeUntil(until) }
         }
-        scheduleSnoozeWake()
     }
 
     private fun scheduleSnoozeWake() {
@@ -630,12 +632,13 @@ class FloatingMicController(private val app: MaxSpeechApp) :
             setViewTreeSavedStateRegistryOwner(this@FloatingMicController)
             setViewTreeViewModelStoreOwner(this@FloatingMicController)
         }
-        val compose = ComposeView(app).apply {
+        val compose = ComposeView(AppLocale.wrap(app)).apply {
             setViewTreeLifecycleOwner(this@FloatingMicController)
             setViewTreeSavedStateRegistryOwner(this@FloatingMicController)
             setViewTreeViewModelStoreOwner(this@FloatingMicController)
             setContent {
                 val hot by dismissHot.collectAsState()
+                val settings by app.settings.flow.collectAsState(AppSettings())
                 Box(
                     Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center,
@@ -655,9 +658,10 @@ class FloatingMicController(private val app: MaxSpeechApp) :
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = "Hide for 10 minutes",
+                        MsIcon(
+                            Ico.Close,
+                            contentDescription = AppLocale.text(R.string.mic_hide, settings[Opt.Snooze]),
+                            active = hot,
                             tint = Color.White,
                             modifier = Modifier.size(if (hot) 30.dp else 26.dp),
                         )

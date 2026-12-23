@@ -1,5 +1,7 @@
 package com.maxspeech.android.ui.style
 
+import com.maxspeech.android.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,7 +30,6 @@ import androidx.compose.ui.unit.sp
 import com.maxspeech.android.data.StyleGroupId
 import com.maxspeech.android.data.StyleGroups
 import com.maxspeech.android.ui.theme.LocalMsColors
-import com.maxspeech.android.ui.theme.Turquoise
 
 @Composable
 fun StyleGroupsEditor(
@@ -80,12 +81,12 @@ fun StyleGroupsEditor(
                     )
                     Spacer(Modifier.padding(horizontal = 8.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(group.id.title, color = c.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                        Text(group.id.subtitle, color = c.textDim, fontSize = 12.sp)
+                        Text(stringResource(group.id.title), color = c.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(group.id.subtitle), color = c.textDim, fontSize = 12.sp)
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            StyleGroups.labelForTone(tone),
-                            color = Turquoise,
+                            stringResource(StyleGroups.labelForTone(tone)),
+                            color = c.turquoise,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
                         )
@@ -102,8 +103,8 @@ fun StyleGroupsEditor(
                     valueRange = 0f..(StyleGroups.tones.lastIndex.toFloat()),
                     steps = StyleGroups.tones.size - 2,
                     colors = SliderDefaults.colors(
-                        thumbColor = Turquoise,
-                        activeTrackColor = Turquoise,
+                        thumbColor = c.turquoise,
+                        activeTrackColor = c.turquoise,
                         inactiveTrackColor = c.textDim.copy(alpha = 0.25f),
                     ),
                 )
@@ -113,8 +114,8 @@ fun StyleGroupsEditor(
                 ) {
                     StyleGroups.tones.forEach { t ->
                         Text(
-                            StyleGroups.labelForTone(t).take(3),
-                            color = if (t == tone) Turquoise else c.textDim,
+                            stringResource(StyleGroups.labelForTone(t)),
+                            color = if (t == tone) c.turquoise else c.textDim,
                             fontSize = 10.sp,
                         )
                     }
@@ -131,8 +132,8 @@ fun StyleGroupsSetupPane(
     work: String,
     social: String,
     onChange: (String, String, String, String) -> Unit,
-    title: String = "How should MaxSpeech sound?",
-    body: String = "Pick a voice for each world you type in. Logos drift while you decide — you can edit anytime.",
+    title: String = stringResource(R.string.style_setup_title),
+    body: String = stringResource(R.string.style_setup_body),
 ) {
     val c = LocalMsColors.current
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {

@@ -1,5 +1,13 @@
 package com.maxspeech.android.ui.home
 
+import com.maxspeech.android.R
+import androidx.compose.ui.res.stringResource
+import com.maxspeech.android.ui.components.Ico
+import com.maxspeech.android.ui.components.MsIcon
+import com.maxspeech.android.ui.components.pressable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -22,9 +30,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,7 +54,6 @@ import com.maxspeech.android.data.StyleGroups
 import com.maxspeech.android.ui.style.LogoSwirl
 import com.maxspeech.android.ui.theme.LocalMsColors
 import com.maxspeech.android.ui.theme.Orange
-import com.maxspeech.android.ui.theme.Turquoise
 
 @Composable
 fun HomeStyleHero(
@@ -60,6 +64,7 @@ fun HomeStyleHero(
 ) {
     val c = LocalMsColors.current
     val current = StyleGroupId.parse(settings.homeStyleGroup)
+    val press = remember { MutableInteractionSource() }
 
     Box(
         modifier
@@ -71,19 +76,19 @@ fun HomeStyleHero(
     ) {
         Column(Modifier.fillMaxWidth()) {
             Row(
-                Modifier.fillMaxWidth(),
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 StyleGroupId.entries.forEach { id ->
                     val on = id == current
                     Text(
-                        id.title,
-                        color = if (on) Turquoise else c.textDim,
+                        stringResource(id.title),
+                        color = if (on) c.turquoise else c.textDim,
                         fontSize = 12.sp,
                         fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
                         modifier = Modifier
                             .clip(RoundedCornerShape(20.dp))
-                            .background(if (on) Turquoise.copy(alpha = 0.16f) else Color.Transparent)
+                            .background(if (on) c.turquoise.copy(alpha = 0.16f) else Color.Transparent)
                             .clickable { onSelectGroup(id) }
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                     )
@@ -116,18 +121,13 @@ fun HomeStyleHero(
         Box(
             Modifier
                 .align(Alignment.BottomEnd)
-                .size(36.dp)
+                .size(44.dp)
                 .clip(CircleShape)
                 .background(c.surface2)
-                .clickable(onClick = onEdit),
+                .pressable(press, onClick = onEdit),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                Icons.Filled.Edit,
-                contentDescription = "Edit style groups",
-                tint = c.text,
-                modifier = Modifier.size(16.dp),
-            )
+            MsIcon(Ico.Pencil, c.text, Modifier.size(18.dp), stringResource(R.string.home_edit_style), press)
         }
     }
 }
@@ -144,14 +144,14 @@ private fun GroupPanel(group: StyleGroupId, settings: AppSettings) {
     }
     Column(Modifier.fillMaxWidth().padding(end = 44.dp)) {
         Text(
-            "${group.title} · ${StyleGroups.labelForTone(tone)}",
+            "${stringResource(group.title)} · ${stringResource(StyleGroups.labelForTone(tone))}",
             color = c.text,
             fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold,
         )
         Spacer(Modifier.height(2.dp))
         Text(
-            group.subtitle + "  ·  " + def.brands.take(4).joinToString(", ") { it.label },
+            stringResource(group.subtitle) + "  ·  " + def.brands.take(4).joinToString(", ") { it.label },
             color = c.textDim,
             fontSize = 12.sp,
             maxLines = 2,

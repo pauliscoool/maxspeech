@@ -1,5 +1,22 @@
 package com.maxspeech.android.ui
 
+import android.app.Activity
+import android.view.WindowManager.LayoutParams.FLAG_SECURE
+import androidx.annotation.StringRes
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import com.maxspeech.android.R
+import com.maxspeech.android.data.UiTheme
+import androidx.core.view.WindowCompat
+import com.maxspeech.android.data.Opt
+import com.maxspeech.android.ui.components.Ico
+import com.maxspeech.android.ui.components.MsIcon
+import com.maxspeech.android.ui.components.SlideNav
+import com.maxspeech.android.ui.settings.SettingsPage
+import com.maxspeech.android.ui.theme.shownTheme
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
@@ -28,13 +45,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.WorkspacePremium
-import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -49,7 +59,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,7 +88,6 @@ import com.maxspeech.android.ui.components.ThemeWipe
 import com.maxspeech.android.ui.home.HomeScreen
 import com.maxspeech.android.ui.home.HomeStats
 import com.maxspeech.android.ui.onboarding.OnboardingScreen
-import com.maxspeech.android.ui.settings.MicLookScreen
 import com.maxspeech.android.ui.settings.SettingsScreen
 import com.maxspeech.android.ui.style.StyleScreen
 import com.maxspeech.android.ui.theme.DisplayLarge
@@ -94,27 +102,42 @@ import com.maxspeech.android.ui.theme.Orange
 import android.provider.Settings as AndroidSettings
 import kotlinx.coroutines.launch
 
-enum class Tab(val icon: ImageVector) {
-    Home(Icons.Outlined.Home),
-    Style(Icons.Outlined.AutoAwesome),
-    Plan(Icons.Outlined.WorkspacePremium),
-    Settings(Icons.Outlined.Settings),
-    About(Icons.Outlined.Info),
+enum class Tab(@StringRes val label: Int, val icon: Ico) {
+    Home(R.string.tab_home, Ico.Home),
+    Style(R.string.tab_style, Ico.Sparkles),
+    Plan(R.string.tab_plan, Ico.Crown),
+    Settings(R.string.tab_settings, Ico.Gear),
+    About(R.string.tab_about, Ico.Info),
 }
-
-private enum class SettingsSub { Main, MicLook }
 
 @Composable
 fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
     val state by vm.state.collectAsStateWithLifecycle()
-    MaxSpeechTheme(state.settings.theme, state.settings.glassAlpha, state.settings.blurStrength) {
+    MaxSpeechTheme(state.settings) {
         val ctx = LocalContext.current
-        var tab by remember { mutableStateOf(Tab.Home) }
-        var settingsSub by remember { mutableStateOf(SettingsSub.Main) }
-        var tool by remember { mutableStateOf<Tool?>(null) }
+        // Saved, because a new app language restarts the screen. The start page applies once settings are loaded.
+        val start = if (openedFromOtherApp || !state.ready) "home" else state.settings[Opt.StartPage]
+        var tab by rememberSaveable(state.ready) { mutableStateOf(if (start == "style") Tab.Style else Tab.Home) }
+        var tool by rememberSaveable(state.ready) {
+            mutableStateOf(if (start == "scratchpad") Tool.Scratchpad else if (start == "insights") Tool.Insights else null)
+        }
+        var settingsPage by rememberSaveable { mutableStateOf(SettingsPage.Main) }
         val page = rememberLayerBackdrop()
-        BackHandler(tab == Tab.Home && tool != null) { tool = null }
-        BackHandler(tab == Tab.Settings && settingsSub != SettingsSub.Main) { settingsSub = SettingsSub.Main }
+        BackHandler(tab != Tab.Home) { tab = Tab.Home }
+        val blockShots = state.settings.isOn(Opt.BlockShots)
+        LaunchedEffect(blockShots) {
+            val window = (ctx as? Activity)?.window ?: return@LaunchedEffect
+            if (blockShots) window.addFlags(FLAG_SECURE) else window.clearFlags(FLAG_SECURE)
+        }
+        val lightTheme = shownTheme(state.settings) == UiTheme.Light
+        LaunchedEffect(lightTheme) {
+            val window = (ctx as? Activity)?.window ?: return@LaunchedEffect
+            WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = lightTheme
+        }
+        fun openOverlaySettings() = ctx.startActivity(
+            Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${ctx.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
         var micOk by remember { mutableStateOf(TextInjector.micGranted(ctx)) }
         var overlayOk by remember { mutableStateOf(TextInjector.overlayGranted(ctx)) }
         var a11yOk by remember { mutableStateOf(TextInjector.isAccessibilityOn(ctx)) }
@@ -154,19 +177,14 @@ fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
                 return@LaunchedEffect
             }
             if (!overlayOk) {
-                snack.showSnackbar("Allow “Display over other apps” so the mic can appear while you type")
-                ctx.startActivity(
-                    Intent(
-                        AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        Uri.parse("package:${ctx.packageName}"),
-                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                )
+                snack.showSnackbar(ctx.getString(R.string.snack_overlay))
+                openOverlaySettings()
                 return@LaunchedEffect
             }
             MaxSpeechApp.instance.floatingMic.ensureShown(ctx)
             OverlayService.start(ctx)
             if (!a11yOk) {
-                snack.showSnackbar("Turn on MaxSpeech in Accessibility — required for the mic while typing")
+                snack.showSnackbar(ctx.getString(R.string.snack_a11y))
             }
         }
         LaunchedEffect(a11yOk, signedIn) {
@@ -191,7 +209,7 @@ fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
                             Spacer(Modifier.height(18.dp))
                             MsSpinner()
                             Spacer(Modifier.height(12.dp))
-                            Text("Loading…", color = LocalMsColors.current.textDim, fontSize = 14.sp)
+                            Text(stringResource(R.string.loading), color = LocalMsColors.current.textDim, fontSize = 14.sp)
                         }
                     }
                 }
@@ -207,12 +225,7 @@ fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
                         onClearFlash = { vm.clearAuthFlash() },
                         onMic = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) },
                         onOverlay = {
-                            ctx.startActivity(
-                                Intent(
-                                    AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                    Uri.parse("package:${ctx.packageName}"),
-                                ),
-                            )
+                            openOverlaySettings()
                         },
                         onAppInfo = {
                             ctx.startActivity(
@@ -257,10 +270,10 @@ fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
                             Box(Modifier.weight(1f).fillMaxWidth()) {
                                 PageSlide(tab, Modifier.fillMaxSize()) { current ->
                                     when (current) {
-                                        Tab.Home -> when (tool) {
+                                        Tab.Home -> SlideNav(tool, { if (it == null) 0 else 1 }, { null }, { tool = null }) { shown -> when (shown) {
                                             null -> HomeScreen(
                                                 showBack = openedFromOtherApp,
-                                                name = state.user?.username ?: "there",
+                                                name = state.user?.username.orEmpty(),
                                                 history = state.history,
                                                 totalWords = totals.words,
                                                 activeDays = activeDays,
@@ -275,7 +288,7 @@ fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
                                                     tab = Tab.Plan
                                                 },
                                                 onOpenTool = { tool = it },
-                                                onOpenSettings = { tab = Tab.Settings },
+                                                onOpenSettings = { settingsPage = SettingsPage.Permissions; tab = Tab.Settings },
                                                 onOpenStyleEdit = { tab = Tab.Style },
                                                 onSelectStyleGroup = vm::setHomeStyleGroup,
                                                 onCopy = vm::copied,
@@ -300,7 +313,7 @@ fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
                                                 onCopy = { clip.setText(AnnotatedString(it)); vm.copied(it) },
                                                 onBack = { tool = null },
                                             )
-                                        }
+                                        } }
                                         Tab.Style -> StyleScreen(
                                             settings = state.settings,
                                             selected = state.settings.toneOverride,
@@ -317,7 +330,7 @@ fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
                                             onStyleGroups = vm::saveStyleGroups,
                                             overlayReady = overlayOk,
                                             a11yReady = a11yOk,
-                                            onOpenSettings = { tab = Tab.Settings },
+                                            onOpenSettings = { settingsPage = SettingsPage.Permissions; tab = Tab.Settings },
                                         )
                                         Tab.Plan -> com.maxspeech.android.ui.plan.PlanScreen(
                                             plan = state.plan,
@@ -326,60 +339,17 @@ fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
                                             onManage = { vm.openBilling(null) },
                                             onRefresh = vm::refreshPlan,
                                         )
-                                        Tab.Settings -> {
-                                            when (settingsSub) {
-                                                SettingsSub.MicLook -> MicLookScreen(
-                                                    settings = state.settings,
-                                                    onBack = { settingsSub = SettingsSub.Main },
-                                                    onSize = vm::setOverlaySize,
-                                                    onAlpha = vm::setOverlayAlpha,
-                                                    onWave = vm::setOverlayWaveScale,
-                                                    onColor = vm::setOverlayMicColor,
-                                                    onStyle = vm::setOverlayStyle,
-                                                )
-                                                SettingsSub.Main -> SettingsScreen(
-                                                    settings = state.settings,
-                                                    user = state.user,
-                                                    plan = state.plan,
-                                                    a11yOn = a11yOk,
-                                                    overlayOn = state.settings.overlayEnabled && overlayOk,
-                                                    onTheme = vm::setTheme,
-                                                    onSoundVolume = vm::setSoundVolume,
-                                                    onCleanupLevel = { vm.setCleanupLevel(it) },
-                                                    onSoundVolumePreview = vm::previewSound,
-                                                    onResetMicPosition = vm::resetOverlayPosition,
-                                                    onToggle = { k, v ->
-                                                        vm.toggle(k, v)
-                                                        if (k == "overlay" && v && !overlayOk) {
-                                                            ctx.startActivity(
-                                                                Intent(
-                                                                    AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                                                    Uri.parse("package:${ctx.packageName}"),
-                                                                ),
-                                                            )
-                                                        }
-                                                    },
-                                                    onLanguage = vm::toggleLanguage,
-                                                    onSignOut = vm::signOut,
-                                                    signingOut = state.authBusy,
-                                                    onOpenOverlaySettings = {
-                                                        ctx.startActivity(
-                                                            Intent(
-                                                                AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                                                Uri.parse("package:${ctx.packageName}"),
-                                                            ),
-                                                        )
-                                                    },
-                                                    onOpenA11ySettings = {
-                                                        ctx.startActivity(
-                                                            Intent(AndroidSettings.ACTION_ACCESSIBILITY_SETTINGS),
-                                                        )
-                                                    },
-                                                    onOpenMicLook = { settingsSub = SettingsSub.MicLook },
-                                                    onOpenPlan = { tab = Tab.Plan },
-                                                )
-                                            }
-                                        }
+                                        Tab.Settings -> SettingsScreen(
+                                            vm = vm,
+                                            state = state,
+                                            page = settingsPage,
+                                            onPage = { settingsPage = it },
+                                            a11yOn = a11yOk,
+                                            overlayOn = overlayOk,
+                                            onOpenPlan = { tab = Tab.Plan },
+                                            onOpenOverlaySettings = ::openOverlaySettings,
+                                            onOpenA11ySettings = { ctx.startActivity(Intent(AndroidSettings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                                        )
                                         Tab.About -> AboutScreen()
                                     }
                                 }
@@ -393,7 +363,7 @@ fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
                         ) {
                             if (dictation.phase == DictationPhase.Error) {
                                 DictationRetryPill(
-                                    message = dictation.error ?: "Something went wrong",
+                                    message = dictation.error ?: stringResource(R.string.something_wrong),
                                     transcript = dictation.finalText.ifBlank { dictation.liveText },
                                     onRetry = vm::retryDictation,
                                     onDismiss = vm::cancelDictation,
@@ -407,8 +377,11 @@ fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
                                 current = tab,
                                 backdrop = page,
                                 onSelect = {
-                                    if (it != Tab.Settings) settingsSub = SettingsSub.Main
-                                    tool = null
+                                    // Tapping the open tab goes back to its first page.
+                                    if (it == tab) {
+                                        settingsPage = SettingsPage.Main
+                                        tool = null
+                                    }
                                     tab = it
                                 },
                             )
@@ -416,8 +389,8 @@ fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
                     }
                 }
             }
-            UpdateBar(page, Modifier.align(Alignment.TopCenter))
-            ThemeWipe(state.settings.theme)
+            UpdateBar(page, state.ready && state.settings.isOn(Opt.AutoUpdate), Modifier.align(Alignment.TopCenter))
+            ThemeWipe(shownTheme(state.settings))
             SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(bottom = 100.dp))
         }
     }
@@ -437,19 +410,19 @@ private fun UpgradeNowBanner(onUpgrade: () -> Unit) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                "Free plan — limited words",
+                stringResource(R.string.banner_title),
                 color = Color.White,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                "Upgrade for more dictation every week",
+                stringResource(R.string.banner_body),
                 color = Color.White.copy(alpha = 0.88f),
                 fontSize = 11.sp,
             )
         }
         Text(
-            "Upgrade now",
+            stringResource(R.string.banner_cta),
             color = Color.White,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
@@ -502,7 +475,7 @@ private fun DictationRetryPill(
             }
         }
         Text(
-            text = "Dismiss",
+            text = stringResource(R.string.dismiss),
             color = c.textDim,
             fontSize = 13.sp,
             modifier = Modifier
@@ -511,7 +484,7 @@ private fun DictationRetryPill(
                 .padding(horizontal = 8.dp, vertical = 6.dp),
         )
         Text(
-            text = "Retry",
+            text = stringResource(R.string.retry),
             color = Color.White,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
@@ -540,7 +513,7 @@ private fun GlassTabBar(
         light = c.light,
         modifier = Modifier
             .navigationBarsPadding()
-            .padding(horizontal = 22.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
         Tab.entries.forEach { tab -> TabBtn(tab, active = tab == current, onClick = { onSelect(tab) }) }
     }
@@ -550,11 +523,12 @@ private fun GlassTabBar(
 private fun RowScope.TabBtn(tab: Tab, active: Boolean, onClick: () -> Unit) {
     val c = LocalMsColors.current
     val scale = LocalLiquidTabScale.current
+    val press = remember { MutableInteractionSource() }
     Column(
         Modifier
             .weight(1f)
             .fillMaxHeight()
-            .selectable(active, interactionSource = null, indication = null, role = Role.Tab, onClick = onClick)
+            .selectable(active, interactionSource = press, indication = null, role = Role.Tab, onClick = onClick)
             .graphicsLayer {
                 scaleX = scale()
                 scaleY = scale()
@@ -562,12 +536,14 @@ private fun RowScope.TabBtn(tab: Tab, active: Boolean, onClick: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
-        Icon(tab.icon, contentDescription = null, tint = c.text, modifier = Modifier.size(22.dp))
+        MsIcon(tab.icon, c.text, press = press, active = active)
         Text(
-            tab.name,
+            stringResource(tab.label),
             color = c.text,
-            fontSize = 11.sp,
+            autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = 11.sp, stepSize = 0.5.sp),
             lineHeight = 13.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 5.dp),
             maxLines = 1,
             softWrap = false,
             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,

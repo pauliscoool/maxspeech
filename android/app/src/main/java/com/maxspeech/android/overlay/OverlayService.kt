@@ -1,5 +1,6 @@
 package com.maxspeech.android.overlay
 
+import com.maxspeech.android.data.AppLocale
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -26,6 +27,8 @@ import kotlinx.coroutines.launch
  */
 class OverlayService : LifecycleService() {
     private var recording = false
+
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLocale.wrap(base))
 
     override fun onCreate() {
         super.onCreate()
@@ -120,9 +123,9 @@ class OverlayService : LifecycleService() {
         val nm = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL, "Floating mic", NotificationManager.IMPORTANCE_LOW).apply {
+                NotificationChannel(CHANNEL, getString(R.string.mic_channel), NotificationManager.IMPORTANCE_LOW).apply {
                     setShowBadge(false)
-                    description = "Keeps the MaxSpeech mic available while you type"
+                    description = getString(R.string.mic_channel_body)
                 },
             )
         }
@@ -137,7 +140,7 @@ class OverlayService : LifecycleService() {
             .setContentTitle(getString(R.string.overlay_notification_title))
             .setContentText(
                 getString(
-                    if (recording) R.string.overlay_notification_listening
+                    if (recording) R.string.scratch_listening
                     else R.string.overlay_notification_idle,
                 ),
             )

@@ -1,5 +1,6 @@
 package com.maxspeech.android.data
 
+import com.maxspeech.android.R
 import android.content.Context
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -53,7 +54,7 @@ class AuthRepository(
     suspend fun signIn(email: String, password: String): AuthUser = withContext(Dispatchers.IO) {
         val clean = email.trim().lowercase()
         if (!clean.contains("@") || password.isBlank()) {
-            throw IllegalStateException("Enter your email and password.")
+            throw IllegalStateException(AppLocale.text(R.string.auth_err_empty))
         }
         val body = JSONObject()
             .put("email", clean)
@@ -62,9 +63,9 @@ class AuthRepository(
         val req = authRequest("auth/v1/token?grant_type=password", body)
         val json = execute(req)
         val sessionUser = json.optJSONObject("user")
-            ?: throw IllegalStateException("Sign in failed — try again.")
+            ?: throw IllegalStateException(AppLocale.text(R.string.auth_err_sign_in))
         val token = json.optString("access_token").ifBlank { null }
-            ?: throw IllegalStateException("Sign in failed — try again.")
+            ?: throw IllegalStateException(AppLocale.text(R.string.auth_err_sign_in))
         val profile = ensureProfile(
             sessionUser.getString("id"),
             sessionUser.optString("email", clean),
@@ -114,9 +115,9 @@ class AuthRepository(
         withContext(Dispatchers.IO) {
             val cleanEmail = email.trim().lowercase()
             val cleanUser = username.trim().ifBlank { cleanEmail.substringBefore("@") }
-            if (!cleanEmail.contains("@")) throw IllegalStateException("Enter a valid email.")
-            if (password.length < 6) throw IllegalStateException("Password must be at least 6 characters.")
-            if (cleanUser.length < 2) throw IllegalStateException("Pick a username.")
+            if (!cleanEmail.contains("@")) throw IllegalStateException(AppLocale.text(R.string.auth_err_email))
+            if (password.length < 6) throw IllegalStateException(AppLocale.text(R.string.auth_err_short))
+            if (cleanUser.length < 2) throw IllegalStateException(AppLocale.text(R.string.auth_err_name))
             val body = JSONObject()
                 .put("email", cleanEmail)
                 .put("password", password)
@@ -150,7 +151,7 @@ class AuthRepository(
 
     suspend fun requestPasswordReset(email: String) = withContext(Dispatchers.IO) {
         val clean = email.trim().lowercase()
-        if (!clean.contains("@")) throw IllegalStateException("Enter the email for your account.")
+        if (!clean.contains("@")) throw IllegalStateException(AppLocale.text(R.string.auth_err_account))
         val body = JSONObject().put("email", clean).toString()
         execute(authRequest("auth/v1/recover", body, redirect = true))
     }
@@ -248,7 +249,7 @@ class AuthRepository(
         val resp = try {
             http.newCall(request).execute()
         } catch (_: java.io.IOException) {
-            throw IllegalStateException("Can't reach MaxSpeech. Check your connection.")
+            throw IllegalStateException(AppLocale.text(R.string.auth_err_offline))
         }
         resp.use { r ->
             val text = r.body?.string().orEmpty()
@@ -259,7 +260,7 @@ class AuthRepository(
 
     private fun authErrorMessage(text: String, code: Int): String {
         val json = runCatching { JSONObject(text) }.getOrNull()
-            ?: return if (code == 0) "Can't reach MaxSpeech. Check your connection." else "Auth failed ($code)"
+            ?: return if (code == 0) AppLocale.text(R.string.auth_err_offline) else AppLocale.text(R.string.auth_err_code, code)
         val desc = json.optString("error_description").ifBlank { null }
         val message = json.optString("message").ifBlank { null }
         val msg = json.optString("msg").ifBlank { null }
@@ -269,12 +270,12 @@ class AuthRepository(
             else -> null
         }
         return when {
-            json.optString("error_code") == "invalid_credentials" -> "Wrong email or password."
+            json.optString("error_code") == "invalid_credentials" -> AppLocale.text(R.string.auth_err_wrong)
             !desc.isNullOrBlank() -> desc
             !message.isNullOrBlank() -> message
             !msg.isNullOrBlank() -> msg
             !err.isNullOrBlank() -> err
-            else -> "Auth failed ($code)"
+            else -> AppLocale.text(R.string.auth_err_code, code)
         }
     }
 

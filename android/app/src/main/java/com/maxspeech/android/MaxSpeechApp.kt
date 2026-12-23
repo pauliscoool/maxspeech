@@ -1,5 +1,7 @@
 package com.maxspeech.android
 
+import android.content.Context
+import com.maxspeech.android.data.AppLocale
 import android.app.Activity
 import android.app.Application
 import android.os.Bundle
@@ -39,6 +41,8 @@ class MaxSpeechApp : Application() {
     /** True while MainActivity is visible — hide the system overlay over our own UI. */
     val mainUiResumed: StateFlow<Boolean> = _mainUiResumed.asStateFlow()
     private var mainUiStartedCount = 0
+
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(AppLocale.wrap(base))
 
     override fun onCreate() {
         super.onCreate()
@@ -137,11 +141,13 @@ class MaxSpeechApp : Application() {
             }
             runCatching { maybeStartKeepAlive() }
                 .onFailure { Log.e(TAG, "Keep-alive start failed", it) }
+            runCatching { settings.snapshot().historyCutoff().takeIf { it > 0 }?.let { dictation.deleteHistoryBefore(it) } }
+                .onFailure { Log.e(TAG, "Old history cleanup failed", it) }
             val common = runCatching { com.maxspeech.android.pipeline.Vocab.loadCommonWords(assets) }.getOrDefault(emptySet())
             val isJunk = { w: String -> com.maxspeech.android.pipeline.Vocab.isJunkDictionaryEntry(w, common) }
             runCatching { purgeLearnedJunk(isJunk) }
                 .onFailure { Log.e(TAG, "Dictionary purge failed", it) }
-            runCatching { CloudSync(db, auth, isJunk).start(appScope) }
+            runCatching { CloudSync(db, auth, settings, isJunk).start(appScope) }
                 .onFailure { Log.e(TAG, "Cloud sync start failed", it) }
         }
     }

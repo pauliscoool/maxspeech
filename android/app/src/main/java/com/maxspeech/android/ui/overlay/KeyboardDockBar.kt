@@ -1,5 +1,11 @@
 package com.maxspeech.android.ui.overlay
 
+import com.maxspeech.android.R
+import androidx.compose.ui.res.stringResource
+import com.maxspeech.android.ui.components.Ico
+import com.maxspeech.android.ui.components.MsIcon
+import com.maxspeech.android.ui.components.pressable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -21,11 +27,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -51,7 +52,6 @@ import com.maxspeech.android.ui.components.KeyboardBarMaxH
 import com.maxspeech.android.ui.components.WindowsWaveform
 import com.maxspeech.android.ui.theme.LocalMsColors
 import com.maxspeech.android.ui.theme.Orange
-import com.maxspeech.android.ui.theme.Turquoise
 
 /**
  * Keyboard-docked dictation bar — sits above the IME.
@@ -191,7 +191,7 @@ private fun IdleKeyboardStrip(
                     .clickable(onClick = onRetry)
                     .padding(horizontal = 14.dp, vertical = 8.dp),
             ) {
-                Text("Retry", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.retry), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
         Box(
@@ -202,15 +202,10 @@ private fun IdleKeyboardStrip(
                 .border(1.dp, micColor.copy(alpha = 0.45f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                Icons.Filled.Mic,
-                contentDescription = "Start dictation",
-                tint = micColor,
-                modifier = Modifier.size(18.dp * scale),
-            )
+            MsIcon(Ico.MicSolid, micColor, Modifier.size(18.dp * scale), stringResource(R.string.mic_start))
         }
         Text(
-            text = if (showRetry) "Tap mic to try again" else "Tap to dictate",
+            text = stringResource(if (showRetry) R.string.mic_try_again else R.string.mic_tap),
             color = c.text.copy(alpha = 0.88f),
             fontSize = 15.sp,
             fontWeight = FontWeight.Medium,
@@ -231,11 +226,15 @@ private fun ActiveKeyboardStrip(
 ) {
     val c = LocalMsColors.current
     val btn = 40.dp * scale
+    val closePress = remember { MutableInteractionSource() }
+    val donePress = remember { MutableInteractionSource() }
+    val cancelLabel = stringResource(R.string.mic_cancel)
+    val doneLabel = stringResource(if (phase == DictationPhase.Confirm) R.string.mic_confirm else R.string.mic_finish)
     val waveH = KeyboardBarMaxH * scale * waveScale.coerceIn(0.55f, 1.55f)
     val checkBg = when (phase) {
         DictationPhase.Confirm -> Orange
-        DictationPhase.Processing -> Turquoise.copy(alpha = 0.45f)
-        else -> Turquoise
+        DictationPhase.Processing -> c.turquoise.copy(alpha = 0.45f)
+        else -> c.turquoise
     }
     Row(
         Modifier
@@ -256,16 +255,11 @@ private fun ActiveKeyboardStrip(
                 .size(btn)
                 .clip(CircleShape)
                 .background(Orange, CircleShape)
-                .clickable(onClick = onCancel)
-                .semantics { contentDescription = "Cancel dictation" },
+                .pressable(closePress, onClick = onCancel)
+                .semantics { contentDescription = cancelLabel },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                Icons.Filled.Close,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(btn * 0.42f),
-            )
+            MsIcon(Ico.Close, Color.White, Modifier.size(btn * 0.42f), press = closePress)
         }
 
         Box(
@@ -300,26 +294,17 @@ private fun ActiveKeyboardStrip(
                 .background(checkBg, CircleShape)
                 .then(
                     if (phase == DictationPhase.Listening || phase == DictationPhase.Confirm) {
-                        Modifier.clickable(onClick = onProceed)
+                        Modifier.pressable(donePress, onClick = onProceed)
                     } else {
                         Modifier
                     },
                 )
                 .semantics {
-                    contentDescription = if (phase == DictationPhase.Confirm) {
-                        "Confirm dictation"
-                    } else {
-                        "Finish dictation"
-                    }
+                    contentDescription = doneLabel
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                Icons.Filled.Check,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(btn * 0.42f),
-            )
+            MsIcon(Ico.Check, Color.White, Modifier.size(btn * 0.42f), press = donePress)
         }
     }
 }

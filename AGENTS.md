@@ -91,6 +91,15 @@ Android facts:
 - The floating mic hides over password fields and in banking / password-manager apps (`SENSITIVE` in `InjectAccessibilityService`). A mic that returns digital silence for 2.5 s ends the take with "No sound from the mic".
 - Check crashes with `adb logcat -b crash`, and read `dumpsys activity services com.maxspeech.android` to see whether `OverlayService` and the accessibility service are live.
 
+## Android UI rules
+
+- **Every visible text is a string resource** in `res/values/strings.xml` plus all 19 `values-xx` files (20 app languages, `AppLocale.ALL` = `res/xml/locales_config.xml`). `AppLanguagesTest` fails when a language misses a key or a placeholder. Outside an Activity use `AppLocale.text(...)`; format numbers with `AppLocale.forNumbers()`. Write words, not plurals that break in other languages. Voice-command phrases stay English.
+- **Settings are separate menus** (`SettingsPage` in `SettingsScreen.kt`). A new option is one line in `data/Opt.kt` (key, allowed values, default first), read with `settings.isOn(Opt.X)` / `settings[Opt.X]`, and shown with `OptToggle` / `OptChoice`. Never add an option that does nothing.
+- **Pages open through `SlideNav`** (slides, follows the finger on swipe back, mirrors for Arabic, instant when animations are off). Never swap a page instantly.
+- **Icons are `MsIcon(Ico.X)`**: 24x24 line icons whose own parts move once on tap; the button itself does not jump. Material icons are not used in the app UI.
+- **Dictation languages:** `data/SttLanguages.kt` (53) must match desktop `src/lib/sttLanguages.ts` and `deepgram.rs ALLOWED_CODES`. Every code was accepted by Nova-3; `xh` was refused.
+- Check for updates has a 5 s pause between taps.
+
 ## Testing without a phone
 
 - **Dictation eval (no device):** `cd scripts/dictation-eval; npm i; node eval.mjs [filter] --realtime` speaks each case in `cases.json` with Deepgram TTS, streams it through Nova-3 with the Android params, applies `asr_phrase_fixes.txt`, then runs the real agent cleanup prompt. Use `--realtime`: faster-than-real-time streaming makes Nova-3 drop words and gives false failures. Add a case whenever a user reports a mis-typed phrase.
@@ -158,7 +167,7 @@ We ship **Android beta** builds (sideload / website APK), not the Play Store yet
 
 | Track | Scheme | Notes |
 |-------|--------|-------|
-| **Beta (now)** | `0.x.y-beta` up to **`5.0-beta`** | `versionName` includes `-beta`. Bump `versionCode` on every ship (currently 87 / 0.6.0-beta). |
+| **Beta (now)** | `0.x.y-beta` up to **`5.0-beta`** | `versionName` includes `-beta`. Bump `versionCode` on every ship (currently 110 / 0.6.22-beta). |
 | **Full / store (later)** | Restart at **`0.1`** | After the last **5.0 beta**, the first public store release is **0.1** (no `-beta`). |
 
 **Agent reminder:** When Android `versionName` reaches **`5.0-beta`** (or you are about to ship past it), **stop and remind Paul** to plan the store release starting at **0.1**.

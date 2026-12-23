@@ -1,5 +1,8 @@
 package com.maxspeech.android.pipeline
 
+import com.maxspeech.android.R
+import com.maxspeech.android.data.AppLocale
+import com.maxspeech.android.data.Opt
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -171,7 +174,7 @@ class DictationController(
         _ui.value = DictationUi(phase = DictationPhase.Listening, targetApp = sessionApp)
         OverlayService.notifyRecording(context, true)
         haptic(HapticKind.Start)
-        playSoundCue()
+        playSoundCue("start")
         listenJob = scope.launch {
             try {
                 // Warm path: use cached settings so STT + mic start without waiting on disk.
@@ -182,10 +185,11 @@ class DictationController(
                 sessionKeys = keys
                 sessionLang = lang
                 sessionHints = hints
-                sessionLocalOk = PlanCalculator.from(auth.current(), 0).tier.fastSpeech &&
+                val offlineAuto = snap.isOn(Opt.OfflineAuto)
+                sessionLocalOk = (snap.useLocalModel || offlineAuto) && PlanCalculator.from(auth.current(), 0).tier.fastSpeech &&
                     LocalSpeech.usable(context, if (lang == "multi") hints else listOf(lang))
                 val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
-                sessionLocal = sessionLocalOk && (snap.useLocalModel || !isOnline(cm))
+                sessionLocal = sessionLocalOk && (snap.useLocalModel || (offlineAuto && !isOnline(cm)))
                 Log.i(TAG, "start: local=$sessionLocal localOk=$sessionLocalOk")
                 if (sessionLocal) {
                     LocalSpeech.prewarm(context)
@@ -241,7 +245,7 @@ class DictationController(
                             },
                         )
                         if (isActive && _ui.value.phase == DictationPhase.Listening) {
-                            handleCaptureFailure(IOException("Microphone capture stopped unexpectedly."))
+                            handleCaptureFailure(IOException(AppLocale.text(R.string.err_mic_stopped)))
                         }
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
@@ -263,13 +267,21 @@ class DictationController(
                     stt.close()
                     transcriptJob?.cancel()
                     transcriptJob = null
-                    presentError("Weekly word limit reached", autoClearMs = 2_400)
+                    presentError(AppLocale.text(R.string.err_limit), autoClearMs = 2_400)
                     return@launch
                 }
                 launch {
-                    delay(plan.tier.maxTakeMs(sessionLocal))
+                    delay(takeLimitMs(plan.tier.maxTakeMs(sessionLocal), snap))
                     if (_ui.value.phase == DictationPhase.Listening) {
                         stopAndFinish()
+                    }
+                }
+                snap[Opt.SilenceStop].toLongOrNull()?.let { seconds ->
+                    launch {
+                        while (_ui.value.phase == DictationPhase.Listening) {
+                            delay(200)
+                            if (audio.heardVoice && audio.quietMs() >= seconds * 1_000) stopAndFinish()
+                        }
                     }
                 }
                 launch {
@@ -283,7 +295,7 @@ class DictationController(
                         stt.close()
                         transcriptJob?.cancel()
                         transcriptJob = null
-                        presentError("No sound from the mic. Another app may be using it.", autoClearMs = 4_000)
+                        presentError(AppLocale.text(R.string.err_silent_mic), autoClearMs = 4_000)
                     }
                 }
                 // A slow or dead socket must not stop the recording: PCM is kept locally and
@@ -304,7 +316,7 @@ class DictationController(
                 ) {
                     return@launch
                 }
-                presentError(e.message ?: "Mic / STT failed")
+                presentError(AppLocale.text(R.string.err_mic_failed))
             }
         }
     }
@@ -327,11 +339,8 @@ class DictationController(
             }
             presentError(
                 buildString {
-                    append(
-                        error.message?.takeIf { it.isNotBlank() }
-                            ?: "Microphone capture failed. Check microphone permission and try again.",
-                    )
-                    if (savedPcm != null) append(" A recording was saved; tap Retry to recover it.")
+                    append(AppLocale.text(R.string.err_mic_failed))
+                    if (savedPcm != null) append(' ').append(AppLocale.text(R.string.err_saved_retry))
                 },
             )
         }
@@ -358,7 +367,7 @@ class DictationController(
         // The UI calls cancel() on launch/sign-out; stay silent unless a session was live.
         if (_ui.value.phase != DictationPhase.Idle) {
             haptic(HapticKind.Cancel)
-            playSoundCue()
+            playSoundCue("stop")
         }
         resetToIdle()
     }
@@ -459,7 +468,7 @@ class DictationController(
                 transcriptJob?.cancel()
                 transcriptJob = null
                 stt.close()
-                presentError(e.message?.takeIf { it.isNotBlank() } ?: "Dictation could not be completed.")
+                presentError(AppLocale.text(R.string.err_not_completed))
             } finally {
                 finishing.set(false)
             }
@@ -471,16 +480,16 @@ class DictationController(
         scope.launch {
             val text = _ui.value.finalText
             if (text.isNotBlank() && pasteIntoFocusedApp) {
-                val inserted = runCatching { TextInjector.insert(context, text) }.getOrDefault(false)
+                val inserted = runCatching { typeIntoApp(text) }.getOrDefault(false)
                 if (inserted) {
                     onPasted(text)
                 } else {
                     val copied = copyTranscriptToClipboard(text)
                     presentError(
                         if (copied) {
-                            "Couldn't paste automatically. The transcript was copied to the clipboard; paste it manually."
+                            AppLocale.text(R.string.err_paste_copied)
                         } else {
-                            "Couldn't paste or copy the transcript. It is still shown in MaxSpeech."
+                            AppLocale.text(R.string.err_paste_failed)
                         },
                         transcript = text,
                     )
@@ -519,7 +528,7 @@ class DictationController(
         audio.stop()
         pcmJob?.cancel()
         // After the mic is closed so the click never ends up in the recording.
-        playSoundCue()
+        playSoundCue("stop")
         val releasedAt = SystemClock.elapsedRealtime()
         // A single pass over the whole clip is more accurate than stitched streaming finals
         // (full context, no segment seams); use it when it lands within the budget.
@@ -581,7 +590,7 @@ class DictationController(
                             pcm,
                             heldMs,
                             confirmOnly,
-                            "Transcription was interrupted.",
+                            AppLocale.text(R.string.err_interrupted),
                             retryRecording = true,
                         )
                         return
@@ -596,7 +605,7 @@ class DictationController(
                         pcm,
                         heldMs,
                         confirmOnly,
-                        "Transcription could not finish: ${batch.message}",
+                        AppLocale.text(R.string.err_not_finished),
                         retryRecording = false,
                     )
                     return
@@ -615,7 +624,7 @@ class DictationController(
                             pcm,
                             heldMs,
                             confirmOnly,
-                            "Transcription connection was lost.",
+                            AppLocale.text(R.string.err_connection_lost),
                             retryRecording = true,
                         )
                         return
@@ -624,11 +633,11 @@ class DictationController(
                         savedPcm = pcm
                         savedHeldMs = heldMs
                         savedConfirmOnly = confirmOnly
-                        presentError("No connection. Recording saved, tap Retry.")
+                        presentError(AppLocale.text(R.string.err_no_connection))
                         autoRetryWhenOnline()
                         return
                     }
-                    presentError("No transcript was returned. Check the microphone and connection, then try again.")
+                    presentError(AppLocale.text(R.string.err_no_transcript))
                     return
                 }
             }
@@ -682,7 +691,7 @@ class DictationController(
         transcriptJob?.cancel()
         transcriptJob = null
         if (pcm.size < MIN_PCM_BYTES) {
-            presentError("Didn't catch that", autoClearMs = 1_600)
+            presentError(AppLocale.text(R.string.err_didnt_catch), autoClearMs = 1_600)
             return
         }
         val raw = try {
@@ -696,11 +705,11 @@ class DictationController(
             savedPcm = pcm
             savedHeldMs = heldMs
             savedConfirmOnly = confirmOnly
-            presentError("On-device transcription failed. Recording saved, tap Retry.")
+            presentError(AppLocale.text(R.string.err_device_failed))
             return
         }
         if (raw.isBlank()) {
-            presentError("Didn't catch that", autoClearMs = 1_600)
+            presentError(AppLocale.text(R.string.err_didnt_catch), autoClearMs = 1_600)
             return
         }
         processTranscript(raw, snap, heldMs, confirmOnly)
@@ -720,14 +729,14 @@ class DictationController(
         savedConfirmOnly = confirmOnly
         val copied = copyTranscriptToClipboard(partial)
         val copyStatus = if (copied) {
-            "Partial transcript copied to the clipboard."
+            AppLocale.text(R.string.err_partial_copied)
         } else {
-            "Partial transcript is still available in MaxSpeech."
+            AppLocale.text(R.string.err_partial_kept)
         }
         val retryStatus = if (retryAudio != null) {
-            "Tap Retry to recover the full recording."
+            AppLocale.text(R.string.err_tap_retry)
         } else {
-            "Please start a new dictation to try again."
+            AppLocale.text(R.string.err_start_new)
         }
         presentError("$reason $copyStatus $retryStatus", transcript = partial)
         if (retryAudio != null) autoRetryWhenOnline()
@@ -739,7 +748,7 @@ class DictationController(
             // The mic heard a voice but no words came back: say so instead of vanishing.
             if (audio.heardVoice) {
                 thinkingJob?.cancel()
-                presentError("Didn't catch that. Try again.")
+                presentError(AppLocale.text(R.string.err_didnt_catch))
                 return
             }
             // Flush still empty — stop quietly; no error chip / retry delay.
@@ -754,7 +763,7 @@ class DictationController(
         var out = cleanUp(raw, snap, tone, friendlyApp(sessionApp), session, sessionKeys)
         val pcm = synchronized(pcmLock) { pcmCapture.toByteArray() }
 
-        if (snap.trailingSpace && !out.endsWith(" ")) out = "$out "
+        if (!snap.isOn(Opt.FinalPeriod)) out = LocalCleanup.dropFinalPeriod(out)
         val enhanced = out.trim() != raw.trim()
         val historyText = out.trim()
         val historyApp = friendlyApp(sessionApp)
@@ -762,7 +771,7 @@ class DictationController(
         thinkingJob?.cancel()
         stt.close()
 
-        val confirm = confirmOnly && (snap.overlayConfirm || !pasteIntoFocusedApp)
+        val confirm = confirmOnly
         if (confirm) {
             _ui.value = _ui.value.copy(
                 phase = DictationPhase.Confirm,
@@ -777,15 +786,15 @@ class DictationController(
 
         var pasteFailure: String? = null
         if (pasteIntoFocusedApp && out.isNotBlank()) {
-            val inserted = runCatching { TextInjector.insert(context, historyText) }.getOrDefault(false)
+            val inserted = runCatching { typeIntoApp(historyText) }.getOrDefault(false)
             if (inserted) {
                 onPasted(historyText)
             } else {
                 val copied = copyTranscriptToClipboard(historyText)
                 pasteFailure = if (copied) {
-                    "Couldn't paste automatically. The transcript was copied to the clipboard; paste it manually."
+                    AppLocale.text(R.string.err_paste_copied)
                 } else {
-                    "Couldn't paste or copy the transcript. It is still shown in MaxSpeech."
+                    AppLocale.text(R.string.err_paste_failed)
                 }
             }
         }
@@ -855,10 +864,10 @@ class DictationController(
 
     /** Re-run a saved recording through speech-to-text and cleanup, then update the entry. */
     suspend fun retranscribe(id: Long): Result<String> = withContext(Dispatchers.IO) {
-        val row = db.historyDao().byId(id) ?: return@withContext Result.failure(IOException("Entry not found."))
+        val row = db.historyDao().byId(id) ?: return@withContext Result.failure(IOException(AppLocale.text(R.string.retry_missing)))
         val file = audioFile(id)
         if (!file.exists()) {
-            return@withContext Result.failure(IOException("No recording was kept for this one, so it can't be retranscribed. New dictations keep their audio."))
+            return@withContext Result.failure(IOException(AppLocale.text(R.string.retry_no_audio)))
         }
         val snap = settings.snapshot()
         val keys = com.maxspeech.android.data.Secrets.deepgramKeys(snap.deepgramKey.ifBlank { null })
@@ -869,9 +878,9 @@ class DictationController(
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "retranscribe failed", e)
-            return@withContext Result.failure(IOException("Couldn't reach the speech service. Try again."))
+            return@withContext Result.failure(IOException(AppLocale.text(R.string.retry_unreachable)))
         }
-        if (raw.isBlank()) return@withContext Result.failure(IOException("No words found in the recording."))
+        if (raw.isBlank()) return@withContext Result.failure(IOException(AppLocale.text(R.string.retry_no_words)))
         val text = cleanUp(raw, snap, resolveTone("", snap.toneOverride), row.appName, null, keys).trim()
         db.historyDao().update(row.copy(text = text, enhanced = text != raw.trim(), failed = false, errorMessage = ""))
         withContext(Dispatchers.Main) { copyTranscriptToClipboard(text) }
@@ -884,18 +893,25 @@ class DictationController(
         audioFile(id).delete()
     }
 
+    /** Remove dictations made before [epochMs] with their recordings. */
+    suspend fun deleteHistoryBefore(epochMs: Long) = withContext(Dispatchers.IO) {
+        db.historyDao().idsBefore(epochMs).forEach { deleteAudio(it) }
+        db.historyDao().deleteBefore(epochMs)
+    }
+
     private fun saveHistoryAndUsage(text: String, appName: String, enhanced: Boolean, wordCount: Int, pcm: ByteArray) {
         scope.launch(Dispatchers.IO) {
             try {
-                val id = db.historyDao().insert(HistoryEntity(text = text, appName = appName, enhanced = enhanced))
                 db.usageDao().insert(UsageEntity(wordCount = wordCount))
+                if (!cachedSnap.isOn(Opt.SaveHistory)) return@launch
+                val id = db.historyDao().insert(HistoryEntity(text = text, appName = appName, enhanced = enhanced))
                 saveAudio(id, pcm)
             } catch (e: Exception) {
                 Log.e(TAG, "Could not save completed dictation", e)
                 withContext(Dispatchers.Main.immediate) {
                     if (_ui.value.phase == DictationPhase.Idle || _ui.value.phase == DictationPhase.Confirm) {
                         presentError(
-                            "Dictation was processed, but History or usage could not be fully saved.",
+                            AppLocale.text(R.string.err_history_save),
                             transcript = text,
                         )
                     }
@@ -906,7 +922,7 @@ class DictationController(
 
     /** Keep the newest recordings on device so Retranscribe can re-run them. */
     private fun saveAudio(id: Long, pcm: ByteArray) {
-        if (pcm.size < MIN_PCM_BYTES) return
+        if (pcm.size < MIN_PCM_BYTES || !cachedSnap.isOn(Opt.KeepAudio)) return
         runCatching {
             val dir = java.io.File(context.filesDir, "audio").apply { mkdirs() }
             java.io.File(dir, "$id.pcm").writeBytes(pcm)
@@ -950,7 +966,7 @@ class DictationController(
             BatchResult.Unreachable
         } catch (e: Exception) {
             Log.w(TAG, "batch transcription rejected", e)
-            BatchResult.Rejected(e.message ?: "Speech service error")
+            BatchResult.Rejected(AppLocale.text(R.string.err_service))
         }
     }
 
@@ -1013,7 +1029,7 @@ class DictationController(
                     }
                     BatchResult.Unreachable -> {
                         thinkingJob?.cancel()
-                        presentError("Still no connection. Recording kept, tap Retry.")
+                        presentError(AppLocale.text(R.string.err_still_offline))
                         autoRetryWhenOnline()
                     }
                 }
@@ -1022,7 +1038,7 @@ class DictationController(
             } catch (e: Exception) {
                 Log.e(TAG, "Saved dictation recovery failed", e)
                 thinkingJob?.cancel()
-                presentError(e.message?.takeIf { it.isNotBlank() } ?: "Saved recording could not be recovered.")
+                presentError(AppLocale.text(R.string.err_not_recovered))
             } finally {
                 finishing.set(false)
             }
@@ -1031,7 +1047,7 @@ class DictationController(
 
     /** Returns true when [raw] was a voice command and has been handled. */
     private suspend fun handleVoiceCommand(raw: String, snap: AppSettings): Boolean {
-        if (!pasteIntoFocusedApp) return false
+        if (!pasteIntoFocusedApp || !snap.isOn(Opt.VoiceCommands)) return false
         val cmd = VoiceCommands.check(raw) ?: return false
         when (cmd) {
             is VoiceCommands.Result.ScratchThat -> {
@@ -1053,6 +1069,13 @@ class DictationController(
         }
         resetToIdle()
         return true
+    }
+
+    private fun typeIntoApp(text: String): Boolean {
+        val copy = cachedSnap.isOn(Opt.AlsoCopy)
+        val typed = TextInjector.insert(context, text, if (cachedSnap.isOn(Opt.AfterSpace)) " " else "", keepClip = copy)
+        if (typed && copy) copyTranscriptToClipboard(text)
+        return typed
     }
 
     private fun onPasted(text: String) {
@@ -1104,7 +1127,7 @@ class DictationController(
         val pcm = synchronized(pcmLock) { pcmCapture.toByteArray() }
         val retryRow = retryRowId
         retryRowId = null
-        if (record) scope.launch(Dispatchers.IO) {
+        if (record && cachedSnap.isOn(Opt.SaveHistory)) scope.launch(Dispatchers.IO) {
             runCatching {
                 if (retryRow != null) {
                     db.historyDao().byId(retryRow)?.let {
@@ -1154,8 +1177,8 @@ class DictationController(
 
     private fun haptic(kind: HapticKind = HapticKind.Start) {
         scope.launch {
-            val on = settings.snapshot().haptics
-            if (!on) return@launch
+            val snap = settings.snapshot()
+            if (!snap.haptics) return@launch
             val vib = if (Build.VERSION.SDK_INT >= 31) {
                 val mgr = context.getSystemService(VibratorManager::class.java)
                 mgr.defaultVibrator
@@ -1169,13 +1192,18 @@ class DictationController(
                 HapticKind.Stop, HapticKind.Cancel -> 10 to 40
                 HapticKind.Confirm -> 7 to 26
             }
-            vib.vibrate(VibrationEffect.createOneShot(ms.toLong(), amp.coerceIn(1, 255)))
+            val (longer, harder) = when (snap[Opt.HapticStrength]) {
+                "medium" -> 1.5f to 2.5f
+                "strong" -> 2.2f to 5f
+                else -> 1f to 1f
+            }
+            vib.vibrate(VibrationEffect.createOneShot((ms * longer).toLong(), (amp * harder).toInt().coerceIn(1, 255)))
         }
     }
 
     /** Bubble-click for start / stop when Settings → Start / stop sound is on. */
-    private fun playSoundCue() {
-        if (!cachedSnap.soundCue) return
+    private fun playSoundCue(moment: String) {
+        if (!cachedSnap.soundCue || cachedSnap[Opt.SoundWhen] !in setOf("both", moment)) return
         soundCue.play(cachedSnap.soundVolume)
     }
 
@@ -1187,6 +1215,10 @@ class DictationController(
     private enum class HapticKind { Start, Stop, Cancel, Confirm }
 
     companion object {
+        /** The plan's limit, or the shorter one picked in Settings. */
+        internal fun takeLimitMs(planMs: Long, snap: AppSettings): Long =
+            snap[Opt.TakeLimit].toLongOrNull()?.let { minOf(planMs, it * 60_000) } ?: planMs
+
         fun friendlyApp(pkg: String): String = when {
             pkg.contains("gm") -> "Gmail"
             pkg.contains("whatsapp") -> "WhatsApp"

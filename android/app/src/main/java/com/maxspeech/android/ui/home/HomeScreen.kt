@@ -1,5 +1,15 @@
 package com.maxspeech.android.ui.home
 
+import com.maxspeech.android.R
+import com.maxspeech.android.data.AppLocale
+import androidx.compose.ui.res.stringResource
+import com.maxspeech.android.ui.components.Ico
+import com.maxspeech.android.ui.components.MsIcon
+import com.maxspeech.android.ui.components.MsIconButton
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import android.text.format.DateFormat
+import androidx.compose.ui.platform.LocalConfiguration
+import com.maxspeech.android.data.Opt
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
@@ -51,15 +61,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -101,7 +104,6 @@ import com.maxspeech.android.ui.tools.ToolRow
 import com.maxspeech.android.ui.theme.LocalMsColors
 import com.maxspeech.android.ui.theme.msBackdrop
 import com.maxspeech.android.ui.theme.Orange
-import com.maxspeech.android.ui.theme.Turquoise
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -150,7 +152,11 @@ fun HomeScreen(
                     )
         }
     }
-    val grouped = remember(filtered) { groupByDay(filtered) }
+    val locale = AppLocale.forNumbers(LocalConfiguration.current.locales[0])
+    val today = stringResource(R.string.home_today)
+    val yesterday = stringResource(R.string.home_yesterday)
+    val grouped = remember(filtered, today) { groupByDay(filtered, locale, today, yesterday) }
+    val time = rememberTimeFormat(settings)
     val failedCount = remember(history) { history.count { it.failed } }
     var pendingDelete by remember { mutableStateOf<HistoryEntity?>(null) }
 
@@ -192,16 +198,11 @@ fun HomeScreen(
         item(key = "top") {
         Column {
         if (showBack) {
-            IconButton(
-                onClick = { (ctx as? Activity)?.moveTaskToBack(true) },
-                modifier = Modifier.size(40.dp),
-            ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = c.text)
-            }
+            MsIconButton(Ico.Back, stringResource(R.string.back), { (ctx as? Activity)?.moveTaskToBack(true) })
         }
         Spacer(Modifier.height(8.dp))
 
-        Text("Welcome back, ${name.ifBlank { "there" }}", style = DisplayLarge, color = c.text)
+        Text(if (name.isBlank()) stringResource(R.string.home_welcome_plain) else stringResource(R.string.home_welcome, name), style = DisplayLarge, color = c.text)
 
         Spacer(Modifier.height(16.dp))
         HomeSlides(
@@ -236,12 +237,14 @@ fun HomeScreen(
                     Modifier.padding(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val press = remember { MutableInteractionSource() }
                     IconButton(
                         onClick = {
                             searchOpen = !searchOpen
                             if (!searchOpen) query = ""
                         },
                         modifier = Modifier.size(44.dp),
+                        interactionSource = press,
                     ) {
                         AnimatedContent(
                             targetState = searchOpen,
@@ -262,10 +265,12 @@ fun HomeScreen(
                             },
                             label = "searchIcon",
                         ) { open ->
-                            Icon(
-                                if (open) Icons.Filled.Close else Icons.Outlined.Search,
-                                contentDescription = if (open) "Close search" else "Search",
-                                tint = c.text,
+                            MsIcon(
+                                if (open) Ico.Close else Ico.Search,
+                                c.text,
+                                contentDescription = stringResource(if (open) R.string.home_search_close else R.string.search),
+                                press = press,
+                                enterDelay = if (open) 60 else -1,
                             )
                         }
                     }
@@ -284,7 +289,7 @@ fun HomeScreen(
                         BasicTextField(
                             value = query,
                             onValueChange = { query = it },
-                            cursorBrush = SolidColor(Turquoise),
+                            cursorBrush = SolidColor(c.turquoise),
                             singleLine = true,
                             textStyle = TextStyle(color = c.text, fontSize = 15.sp),
                             modifier = Modifier
@@ -294,7 +299,7 @@ fun HomeScreen(
                             decorationBox = { inner ->
                                 Box {
                                     if (query.isEmpty()) {
-                                        Text("Search…", color = c.textDim, fontSize = 15.sp)
+                                        Text(stringResource(R.string.home_search_hint), color = c.textDim, fontSize = 15.sp)
                                     }
                                     inner()
                                 }
@@ -327,7 +332,7 @@ fun HomeScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = if (failedOnly) "Failed" else "All",
+                        text = stringResource(if (failedOnly) R.string.home_failed else R.string.home_all),
                         color = if (failedOnly) Orange else c.text,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
@@ -337,7 +342,7 @@ fun HomeScreen(
         }
         if (failedCount > 0 && !failedOnly) {
             Text(
-                "$failedCount failed — tap Failed to review & retranscribe",
+                stringResource(R.string.home_failed_note, failedCount),
                 color = c.textDim,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(top = 8.dp),
@@ -350,9 +355,9 @@ fun HomeScreen(
                 Text(
                     when {
                         history.isEmpty() ->
-                            "No dictations yet — tap a text field outside MaxSpeech to start."
-                        failedOnly -> "No failed dictations"
-                        else -> "No matches"
+                            stringResource(R.string.home_empty)
+                        failedOnly -> stringResource(R.string.home_no_failed)
+                        else -> stringResource(R.string.home_no_match)
                     },
                     color = c.textDim,
                     fontSize = 14.sp,
@@ -374,6 +379,7 @@ fun HomeScreen(
             items(rows, key = { it.id }) { row ->
                 HistoryRow(
                     row = row,
+                    time = time,
                     onCopy = {
                         clip.setText(AnnotatedString(row.text))
                         onCopy(row.text)
@@ -411,6 +417,7 @@ private fun DeleteTranscriptDialog(
 ) {
     val c = LocalMsColors.current
     var ready by remember { mutableStateOf(false) }
+    val noUndo = stringResource(R.string.home_no_undo)
     LaunchedEffect(Unit) { ready = true }
     val scale by animateFloatAsState(
         targetValue = if (ready) 1f else 0.72f,
@@ -452,14 +459,14 @@ private fun DeleteTranscriptDialog(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    "Delete this transcription?",
+                    stringResource(R.string.home_delete_title),
                     color = c.text,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
                 )
                 Text(
-                    preview.take(120).ifBlank { "This can’t be undone." },
+                    preview.take(120).ifBlank { noUndo },
                     color = c.textDim,
                     fontSize = 13.sp,
                     lineHeight = 18.sp,
@@ -473,20 +480,20 @@ private fun DeleteTranscriptDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     DialogAction(
-                        label = "Retranscribe",
-                        color = Turquoise,
+                        label = stringResource(R.string.home_retranscribe),
+                        color = c.turquoise,
                         onClick = onRetranscribe,
                         modifier = Modifier.weight(1f),
                     )
                     DialogAction(
-                        label = "Cancel",
+                        label = stringResource(R.string.cancel),
                         color = c.text,
                         fill = c.bgSoft,
                         onClick = onCancel,
                         modifier = Modifier.weight(1f),
                     )
                     DialogAction(
-                        label = "Delete",
+                        label = stringResource(R.string.delete),
                         color = Color.White,
                         fill = c.error,
                         onClick = onDelete,
@@ -529,6 +536,7 @@ private fun DialogAction(
 @Composable
 private fun HistoryRow(
     row: HistoryEntity,
+    time: SimpleDateFormat,
     onCopy: () -> Unit,
     onRequestDelete: () -> Unit,
     onRetranscribe: () -> Unit,
@@ -543,7 +551,7 @@ private fun HistoryRow(
         Column(Modifier.padding(14.dp)) {
             if (row.failed) {
                 Text(
-                    row.errorMessage.ifBlank { "Dictation failed" },
+                    row.errorMessage.ifBlank { stringResource(R.string.home_dictation_failed) },
                     color = Orange,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
@@ -559,7 +567,7 @@ private fun HistoryRow(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                TIME_FMT.format(Date(row.createdAt)) + " · " + row.appName.ifBlank { "MaxSpeech" },
+                time.format(Date(row.createdAt)) + " · " + row.appName.ifBlank { "MaxSpeech" },
                 color = c.textDim,
                 fontSize = 12.sp,
             )
@@ -569,7 +577,7 @@ private fun HistoryRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    "Copy",
+                    stringResource(R.string.copy),
                     color = c.text,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
@@ -583,7 +591,7 @@ private fun HistoryRow(
                 if (row.failed) {
                     // Failed or cut-off dictation: re-send its saved recording, entry updates in place.
                     Text(
-                        "Retranscribe",
+                        stringResource(R.string.home_retranscribe),
                         color = Orange,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -597,7 +605,7 @@ private fun HistoryRow(
                 Box {
                     IconButton(
                         onClick = { menuOpen = true },
-                        modifier = Modifier.size(32.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         MoreToClose(open = menuOpen, color = c.text)
                     }
@@ -606,21 +614,21 @@ private fun HistoryRow(
                         onDismissRequest = { menuOpen = false },
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Retranscribe") },
+                            text = { Text(stringResource(R.string.home_retranscribe)) },
                             onClick = {
                                 menuOpen = false
                                 onRetranscribe()
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text("Copy") },
+                            text = { Text(stringResource(R.string.copy)) },
                             onClick = {
                                 menuOpen = false
                                 onCopy()
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text("Delete") },
+                            text = { Text(stringResource(R.string.delete)) },
                             onClick = {
                                 menuOpen = false
                                 onRequestDelete()
@@ -658,21 +666,20 @@ private fun MoreToClose(open: Boolean, color: Color) {
     }
 }
 
+/** Clock style from Settings → General; "auto" follows the phone. */
 @Composable
-private fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
-    val c = LocalMsColors.current
-    SurfaceCard(modifier) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-            Text(label, color = c.textDim, fontSize = 11.sp)
-            Text(value, color = c.text, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-        }
+private fun rememberTimeFormat(settings: AppSettings): SimpleDateFormat {
+    val ctx = LocalContext.current
+    val locale = AppLocale.forNumbers(LocalConfiguration.current.locales[0])
+    val choice = settings[Opt.TimeFormat]
+    return remember(locale, choice) {
+        val full = if (choice == "auto") DateFormat.is24HourFormat(ctx) else choice == "24"
+        SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, if (full) "Hm" else "hm"), locale)
     }
 }
 
-private val TIME_FMT = SimpleDateFormat("h:mm a", Locale.getDefault())
-
-private fun groupByDay(items: List<HistoryEntity>): List<Pair<String, List<HistoryEntity>>> {
-    val fmt = SimpleDateFormat("EEEE, MMM d", Locale.getDefault())
+private fun groupByDay(items: List<HistoryEntity>, locale: Locale, today: String, yesterday: String): List<Pair<String, List<HistoryEntity>>> {
+    val fmt = SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "EEEEMMMd"), locale)
     val cal = Calendar.getInstance()
     val todayStart = cal.apply {
         set(Calendar.HOUR_OF_DAY, 0)
@@ -684,8 +691,8 @@ private fun groupByDay(items: List<HistoryEntity>): List<Pair<String, List<Histo
     return items
         .groupBy { row ->
             when {
-                row.createdAt >= todayStart -> "Today"
-                row.createdAt >= yesterdayStart -> "Yesterday"
+                row.createdAt >= todayStart -> today
+                row.createdAt >= yesterdayStart -> yesterday
                 else -> fmt.format(Date(row.createdAt))
             }
         }

@@ -1,5 +1,7 @@
 package com.maxspeech.android.ui.components
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -40,7 +42,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.maxspeech.android.data.UiTheme
-import com.maxspeech.android.ui.theme.Turquoise
+import com.maxspeech.android.ui.theme.LocalMsColors
 import kotlinx.coroutines.delay
 
 val PageEnterSpec = fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 10 } togetherWith
@@ -100,10 +102,12 @@ fun <T : Enum<T>> PageSlide(
     modifier: Modifier = Modifier,
     content: @Composable (T) -> Unit,
 ) {
+    val moving = LocalMotion.current.pages
     AnimatedContent(
         targetState = target,
         modifier = modifier,
         transitionSpec = {
+            if (!moving) return@AnimatedContent EnterTransition.None togetherWith ExitTransition.None
             val forward = targetState.ordinal > initialState.ordinal
             val enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
                 slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) {
@@ -157,7 +161,7 @@ fun ThemeWipe(theme: UiTheme) {
 }
 
 @Composable
-fun MsSpinner(modifier: Modifier = Modifier, color: Color = Turquoise) {
+fun MsSpinner(modifier: Modifier = Modifier, color: Color = LocalMsColors.current.turquoise) {
     val spin = rememberInfiniteTransition(label = "ms-spin")
     val angle by spin.animateFloat(
         initialValue = 0f,
