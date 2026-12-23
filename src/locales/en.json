@@ -453,5 +453,9 @@
   "rt_recent": "Only your 10 most recent recordings on this PC can be retranscribed.",
   "failed_detail": "Transcription failed: {1}",
   "failed_timeout": "The transcription took too long.",
-  "auth_err_exists": "This email already has an account. Sign in instead."
+  "auth_err_exists": "This email already has an account. Sign in instead.",
+  "fast_download_title": "Download Maximus Fast Speech?",
+  "fast_download_body": "This downloads {1} of speech files to this PC.",
+  "remove_title": "Remove “{1}”?",
+  "cant_undo": "This can’t be undone."
 }

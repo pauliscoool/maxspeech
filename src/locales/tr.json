@@ -453,5 +453,9 @@
   "rt_recent": "Bu bilgisayarda yalnızca en yeni 10 kaydınız yeniden yazıya dökülebilir.",
   "failed_detail": "Yazıya dökme başarısız: {1}",
   "failed_timeout": "Yazıya dökme çok uzun sürdü.",
-  "auth_err_exists": "Bu e-postanın zaten bir hesabı var. Oturum açın."
+  "auth_err_exists": "Bu e-postanın zaten bir hesabı var. Oturum açın.",
+  "fast_download_title": "Maximus Fast Speech indirilsin mi?",
+  "fast_download_body": "Bu bilgisayara {1} konuşma dosyası indirilecek.",
+  "remove_title": "“{1}” kaldırılsın mı?",
+  "cant_undo": "Bu işlem geri alınamaz."
 }

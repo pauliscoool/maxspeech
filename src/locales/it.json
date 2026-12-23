@@ -453,5 +453,9 @@
   "rt_recent": "Si possono ritrascrivere solo le 10 registrazioni più recenti su questo PC.",
   "failed_detail": "Trascrizione non riuscita: {1}",
   "failed_timeout": "La trascrizione ha richiesto troppo tempo.",
-  "auth_err_exists": "Questa e-mail ha già un account. Accedi."
+  "auth_err_exists": "Questa e-mail ha già un account. Accedi.",
+  "fast_download_title": "Scaricare Maximus Fast Speech?",
+  "fast_download_body": "Verranno scaricati {1} di file vocali su questo PC.",
+  "remove_title": "Rimuovere “{1}”?",
+  "cant_undo": "L’operazione non può essere annullata."
 }

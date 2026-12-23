@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import ConfirmModal from "../../components/ConfirmModal";
 import { pushCloudSettings } from "../../lib/cloudSync";
 import { t } from "../../lib/i18n";
 
@@ -15,6 +16,7 @@ export default function SnippetsPage() {
   const [macros, setMacros] = useState<Macro[]>([]);
   const [trigger, setTrigger] = useState("");
   const [expansion, setExpansion] = useState("");
+  const [removing, setRemoving] = useState<Macro | null>(null);
   const expansionRef = useRef<HTMLTextAreaElement>(null);
 
   async function load() {
@@ -128,7 +130,7 @@ export default function SnippetsPage() {
             </div>
             <button
               type="button"
-              onClick={() => remove(m.id)}
+              onClick={() => setRemoving(m)}
               className="snip-remove"
               aria-label={`${t("remove")}: ${m.trigger}`}
               title={t("remove")}
@@ -140,6 +142,18 @@ export default function SnippetsPage() {
           </div>
         ))}
       </section>
+      <ConfirmModal
+        open={removing !== null}
+        title={t("remove_title", removing?.trigger ?? "")}
+        description={t("cant_undo")}
+        confirmLabel={t("remove")}
+        destructive
+        onCancel={() => setRemoving(null)}
+        onConfirm={() => {
+          if (removing) void remove(removing.id);
+          setRemoving(null);
+        }}
+      />
     </div>
   );
 }

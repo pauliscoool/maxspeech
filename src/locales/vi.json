@@ -453,5 +453,9 @@
   "rt_recent": "Chỉ có thể chuyển lại 10 bản ghi âm gần nhất trên máy tính này.",
   "failed_detail": "Chuyển thành văn bản không thành công: {1}",
   "failed_timeout": "Việc chuyển thành văn bản mất quá nhiều thời gian.",
-  "auth_err_exists": "Email này đã có tài khoản. Hãy đăng nhập."
+  "auth_err_exists": "Email này đã có tài khoản. Hãy đăng nhập.",
+  "fast_download_title": "Tải xuống Maximus Fast Speech?",
+  "fast_download_body": "{1} tệp giọng nói sẽ được tải xuống máy tính này.",
+  "remove_title": "Xóa “{1}”?",
+  "cant_undo": "Bạn không thể hoàn tác thao tác này."
 }

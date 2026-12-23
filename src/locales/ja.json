@@ -453,5 +453,9 @@
   "rt_recent": "再度文字起こしできるのは、このパソコンにある最新の 10 件の録音だけです。",
   "failed_detail": "文字起こしに失敗しました：{1}",
   "failed_timeout": "文字起こしに時間がかかりすぎました。",
-  "auth_err_exists": "このメールアドレスのアカウントはすでにあります。ログインしてください。"
+  "auth_err_exists": "このメールアドレスのアカウントはすでにあります。ログインしてください。",
+  "fast_download_title": "Maximus Fast Speech をダウンロードしますか？",
+  "fast_download_body": "{1} の音声認識ファイルをこのパソコンにダウンロードします。",
+  "remove_title": "「{1}」を削除しますか？",
+  "cant_undo": "この操作は元に戻せません。"
 }

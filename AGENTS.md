@@ -135,6 +135,7 @@ Android facts:
 16. **Silent mic:** `audio.rs` notifies "No sound from your microphone" when the raw input stays under ~-66 dBFS for 2.5 s of a take. Slang fixes ("low key"/"Loki" -> "lowkey") live in `faithful::fix_slang`.
 20. **App language (desktop):** 20 languages, same list as Android `AppLocale.ALL`; setting `ui_language` (empty = same as Windows), per device, never cloud-synced. No text goes straight into the code: add the key to **every** file in `src/locales/` and use `t("key")` (UI) or `i18n::t` (notifications, tray). `cargo test every_language` fails when a language misses a key or a `{1}` placeholder. Reuse the Android wording when the meaning is the same. Voice-command phrases stay English. Arabic mirrors the layout, so use logical CSS (`inline-start`, `ms-`/`me-`), never left/right.
 21. **Settings menus (desktop):** `SettingsPage.tsx` is the main menu and slides to one page per topic (`src/windows/pages/settings/`), grouped like Android's `SettingsScreen.kt`. All motion uses the one curve `--ms-ease`: no bounce, and it is off under reduced motion.
+22. **Ask before deleting (desktop):** Every delete, remove, log out and the Fast Speech download opens `ConfirmModal` first. Android does the same with `ConfirmDialog`.
 
 ## Ship when a batch is done
 

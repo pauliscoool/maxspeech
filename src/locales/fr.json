@@ -453,5 +453,9 @@
   "rt_recent": "Seuls vos 10 enregistrements les plus récents sur ce PC peuvent être retranscrits.",
   "failed_detail": "Échec de la transcription : {1}",
   "failed_timeout": "La transcription a pris trop de temps.",
-  "auth_err_exists": "Cette adresse e-mail a déjà un compte. Connectez-vous plutôt."
+  "auth_err_exists": "Cette adresse e-mail a déjà un compte. Connectez-vous plutôt.",
+  "fast_download_title": "Télécharger Maximus Fast Speech ?",
+  "fast_download_body": "{1} de fichiers vocaux seront téléchargés sur ce PC.",
+  "remove_title": "Retirer « {1} » ?",
+  "cant_undo": "Cette action est irréversible."
 }

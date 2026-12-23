@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import ConfirmModal from "../../components/ConfirmModal";
 import { pushCloudSettings } from "../../lib/cloudSync";
 import { t } from "../../lib/i18n";
 
@@ -12,6 +13,7 @@ interface DictWord {
 export default function DictionaryPage() {
   const [words, setWords] = useState<DictWord[]>([]);
   const [input, setInput] = useState("");
+  const [removing, setRemoving] = useState<DictWord | null>(null);
 
   async function load() {
     try {
@@ -79,7 +81,7 @@ export default function DictionaryPage() {
           >
             <span className="text-sm truncate">{w.word}</span>
             <button
-              onClick={() => remove(w.id)}
+              onClick={() => setRemoving(w)}
               className="text-xs text-[var(--ms-text-dim)] hover:text-[var(--ms-error)] transition-colors shrink-0"
             >
               {t("remove")}
@@ -87,6 +89,18 @@ export default function DictionaryPage() {
           </div>
         ))}
       </div>
+      <ConfirmModal
+        open={removing !== null}
+        title={t("remove_title", removing?.word ?? "")}
+        description={t("cant_undo")}
+        confirmLabel={t("remove")}
+        destructive
+        onCancel={() => setRemoving(null)}
+        onConfirm={() => {
+          if (removing) void remove(removing.id);
+          setRemoving(null);
+        }}
+      />
     </div>
   );
 }

@@ -453,5 +453,9 @@
   "rt_recent": "Alleen je 10 nieuwste opnamen op deze pc kunnen opnieuw worden uitgeschreven.",
   "failed_detail": "Transcriptie mislukt: {1}",
   "failed_timeout": "Het uitschrijven duurde te lang.",
-  "auth_err_exists": "Dit e-mailadres heeft al een account. Log in."
+  "auth_err_exists": "Dit e-mailadres heeft al een account. Log in.",
+  "fast_download_title": "Maximus Fast Speech downloaden?",
+  "fast_download_body": "Er wordt {1} aan spraakbestanden naar deze pc gedownload.",
+  "remove_title": "‘{1}’ verwijderen?",
+  "cant_undo": "Dit kan niet ongedaan worden gemaakt."
 }

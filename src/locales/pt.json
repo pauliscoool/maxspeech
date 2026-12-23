@@ -453,5 +453,9 @@
   "rt_recent": "Só as suas 10 gravações mais recentes neste PC podem ser transcritas de novo.",
   "failed_detail": "Falha na transcrição: {1}",
   "failed_timeout": "A transcrição demorou demais.",
-  "auth_err_exists": "Este e-mail já tem uma conta. Entre com ela."
+  "auth_err_exists": "Este e-mail já tem uma conta. Entre com ela.",
+  "fast_download_title": "Baixar o Maximus Fast Speech?",
+  "fast_download_body": "Serão baixados {1} de arquivos de voz neste PC.",
+  "remove_title": "Remover “{1}”?",
+  "cant_undo": "Não é possível desfazer."
 }

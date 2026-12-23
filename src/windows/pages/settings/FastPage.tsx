@@ -22,6 +22,7 @@ export default function FastPage() {
   const [done, setDone] = useState(0);
   const [error, setError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmDownload, setConfirmDownload] = useState(false);
   const [paid, setPaid] = useState(false);
 
   const refresh = async () => {
@@ -43,6 +44,7 @@ export default function FastPage() {
 
   if (!status) return null;
   const total = mb(status.total_bytes);
+  const left = mb(status.total_bytes - status.installed_bytes);
   const pct = status.total_bytes ? Math.min(100, Math.round((done / status.total_bytes) * 100)) : 0;
 
   const run = async (command: string) => {
@@ -100,13 +102,10 @@ export default function FastPage() {
             <button
               type="button"
               className="btn-primary px-4 py-2 text-xs self-start"
-              onClick={() => {
-                setStatus({ ...status, downloading: true });
-                void run("local_model_download");
-              }}
+              onClick={() => setConfirmDownload(true)}
             >
               {status.installed_bytes > 0
-                ? t("fast_resume", mb(status.total_bytes - status.installed_bytes))
+                ? t("fast_resume", left)
                 : t("fast_download", total)}
             </button>
           )}
@@ -123,6 +122,18 @@ export default function FastPage() {
         onConfirm={() => {
           setConfirmDelete(false);
           void run("local_model_delete");
+        }}
+      />
+      <ConfirmModal
+        open={confirmDownload}
+        title={t("fast_download_title")}
+        description={t("fast_download_body", left)}
+        confirmLabel={t("fast_download", left)}
+        onCancel={() => setConfirmDownload(false)}
+        onConfirm={() => {
+          setConfirmDownload(false);
+          setStatus({ ...status, downloading: true });
+          void run("local_model_download");
         }}
       />
     </>
