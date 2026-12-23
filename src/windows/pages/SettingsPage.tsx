@@ -91,6 +91,8 @@ export default function SettingsPage({
   const [uiTheme, setUiTheme] = useState<UiTheme>("dark");
   const [sttMultilingual, setSttMultilingual] = useState(false);
   const [sttLanguages, setSttLanguages] = useState<string[]>([...DEFAULT_STT_LANGUAGES]);
+  const [langQuery, setLangQuery] = useState("");
+  const shownLanguages = STT_LANGUAGES.filter((l) => l.label.toLowerCase().includes(langQuery.trim().toLowerCase()));
   const [micDevices, setMicDevices] = useState<{ name: string; is_default: boolean }[]>([]);
   const [micDevice, setMicDevice] = useState("default");
   const [micMsg, setMicMsg] = useState("");
@@ -887,8 +889,17 @@ export default function SettingsPage({
                 {sttLanguages.length} of {MAX_STT_LANGUAGES} selected
               </div>
             ) : null}
+            <input
+              type="search"
+              className="input-field lang-search w-full px-3 py-2.5 text-sm"
+              value={langQuery}
+              onChange={(e) => setLangQuery(e.target.value)}
+              placeholder="Search languages…"
+              aria-label="Search languages"
+            />
+            {shownLanguages.length === 0 ? <div className="lang-count">No language matches</div> : null}
             <div className="lang-grid">
-              {STT_LANGUAGES.map((lang) => {
+              {shownLanguages.map((lang) => {
                 const multiOn =
                   sttMultilingual && tierSupportsMultilingual(plan?.tier);
                 const active = sttLanguages.includes(lang.code);

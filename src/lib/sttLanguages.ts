@@ -1,4 +1,4 @@
-/** Curated STT languages shown in Settings (top ~20 + required locales). */
+/** Speech languages shown in Settings. Keep in step with deepgram.rs `ALLOWED_CODES` and Android `SttLanguages.ALL`. */
 export type SttLanguage = {
   code: string;
   label: string;
@@ -27,6 +27,39 @@ export const STT_LANGUAGES: SttLanguage[] = [
   { code: "id", label: "Indonesian", multi: false },
   { code: "th", label: "Thai", multi: false },
   { code: "bg", label: "Bulgarian", multi: false },
+  { code: "af", label: "Afrikaans", multi: false },
+  { code: "be", label: "Belarusian", multi: false },
+  { code: "bn", label: "Bengali", multi: false },
+  { code: "bs", label: "Bosnian", multi: false },
+  { code: "ca", label: "Catalan", multi: false },
+  { code: "zh-hk", label: "Chinese (Cantonese)", multi: false },
+  { code: "hr", label: "Croatian", multi: false },
+  { code: "cs", label: "Czech", multi: false },
+  { code: "da", label: "Danish", multi: false },
+  { code: "et", label: "Estonian", multi: false },
+  { code: "fi", label: "Finnish", multi: false },
+  { code: "gl", label: "Galician", multi: false },
+  { code: "el", label: "Greek", multi: false },
+  { code: "gu", label: "Gujarati", multi: false },
+  { code: "he", label: "Hebrew", multi: false },
+  { code: "hu", label: "Hungarian", multi: false },
+  { code: "kn", label: "Kannada", multi: false },
+  { code: "lv", label: "Latvian", multi: false },
+  { code: "lt", label: "Lithuanian", multi: false },
+  { code: "mk", label: "Macedonian", multi: false },
+  { code: "ms", label: "Malay", multi: false },
+  { code: "mr", label: "Marathi", multi: false },
+  { code: "no", label: "Norwegian", multi: false },
+  { code: "fa", label: "Persian", multi: false },
+  { code: "ro", label: "Romanian", multi: false },
+  { code: "sr", label: "Serbian", multi: false },
+  { code: "sk", label: "Slovak", multi: false },
+  { code: "sl", label: "Slovenian", multi: false },
+  { code: "sv", label: "Swedish", multi: false },
+  { code: "tl", label: "Tagalog", multi: false },
+  { code: "ta", label: "Tamil", multi: false },
+  { code: "te", label: "Telugu", multi: false },
+  { code: "zu", label: "Zulu", multi: false },
 ];
 
 export const MAX_STT_LANGUAGES = 5;
