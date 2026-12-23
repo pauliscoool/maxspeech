@@ -325,7 +325,7 @@
     <string name="general_updates">अपडेट अपने-आप जाँचें</string>
     <string name="general_updates_sub">हर बार ऐप खोलने पर नया वर्शन देखता है</string>
     <string name="general_reset">सभी सेटिंग रीसेट करें</string>
-    <string name="general_reset_sub">सब पहले दिन जैसा हो जाएगा। आपका खाता, इतिहास, शैली, तैयार टेक्स्ट और शब्दकोश बने रहेंगे।</string>
+    <string name="general_reset_sub">सब पहले दिन जैसा हो जाएगा। आपका खाता, इतिहास, शैली, तैयार टेक्स्ट और शब्दकोश बने रहेंगे। आपकी गोपनीयता की सेटिंग भी बनी रहेंगी।</string>
     <string name="general_reset_title">सभी सेटिंग रीसेट करें?</string>
     <string name="general_reset_do">रीसेट करें</string>
     <string name="general_reset_done">सेटिंग रीसेट हो गईं</string>
@@ -410,7 +410,7 @@
     <string name="privacy_keep_title">पुराने डिक्टेशन मिटाएँ?</string>
     <string name="privacy_keep_body">%1$s दिन से पुराने डिक्टेशन इस फ़ोन से अभी मिट जाएँगे, और बाकी इतने पुराने होने पर मिटेंगे।</string>
     <string name="privacy_audio">रिकॉर्डिंग रखें</string>
-    <string name="privacy_audio_sub">पिछले 30 डिक्टेशन की आवाज़ इस फ़ोन पर रखता है, ताकि आप उन्हें दोबारा लिखवा सकें</string>
+    <string name="privacy_audio_sub">पिछले 30 डिक्टेशन की आवाज़ इस फ़ोन पर रखता है, ताकि आप उन्हें दोबारा लिखवा सकें। बंद करने पर ये रिकॉर्डिंग मिट जाती हैं।</string>
     <string name="privacy_sync">डिवाइसों के बीच इतिहास सिंक करें</string>
     <string name="privacy_sync_sub">Max प्लान: इस फ़ोन और आपके कंप्यूटर के बीच डिक्टेशन साझा करता है</string>
     <string name="privacy_shots">स्क्रीनशॉट रोकें</string>

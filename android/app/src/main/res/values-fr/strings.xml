@@ -325,7 +325,7 @@
     <string name="general_updates">Rechercher les mises à jour automatiquement</string>
     <string name="general_updates_sub">Cherche une nouvelle version à chaque ouverture de l’appli</string>
     <string name="general_reset">Réinitialiser tous les réglages</string>
-    <string name="general_reset_sub">Comme au premier jour. Votre compte, votre historique, votre style, vos raccourcis et votre dictionnaire sont conservés.</string>
+    <string name="general_reset_sub">Comme au premier jour. Votre compte, votre historique, votre style, vos raccourcis et votre dictionnaire sont conservés. Vos choix de confidentialité aussi.</string>
     <string name="general_reset_title">Réinitialiser tous les réglages ?</string>
     <string name="general_reset_do">Réinitialiser</string>
     <string name="general_reset_done">Réglages réinitialisés</string>
@@ -410,7 +410,7 @@
     <string name="privacy_keep_title">Supprimer les anciennes dictées ?</string>
     <string name="privacy_keep_body">Les dictées de plus de %1$s jours sont supprimées de ce téléphone maintenant, et les suivantes une fois ce délai atteint.</string>
     <string name="privacy_audio">Conserver les enregistrements</string>
-    <string name="privacy_audio_sub">Garde l’audio des 30 dernières dictées sur ce téléphone pour pouvoir les retranscrire</string>
+    <string name="privacy_audio_sub">Garde l’audio des 30 dernières dictées sur ce téléphone pour pouvoir les retranscrire. Les enregistrements sont supprimés si vous désactivez cette option.</string>
     <string name="privacy_sync">Synchroniser l’historique entre appareils</string>
     <string name="privacy_sync_sub">Forfait Max : partage les dictées entre ce téléphone et votre ordinateur</string>
     <string name="privacy_shots">Bloquer les captures d’écran</string>

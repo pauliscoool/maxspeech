@@ -21,6 +21,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -141,8 +143,18 @@ class MaxSpeechApp : Application() {
             }
             runCatching { maybeStartKeepAlive() }
                 .onFailure { Log.e(TAG, "Keep-alive start failed", it) }
-            runCatching { settings.snapshot().historyCutoff().takeIf { it > 0 }?.let { dictation.deleteHistoryBefore(it) } }
-                .onFailure { Log.e(TAG, "Old history cleanup failed", it) }
+            appScope.launch {
+                while (true) {
+                    try {
+                        dictation.applyRetention()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Old history cleanup failed", e)
+                    }
+                    delay(RETENTION_EVERY_MS)
+                }
+            }
             val common = runCatching { com.maxspeech.android.pipeline.Vocab.loadCommonWords(assets) }.getOrDefault(emptySet())
             val isJunk = { w: String -> com.maxspeech.android.pipeline.Vocab.isJunkDictionaryEntry(w, common) }
             runCatching { purgeLearnedJunk(isJunk) }
@@ -200,6 +212,7 @@ class MaxSpeechApp : Application() {
 
     companion object {
         private const val TAG = "MaxSpeech"
+        private const val RETENTION_EVERY_MS = 60 * 60 * 1000L
         private val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
         lateinit var instance: MaxSpeechApp
             private set

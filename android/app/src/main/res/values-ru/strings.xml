@@ -325,7 +325,7 @@
     <string name="general_updates">Проверять обновления автоматически</string>
     <string name="general_updates_sub">Ищет новую версию при каждом открытии приложения</string>
     <string name="general_reset">Сбросить все настройки</string>
-    <string name="general_reset_sub">Всё станет как в первый день. Аккаунт, история, стиль, заготовки и словарь сохранятся.</string>
+    <string name="general_reset_sub">Всё станет как в первый день. Аккаунт, история, стиль, заготовки и словарь сохранятся. Настройки конфиденциальности тоже сохранятся.</string>
     <string name="general_reset_title">Сбросить все настройки?</string>
     <string name="general_reset_do">Сбросить</string>
     <string name="general_reset_done">Настройки сброшены</string>
@@ -410,7 +410,7 @@
     <string name="privacy_keep_title">Удалить старые диктовки?</string>
     <string name="privacy_keep_body">Диктовки старше %1$s дн. будут удалены с этого телефона сейчас, а остальные — когда достигнут этого срока.</string>
     <string name="privacy_audio">Хранить аудиозаписи</string>
-    <string name="privacy_audio_sub">Сохраняет на этом телефоне звук последних 30 диктовок, чтобы их можно было распознать заново</string>
+    <string name="privacy_audio_sub">Сохраняет на этом телефоне звук последних 30 диктовок, чтобы их можно было распознать заново. При выключении записи удаляются.</string>
     <string name="privacy_sync">Синхронизировать историю между устройствами</string>
     <string name="privacy_sync_sub">Тариф Max: общие диктовки на этом телефоне и компьютере</string>
     <string name="privacy_shots">Запретить снимки экрана</string>

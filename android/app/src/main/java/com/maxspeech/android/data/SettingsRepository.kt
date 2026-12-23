@@ -146,7 +146,7 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setHistoryClearedAt(epochMs: Long) = set(Keys.historyClearedAt, epochMs.toString())
 
-    /** Everything under Settings back to its default; sign-in, style and onboarding stay. */
+    /** Everything under Settings back to its default; sign-in, style, onboarding and privacy choices stay. */
     suspend fun reset() {
         context.dataStore.edit { prefs ->
             prefs.asMap().keys.filter { it.name !in KEEP_ON_RESET }.forEach { prefs.remove(it) }
@@ -203,12 +203,12 @@ class SettingsRepository(private val context: Context) {
         val historyClearedAt = stringPreferencesKey("history_cleared_at")
     }
 
-    private companion object {
+    internal companion object {
         val KEEP_ON_RESET = setOf(
             "onboarded", "local_mode", "deepgram_api_key", "tone_override", "style_tone_messaging", "style_tone_email",
             "style_tone_work", "style_tone_social", "style_groups_configured", "home_style_group",
             "overlay_keyboard_bubble_v1", "history_cleared_at",
-        )
+        ) + listOf(Opt.SaveHistory, Opt.KeepHistory, Opt.KeepAudio, Opt.SyncHistory, Opt.BlockShots).map { it.key }
     }
 
     private fun Preferences.toSettings(): AppSettings {

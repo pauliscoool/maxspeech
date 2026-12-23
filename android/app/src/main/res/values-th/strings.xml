@@ -325,7 +325,7 @@
     <string name="general_updates">ตรวจสอบการอัปเดตอัตโนมัติ</string>
     <string name="general_updates_sub">มองหาเวอร์ชันใหม่ทุกครั้งที่คุณเปิดแอป</string>
     <string name="general_reset">รีเซ็ตการตั้งค่าทั้งหมด</string>
-    <string name="general_reset_sub">กลับไปเหมือนวันแรก บัญชี ประวัติ สไตล์ ข้อความสำเร็จรูป และพจนานุกรมของคุณจะยังอยู่</string>
+    <string name="general_reset_sub">กลับไปเหมือนวันแรก บัญชี ประวัติ สไตล์ ข้อความสำเร็จรูป และพจนานุกรมของคุณจะยังอยู่ ตัวเลือกความเป็นส่วนตัวก็ยังอยู่เช่นกัน</string>
     <string name="general_reset_title">รีเซ็ตการตั้งค่าทั้งหมดไหม</string>
     <string name="general_reset_do">รีเซ็ต</string>
     <string name="general_reset_done">รีเซ็ตการตั้งค่าแล้ว</string>
@@ -410,7 +410,7 @@
     <string name="privacy_keep_title">ลบรายการเก่าไหม</string>
     <string name="privacy_keep_body">รายการที่เก่ากว่า %1$s วันจะถูกลบออกจากโทรศัพท์เครื่องนี้ทันที และรายการอื่นจะถูกลบเมื่อครบกำหนด</string>
     <string name="privacy_audio">เก็บเสียงที่บันทึก</string>
-    <string name="privacy_audio_sub">บันทึกเสียงของ 30 รายการล่าสุดไว้ในโทรศัพท์เครื่องนี้เพื่อให้คุณถอดเสียงใหม่ได้</string>
+    <string name="privacy_audio_sub">บันทึกเสียงของ 30 รายการล่าสุดไว้ในโทรศัพท์เครื่องนี้เพื่อให้คุณถอดเสียงใหม่ได้ หากปิด เสียงที่บันทึกไว้จะถูกลบ</string>
     <string name="privacy_sync">ซิงค์ประวัติระหว่างอุปกรณ์</string>
     <string name="privacy_sync_sub">แพ็กเกจ Max: แชร์รายการระหว่างโทรศัพท์เครื่องนี้กับคอมพิวเตอร์ของคุณ</string>
     <string name="privacy_shots">บล็อกการจับภาพหน้าจอ</string>

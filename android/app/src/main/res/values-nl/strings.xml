@@ -325,7 +325,7 @@
     <string name="general_updates">Automatisch op updates controleren</string>
     <string name="general_updates_sub">Zoekt naar een nieuwe versie als je de app opent</string>
     <string name="general_reset">Alle instellingen resetten</string>
-    <string name="general_reset_sub">Terug naar hoe het op dag één was. Je account, geschiedenis, stijl, fragmenten en woordenboek blijven.</string>
+    <string name="general_reset_sub">Terug naar hoe het op dag één was. Je account, geschiedenis, stijl, fragmenten en woordenboek blijven. Je privacykeuzes blijven ook.</string>
     <string name="general_reset_title">Alle instellingen resetten?</string>
     <string name="general_reset_do">Resetten</string>
     <string name="general_reset_done">Instellingen zijn gereset</string>
@@ -410,7 +410,7 @@
     <string name="privacy_keep_title">Oudere dictaten verwijderen?</string>
     <string name="privacy_keep_body">Dictaten ouder dan %1$s dagen worden nu van deze telefoon verwijderd, en latere zodra ze zo oud zijn.</string>
     <string name="privacy_audio">Opnamen bewaren</string>
-    <string name="privacy_audio_sub">Bewaart de audio van de laatste 30 dictaten op deze telefoon, zodat je ze opnieuw kunt uitschrijven</string>
+    <string name="privacy_audio_sub">Bewaart de audio van de laatste 30 dictaten op deze telefoon, zodat je ze opnieuw kunt uitschrijven. Uitzetten verwijdert de opnames.</string>
     <string name="privacy_sync">Geschiedenis tussen apparaten synchroniseren</string>
     <string name="privacy_sync_sub">Max-abonnement: deelt dictaten tussen deze telefoon en je computer</string>
     <string name="privacy_shots">Schermafbeeldingen blokkeren</string>

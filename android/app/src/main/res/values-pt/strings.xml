@@ -325,7 +325,7 @@
     <string name="general_updates">Buscar atualizações automaticamente</string>
     <string name="general_updates_sub">Procura uma nova versão sempre que você abre o app</string>
     <string name="general_reset">Redefinir todos os ajustes</string>
-    <string name="general_reset_sub">Volta a ser como no primeiro dia. Sua conta, histórico, estilo, atalhos e dicionário continuam.</string>
+    <string name="general_reset_sub">Volta a ser como no primeiro dia. Sua conta, histórico, estilo, atalhos e dicionário continuam. Suas escolhas de privacidade também continuam.</string>
     <string name="general_reset_title">Redefinir todos os ajustes?</string>
     <string name="general_reset_do">Redefinir</string>
     <string name="general_reset_done">Ajustes redefinidos</string>
@@ -410,7 +410,7 @@
     <string name="privacy_keep_title">Excluir ditados antigos?</string>
     <string name="privacy_keep_body">Ditados com mais de %1$s dias são excluídos deste celular agora, e os próximos quando chegarem a essa idade.</string>
     <string name="privacy_audio">Guardar gravações</string>
-    <string name="privacy_audio_sub">Salva neste celular o áudio dos últimos 30 ditados para você transcrever de novo</string>
+    <string name="privacy_audio_sub">Salva neste celular o áudio dos últimos 30 ditados para você transcrever de novo. Ao desativar, as gravações são apagadas.</string>
     <string name="privacy_sync">Sincronizar histórico entre aparelhos</string>
     <string name="privacy_sync_sub">Plano Max: compartilha os ditados entre este celular e seu computador</string>
     <string name="privacy_shots">Bloquear capturas de tela</string>

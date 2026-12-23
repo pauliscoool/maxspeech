@@ -325,7 +325,7 @@
     <string name="general_updates">Güncellemeleri otomatik denetle</string>
     <string name="general_updates_sub">Uygulamayı her açtığınızda yeni sürüm arar</string>
     <string name="general_reset">Tüm ayarları sıfırla</string>
-    <string name="general_reset_sub">İlk günkü hâline döner. Hesabınız, geçmişiniz, stiliniz, kısa metinleriniz ve sözlüğünüz kalır.</string>
+    <string name="general_reset_sub">İlk günkü hâline döner. Hesabınız, geçmişiniz, stiliniz, kısa metinleriniz ve sözlüğünüz kalır. Gizlilik tercihleriniz de kalır.</string>
     <string name="general_reset_title">Tüm ayarlar sıfırlansın mı?</string>
     <string name="general_reset_do">Sıfırla</string>
     <string name="general_reset_done">Ayarlar sıfırlandı</string>
@@ -410,7 +410,7 @@
     <string name="privacy_keep_title">Eski dikteler silinsin mi?</string>
     <string name="privacy_keep_body">%1$s günden eski dikteler şimdi bu telefondan silinir, sonrakiler de bu süreye ulaşınca silinir.</string>
     <string name="privacy_audio">Ses kayıtlarını sakla</string>
-    <string name="privacy_audio_sub">Yeniden yazıya dökebilmeniz için son 30 diktenin sesini bu telefonda saklar</string>
+    <string name="privacy_audio_sub">Yeniden yazıya dökebilmeniz için son 30 diktenin sesini bu telefonda saklar. Kapatırsanız kayıtlar silinir.</string>
     <string name="privacy_sync">Geçmişi cihazlar arasında eşitle</string>
     <string name="privacy_sync_sub">Max planı: dikteleri bu telefonla bilgisayarınız arasında paylaşır</string>
     <string name="privacy_shots">Ekran görüntülerini engelle</string>

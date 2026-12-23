@@ -253,9 +253,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setOpt(opt: Opt, value: String) = viewModelScope.launch {
         ms.settings.setOpt(opt, value)
-        if (opt == Opt.KeepHistory) {
-            ms.settings.snapshot().historyCutoff().takeIf { it > 0 }?.let { ms.dictation.deleteHistoryBefore(it) }
-        }
+        if (opt == Opt.KeepHistory || opt == Opt.KeepAudio) ms.dictation.applyRetention()
     }
 
     fun resetSettings() = viewModelScope.launch {

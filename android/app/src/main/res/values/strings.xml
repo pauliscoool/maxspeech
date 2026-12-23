@@ -326,7 +326,7 @@
     <string name="general_updates">Check for updates automatically</string>
     <string name="general_updates_sub">Looks for a new version each time you open the app</string>
     <string name="general_reset">Reset all settings</string>
-    <string name="general_reset_sub">Back to how they were on day one. Your account, history, style, snippets and dictionary stay.</string>
+    <string name="general_reset_sub">Back to how they were on day one. Your account, history, style, snippets and dictionary stay. Your privacy choices stay too.</string>
     <string name="general_reset_title">Reset all settings?</string>
     <string name="general_reset_do">Reset</string>
     <string name="general_reset_done">Settings were reset</string>
@@ -411,7 +411,7 @@
     <string name="privacy_keep_title">Delete older dictations?</string>
     <string name="privacy_keep_body">Dictations older than %1$s days are deleted from this phone now, and later ones as they age.</string>
     <string name="privacy_audio">Keep recordings</string>
-    <string name="privacy_audio_sub">Saves the audio of the last 30 dictations on this phone so you can retranscribe them</string>
+    <string name="privacy_audio_sub">Saves the audio of the last 30 dictations on this phone so you can retranscribe them. Turning this off deletes them.</string>
     <string name="privacy_sync">Sync History between devices</string>
     <string name="privacy_sync_sub">Max plan: shares dictations between this phone and your computer</string>
     <string name="privacy_shots">Block screenshots</string>

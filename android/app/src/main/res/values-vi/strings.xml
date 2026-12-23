@@ -325,7 +325,7 @@
     <string name="general_updates">Tự động kiểm tra cập nhật</string>
     <string name="general_updates_sub">Tìm phiên bản mới mỗi khi bạn mở ứng dụng</string>
     <string name="general_reset">Đặt lại mọi cài đặt</string>
-    <string name="general_reset_sub">Trở về như ngày đầu. Tài khoản, lịch sử, phong cách, mẫu câu và từ điển vẫn được giữ.</string>
+    <string name="general_reset_sub">Trở về như ngày đầu. Tài khoản, lịch sử, phong cách, mẫu câu và từ điển vẫn được giữ. Các lựa chọn về quyền riêng tư cũng được giữ.</string>
     <string name="general_reset_title">Đặt lại mọi cài đặt?</string>
     <string name="general_reset_do">Đặt lại</string>
     <string name="general_reset_done">Đã đặt lại cài đặt</string>
@@ -410,7 +410,7 @@
     <string name="privacy_keep_title">Xóa các bản đọc cũ?</string>
     <string name="privacy_keep_body">Các bản đọc cũ hơn %1$s ngày sẽ bị xóa khỏi điện thoại này ngay, các bản sau cũng vậy khi đến hạn.</string>
     <string name="privacy_audio">Giữ bản ghi âm</string>
-    <string name="privacy_audio_sub">Lưu âm thanh của 30 lần đọc gần nhất trên điện thoại này để bạn có thể chuyển văn bản lại</string>
+    <string name="privacy_audio_sub">Lưu âm thanh của 30 lần đọc gần nhất trên điện thoại này để bạn có thể chuyển văn bản lại. Tắt đi sẽ xóa các bản ghi âm này.</string>
     <string name="privacy_sync">Đồng bộ Lịch sử giữa các thiết bị</string>
     <string name="privacy_sync_sub">Gói Max: chia sẻ bản đọc giữa điện thoại này và máy tính</string>
     <string name="privacy_shots">Chặn chụp màn hình</string>

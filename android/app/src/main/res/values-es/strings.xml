@@ -325,7 +325,7 @@
     <string name="general_updates">Buscar actualizaciones automáticamente</string>
     <string name="general_updates_sub">Busca una versión nueva cada vez que abres la app</string>
     <string name="general_reset">Restablecer todos los ajustes</string>
-    <string name="general_reset_sub">Vuelven a estar como el primer día. Tu cuenta, historial, estilo, fragmentos y diccionario se conservan.</string>
+    <string name="general_reset_sub">Vuelven a estar como el primer día. Tu cuenta, historial, estilo, fragmentos y diccionario se conservan. Tus opciones de privacidad también se conservan.</string>
     <string name="general_reset_title">¿Restablecer todos los ajustes?</string>
     <string name="general_reset_do">Restablecer</string>
     <string name="general_reset_done">Ajustes restablecidos</string>
@@ -410,7 +410,7 @@
     <string name="privacy_keep_title">¿Eliminar los dictados antiguos?</string>
     <string name="privacy_keep_body">Los dictados de más de %1$s días se eliminan ahora de este teléfono, y los demás cuando cumplan ese plazo.</string>
     <string name="privacy_audio">Conservar grabaciones</string>
-    <string name="privacy_audio_sub">Guarda en este teléfono el audio de los últimos 30 dictados para que puedas retranscribirlos</string>
+    <string name="privacy_audio_sub">Guarda en este teléfono el audio de los últimos 30 dictados para que puedas retranscribirlos. Al desactivarlo, se borran.</string>
     <string name="privacy_sync">Sincronizar el historial entre dispositivos</string>
     <string name="privacy_sync_sub">Plan Max: comparte los dictados entre este teléfono y tu ordenador</string>
     <string name="privacy_shots">Bloquear capturas de pantalla</string>

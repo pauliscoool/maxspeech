@@ -325,7 +325,7 @@
     <string name="general_updates">Periksa pembaruan otomatis</string>
     <string name="general_updates_sub">Mencari versi baru setiap kali Anda membuka aplikasi</string>
     <string name="general_reset">Reset semua setelan</string>
-    <string name="general_reset_sub">Kembali seperti hari pertama. Akun, riwayat, gaya, cuplikan, dan kamus Anda tetap ada.</string>
+    <string name="general_reset_sub">Kembali seperti hari pertama. Akun, riwayat, gaya, cuplikan, dan kamus Anda tetap ada. Pilihan privasi Anda juga tetap.</string>
     <string name="general_reset_title">Reset semua setelan?</string>
     <string name="general_reset_do">Reset</string>
     <string name="general_reset_done">Setelan telah direset</string>
@@ -410,7 +410,7 @@
     <string name="privacy_keep_title">Hapus dikte lama?</string>
     <string name="privacy_keep_body">Dikte yang lebih lama dari %1$s hari dihapus dari ponsel ini sekarang, dan yang lain setelah mencapai usia itu.</string>
     <string name="privacy_audio">Simpan rekaman</string>
-    <string name="privacy_audio_sub">Menyimpan audio 30 dikte terakhir di ponsel ini agar bisa ditranskripsi ulang</string>
+    <string name="privacy_audio_sub">Menyimpan audio 30 dikte terakhir di ponsel ini agar bisa ditranskripsi ulang. Mematikan opsi ini menghapus rekamannya.</string>
     <string name="privacy_sync">Sinkronkan riwayat antarperangkat</string>
     <string name="privacy_sync_sub">Paket Max: berbagi dikte antara ponsel ini dan komputer Anda</string>
     <string name="privacy_shots">Blokir tangkapan layar</string>

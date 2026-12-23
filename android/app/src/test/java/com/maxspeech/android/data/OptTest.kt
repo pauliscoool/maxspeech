@@ -26,6 +26,12 @@ class OptTest {
         assertEquals(93 * 86_400_000L, with(Opt.KeepHistory, "7").historyCutoff(now))
     }
 
+    @Test fun resetKeepsPrivacyChoices() {
+        listOf("save_history", "keep_history", "keep_audio", "sync_history", "block_shots")
+            .forEach { assertTrue(it, it in SettingsRepository.KEEP_ON_RESET) }
+        assertFalse("accent" in SettingsRepository.KEEP_ON_RESET)
+    }
+
     @Test fun finalPeriodGoesButOtherEndingsStay() {
         assertEquals("On my way", LocalCleanup.dropFinalPeriod("On my way."))
         assertEquals("One. Two", LocalCleanup.dropFinalPeriod("One. Two."))

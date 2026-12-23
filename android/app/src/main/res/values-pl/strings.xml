@@ -325,7 +325,7 @@
     <string name="general_updates">Sprawdzaj aktualizacje automatycznie</string>
     <string name="general_updates_sub">Szuka nowej wersji przy każdym otwarciu aplikacji</string>
     <string name="general_reset">Zresetuj wszystkie ustawienia</string>
-    <string name="general_reset_sub">Będzie jak pierwszego dnia. Konto, historia, styl, gotowe teksty i słownik zostają.</string>
+    <string name="general_reset_sub">Będzie jak pierwszego dnia. Konto, historia, styl, gotowe teksty i słownik zostają. Ustawienia prywatności też zostają.</string>
     <string name="general_reset_title">Zresetować wszystkie ustawienia?</string>
     <string name="general_reset_do">Zresetuj</string>
     <string name="general_reset_done">Ustawienia zresetowano</string>
@@ -410,7 +410,7 @@
     <string name="privacy_keep_title">Usunąć starsze dyktowania?</string>
     <string name="privacy_keep_body">Dyktowania starsze niż %1$s dni zostaną teraz usunięte z tego telefonu, a kolejne, gdy osiągną ten wiek.</string>
     <string name="privacy_audio">Zachowuj nagrania</string>
-    <string name="privacy_audio_sub">Zapisuje na tym telefonie dźwięk ostatnich 30 dyktowań, aby można je było przepisać ponownie</string>
+    <string name="privacy_audio_sub">Zapisuje na tym telefonie dźwięk ostatnich 30 dyktowań, aby można je było przepisać ponownie. Wyłączenie usuwa te nagrania.</string>
     <string name="privacy_sync">Synchronizuj historię między urządzeniami</string>
     <string name="privacy_sync_sub">Plan Max: wspólne dyktowania na tym telefonie i komputerze</string>
     <string name="privacy_shots">Blokuj zrzuty ekranu</string>

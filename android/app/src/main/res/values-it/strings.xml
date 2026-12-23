@@ -325,7 +325,7 @@
     <string name="general_updates">Cerca aggiornamenti automaticamente</string>
     <string name="general_updates_sub">Cerca una nuova versione ogni volta che apri l’app</string>
     <string name="general_reset">Ripristina tutte le impostazioni</string>
-    <string name="general_reset_sub">Come il primo giorno. Account, cronologia, stile, frasi rapide e dizionario restano.</string>
+    <string name="general_reset_sub">Come il primo giorno. Account, cronologia, stile, frasi rapide e dizionario restano. Restano anche le tue scelte sulla privacy.</string>
     <string name="general_reset_title">Ripristinare tutte le impostazioni?</string>
     <string name="general_reset_do">Ripristina</string>
     <string name="general_reset_done">Impostazioni ripristinate</string>
@@ -410,7 +410,7 @@
     <string name="privacy_keep_title">Eliminare le dettature vecchie?</string>
     <string name="privacy_keep_body">Le dettature più vecchie di %1$s giorni vengono eliminate ora da questo telefono, e le altre quando raggiungono quell’età.</string>
     <string name="privacy_audio">Conserva le registrazioni</string>
-    <string name="privacy_audio_sub">Salva l’audio delle ultime 30 dettature su questo telefono, così puoi ritrascriverle</string>
+    <string name="privacy_audio_sub">Salva l’audio delle ultime 30 dettature su questo telefono, così puoi ritrascriverle. Se la disattivi, le registrazioni vengono eliminate.</string>
     <string name="privacy_sync">Sincronizza la cronologia tra i dispositivi</string>
     <string name="privacy_sync_sub">Piano Max: condivide le dettature tra questo telefono e il computer</string>
     <string name="privacy_shots">Blocca gli screenshot</string>

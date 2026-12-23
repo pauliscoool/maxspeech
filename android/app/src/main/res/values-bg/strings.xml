@@ -325,7 +325,7 @@
     <string name="general_updates">Автоматична проверка за обновления</string>
     <string name="general_updates_sub">Търси нова версия при всяко отваряне на приложението</string>
     <string name="general_reset">Нулиране на всички настройки</string>
-    <string name="general_reset_sub">Стават както в първия ден. Профилът, историята, стилът, готовите текстове и речникът остават.</string>
+    <string name="general_reset_sub">Стават както в първия ден. Профилът, историята, стилът, готовите текстове и речникът остават. Изборът ви за поверителност също остава.</string>
     <string name="general_reset_title">Да се нулират ли всички настройки?</string>
     <string name="general_reset_do">Нулиране</string>
     <string name="general_reset_done">Настройките са нулирани</string>
@@ -410,7 +410,7 @@
     <string name="privacy_keep_title">Да се изтрият ли старите диктовки?</string>
     <string name="privacy_keep_body">Диктовките, по-стари от %1$s дни, се изтриват от този телефон сега, а следващите, когато станат толкова стари.</string>
     <string name="privacy_audio">Запазване на звука</string>
-    <string name="privacy_audio_sub">Пази звука от последните 30 диктовки на този телефон, за да можете да ги разпознаете отново</string>
+    <string name="privacy_audio_sub">Пази звука от последните 30 диктовки на този телефон, за да можете да ги разпознаете отново. Изключването ги изтрива.</string>
     <string name="privacy_sync">Синхронизиране на историята между устройствата</string>
     <string name="privacy_sync_sub">План Max: споделя диктовките между този телефон и компютъра ви</string>
     <string name="privacy_shots">Забрана на екранни снимки</string>

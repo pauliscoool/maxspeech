@@ -325,7 +325,7 @@
     <string name="general_updates">自动检查更新</string>
     <string name="general_updates_sub">每次打开应用时查找新版本</string>
     <string name="general_reset">重置所有设置</string>
-    <string name="general_reset_sub">恢复到最初的状态。您的账号、历史记录、风格、快捷短语和词典都会保留。</string>
+    <string name="general_reset_sub">恢复到最初的状态。您的账号、历史记录、风格、快捷短语和词典都会保留。隐私选项也会保留。</string>
     <string name="general_reset_title">重置所有设置？</string>
     <string name="general_reset_do">重置</string>
     <string name="general_reset_done">设置已重置</string>
@@ -410,7 +410,7 @@
     <string name="privacy_keep_title">删除较早的听写？</string>
     <string name="privacy_keep_body">早于 %1$s 天的听写会立即从这部手机删除，之后的听写到期后也会删除。</string>
     <string name="privacy_audio">保留录音</string>
-    <string name="privacy_audio_sub">在这部手机上保存最近 30 次听写的音频，方便重新转写</string>
+    <string name="privacy_audio_sub">在这部手机上保存最近 30 次听写的音频，方便重新转写。关闭后，这些录音会被删除。</string>
     <string name="privacy_sync">在设备间同步历史记录</string>
     <string name="privacy_sync_sub">Max 套餐：在这部手机和您的电脑之间共享听写</string>
     <string name="privacy_shots">禁止截屏</string>

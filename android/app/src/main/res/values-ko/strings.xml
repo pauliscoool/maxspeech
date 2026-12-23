@@ -325,7 +325,7 @@
     <string name="general_updates">업데이트 자동 확인</string>
     <string name="general_updates_sub">앱을 열 때마다 새 버전을 찾습니다</string>
     <string name="general_reset">모든 설정 초기화</string>
-    <string name="general_reset_sub">처음 상태로 돌아갑니다. 계정, 기록, 스타일, 상용구, 사전은 유지됩니다.</string>
+    <string name="general_reset_sub">처음 상태로 돌아갑니다. 계정, 기록, 스타일, 상용구, 사전은 유지됩니다. 개인정보 설정도 유지됩니다.</string>
     <string name="general_reset_title">모든 설정을 초기화할까요?</string>
     <string name="general_reset_do">초기화</string>
     <string name="general_reset_done">설정을 초기화했습니다</string>
@@ -410,7 +410,7 @@
     <string name="privacy_keep_title">오래된 받아쓰기를 삭제할까요?</string>
     <string name="privacy_keep_body">%1$s일이 지난 받아쓰기는 지금 이 휴대전화에서 삭제되고, 이후 항목도 그 기간이 지나면 삭제됩니다.</string>
     <string name="privacy_audio">녹음 보관</string>
-    <string name="privacy_audio_sub">다시 변환할 수 있도록 최근 30개 받아쓰기의 음성을 이 휴대전화에 저장합니다</string>
+    <string name="privacy_audio_sub">다시 변환할 수 있도록 최근 30개 받아쓰기의 음성을 이 휴대전화에 저장합니다. 끄면 녹음이 삭제됩니다.</string>
     <string name="privacy_sync">기기 간 기록 동기화</string>
     <string name="privacy_sync_sub">Max 요금제: 이 휴대전화와 컴퓨터가 받아쓰기를 공유합니다</string>
     <string name="privacy_shots">스크린샷 차단</string>

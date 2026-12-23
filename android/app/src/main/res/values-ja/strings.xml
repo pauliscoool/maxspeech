@@ -325,7 +325,7 @@
     <string name="general_updates">更新を自動で確認</string>
     <string name="general_updates_sub">アプリを開くたびに新しいバージョンを探します</string>
     <string name="general_reset">すべての設定をリセット</string>
-    <string name="general_reset_sub">最初の状態に戻します。アカウント、履歴、スタイル、定型文、辞書は残ります。</string>
+    <string name="general_reset_sub">最初の状態に戻します。アカウント、履歴、スタイル、定型文、辞書は残ります。プライバシーの設定も残ります。</string>
     <string name="general_reset_title">すべての設定をリセットしますか？</string>
     <string name="general_reset_do">リセット</string>
     <string name="general_reset_done">設定をリセットしました</string>
@@ -410,7 +410,7 @@
     <string name="privacy_keep_title">古い音声入力を削除しますか？</string>
     <string name="privacy_keep_body">%1$s 日より古い音声入力をこのスマホから今すぐ削除します。以降も期間を過ぎると削除されます。</string>
     <string name="privacy_audio">録音を残す</string>
-    <string name="privacy_audio_sub">再度文字起こしできるように、最近 30 回分の音声をこのスマホに保存します</string>
+    <string name="privacy_audio_sub">再度文字起こしできるように、最近 30 回分の音声をこのスマホに保存します。オフにすると録音は削除されます。</string>
     <string name="privacy_sync">端末間で履歴を同期</string>
     <string name="privacy_sync_sub">Max プラン：このスマホとパソコンで音声入力を共有します</string>
     <string name="privacy_shots">スクリーンショットを禁止</string>

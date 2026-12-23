@@ -899,6 +899,13 @@ class DictationController(
         db.historyDao().deleteBefore(epochMs)
     }
 
+    /** Settings → Privacy: drops dictations past their days, and every recording when recordings aren't kept. */
+    suspend fun applyRetention() = withContext(Dispatchers.IO) {
+        val snap = settings.snapshot()
+        snap.historyCutoff().takeIf { it > 0 }?.let { deleteHistoryBefore(it) }
+        if (!snap.isOn(Opt.KeepAudio)) java.io.File(context.filesDir, "audio").deleteRecursively()
+    }
+
     private fun saveHistoryAndUsage(text: String, appName: String, enhanced: Boolean, wordCount: Int, pcm: ByteArray) {
         scope.launch(Dispatchers.IO) {
             try {

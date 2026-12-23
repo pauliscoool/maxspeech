@@ -325,7 +325,7 @@
     <string name="general_updates">Automatisch nach Updates suchen</string>
     <string name="general_updates_sub">Sucht bei jedem Öffnen der App nach einer neuen Version</string>
     <string name="general_reset">Alle Einstellungen zurücksetzen</string>
-    <string name="general_reset_sub">Wie am ersten Tag. Konto, Verlauf, Stil, Textbausteine und Wörterbuch bleiben.</string>
+    <string name="general_reset_sub">Wie am ersten Tag. Konto, Verlauf, Stil, Textbausteine und Wörterbuch bleiben. Deine Datenschutz-Einstellungen bleiben auch.</string>
     <string name="general_reset_title">Alle Einstellungen zurücksetzen?</string>
     <string name="general_reset_do">Zurücksetzen</string>
     <string name="general_reset_done">Einstellungen wurden zurückgesetzt</string>
@@ -410,7 +410,7 @@
     <string name="privacy_keep_title">Ältere Diktate löschen?</string>
     <string name="privacy_keep_body">Diktate, die älter als %1$s Tage sind, werden jetzt von diesem Handy gelöscht, spätere, sobald sie so alt sind.</string>
     <string name="privacy_audio">Aufnahmen behalten</string>
-    <string name="privacy_audio_sub">Speichert den Ton der letzten 30 Diktate auf diesem Handy, damit du sie neu transkribieren kannst</string>
+    <string name="privacy_audio_sub">Speichert den Ton der letzten 30 Diktate auf diesem Handy, damit du sie neu transkribieren kannst. Beim Ausschalten werden die Aufnahmen gelöscht.</string>
     <string name="privacy_sync">Verlauf zwischen Geräten synchronisieren</string>
     <string name="privacy_sync_sub">Max-Tarif: teilt Diktate zwischen diesem Handy und deinem Computer</string>
     <string name="privacy_shots">Screenshots blockieren</string>
