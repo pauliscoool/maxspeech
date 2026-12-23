@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
+import { t, useLanguage } from "../lib/i18n";
 import {
   getCurrentWindow,
   currentMonitor,
@@ -41,13 +42,14 @@ const LIMIT_MS = 10000;
 const ERROR_MS = 5000;
 
 export default function Overlay() {
+  useLanguage();
   const [state, setState] = useState<DictationState>("idle");
   const [levels, setLevels] = useState<number[]>(() => Array(BAR_COUNT).fill(0.14));
   const [toast, setToast] = useState<EnhanceEvent | null>(null);
   const [toastLeaving, setToastLeaving] = useState(false);
   const [pillLeaving, setPillLeaving] = useState(false);
   const [hearing, setHearing] = useState(false);
-  const [limitLabel, setLimitLabel] = useState("Limit reached");
+  const [limitLabel, setLimitLabel] = useState("");
   /** Toggle hotkey mode: ✗ / ✓ buttons flank the waveform (Rust widens the window). */
   const [controls, setControls] = useState(false);
   const smoothed = useRef<number[]>(Array(BAR_COUNT).fill(0.14));
@@ -256,7 +258,7 @@ export default function Overlay() {
     listen<string>("dictation-limit", (e) => {
       const msg = typeof e.payload === "string" && e.payload.trim()
         ? e.payload
-        : "Limit reached";
+        : t("ov_limit_week");
       setLimitLabel(msg);
       setState("limit");
       void resizeForState("limit");
@@ -365,9 +367,9 @@ export default function Overlay() {
               draggable={false}
             />
           </div>
-          <div className="min-w-0 flex-1 text-left">
-            <div className="enhance-toast-title">Subscribe to a higher tier</div>
-            <div className="enhance-toast-sub">Tap to choose a plan</div>
+          <div className="min-w-0 flex-1 text-start">
+            <div className="enhance-toast-title">{t("banner_cta")}</div>
+            <div className="enhance-toast-sub">{t("ov_choose")}</div>
           </div>
         </button>
       )}
@@ -389,9 +391,9 @@ export default function Overlay() {
             />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="enhance-toast-title">Fixed grammar</div>
-            <div className="enhance-toast-sub">Enhanced by MaxSpeech</div>
-            {snippet && <div className="enhance-toast-snip">{snippet}</div>}
+            <div className="enhance-toast-title">{t("ov_fixed")}</div>
+            <div className="enhance-toast-sub">{t("ov_by")}</div>
+            {snippet && <div className="enhance-toast-snip" dir="auto">{snippet}</div>}
           </div>
         </div>
       )}
@@ -421,7 +423,7 @@ export default function Overlay() {
             <button
               type="button"
               className="overlay-ctl overlay-ctl--cancel"
-              aria-label="Cancel dictation"
+              aria-label={t("mic_cancel")}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => void invoke("overlay_cancel").catch(() => {})}
             >
@@ -465,7 +467,7 @@ export default function Overlay() {
             <button
               type="button"
               className="overlay-ctl overlay-ctl--done"
-              aria-label="Finish dictation"
+              aria-label={t("mic_finish")}
               disabled={state !== "listening"}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => void invoke("overlay_finish").catch(() => {})}

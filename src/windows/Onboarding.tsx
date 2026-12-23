@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import AuthPanel from "../components/AuthPanel";
 import type { AuthUser } from "../lib/auth";
+import { rich, t } from "../lib/i18n";
 import { defaultHotkey, formatHotkey } from "../lib/platform";
 
 type Step = "welcome" | "account" | "mic" | "hotkey" | "done";
@@ -94,10 +95,10 @@ export default function Onboarding() {
             </div>
             <div className="text-5xl font-bold accent-gradient-text">MaxSpeech</div>
             <p className="text-[var(--ms-text-dim)]">
-              AI dictation that types anywhere. Hold a hotkey, speak, release.
+              {t("onb_tagline")}
             </p>
             <button onClick={() => setStep("account")} className="btn-primary px-6 py-3 text-sm">
-              Get Started
+              {t("onb_start")}
             </button>
           </div>
         )}
@@ -106,32 +107,30 @@ export default function Onboarding() {
 
         {step === "mic" && (
           <div className="space-y-6">
-            <h2 className="text-2xl font-semibold">Microphone</h2>
+            <h2 className="text-2xl font-semibold">{t("auth_mic_title")}</h2>
             {user && (
               <p className="text-xs text-[var(--ms-turquoise)]">
-                Signed in as {user.username} ({user.email})
+                {t("onb_signed_in", user.email)}
               </p>
             )}
             <p className="text-sm text-[var(--ms-text-dim)]">
-              Defaults to your system microphone. Pick a different one if MaxSpeech is hearing the
-              wrong device — your choice is saved.
+              {t("mic_device_sub")}
             </p>
             <select
               value={micDevice}
               onChange={(e) => void applyMic(e.target.value)}
               className="input-field w-full px-3 py-2.5 text-sm"
-              aria-label="Microphone input device"
+              aria-label={t("mic_device")}
             >
               <option value="default">
-                System default
+                {t("mic_default")}
                 {micDevices.find((d) => d.is_default)
-                  ? ` — ${micDevices.find((d) => d.is_default)!.name}`
+                  ? `: ${micDevices.find((d) => d.is_default)!.name}`
                   : ""}
               </option>
               {micDevices.map((d) => (
                 <option key={d.name} value={d.name}>
                   {d.name}
-                  {d.is_default ? " (system default)" : ""}
                 </option>
               ))}
             </select>
@@ -140,17 +139,15 @@ export default function Onboarding() {
               disabled={testing}
               className="px-4 py-2.5 rounded-xl bg-[var(--ms-surface)] border border-[var(--ms-border)] text-sm hover:border-[var(--ms-turquoise)] transition-colors"
             >
-              {testing ? "Testing…" : micOk ? "Mic working ✓" : "Test Microphone"}
+              {testing ? t("mic_testing") : micOk ? `${t("mic_ok")} ✓` : t("mic_test")}
             </button>
             {micError && <p className="text-sm text-[var(--ms-error)]">{micError}</p>}
             {micOk && (
-              <p className="text-sm text-[var(--ms-turquoise)]">
-                Hearing you{micLabel ? ` on ${micLabel}` : ""}.
-              </p>
+              <p className="text-sm text-[var(--ms-turquoise)]">{t("mic_hearing", micLabel)}</p>
             )}
             <div className="flex justify-end">
               <button onClick={() => setStep("hotkey")} className="btn-primary px-4 py-2 text-sm">
-                Next
+                {t("next")}
               </button>
             </div>
           </div>
@@ -158,17 +155,21 @@ export default function Onboarding() {
 
         {step === "hotkey" && (
           <div className="space-y-6">
-            <h2 className="text-2xl font-semibold">Your Hotkey</h2>
+            <h2 className="text-2xl font-semibold">{t("onb_hotkey")}</h2>
             <p className="text-sm text-[var(--ms-text-dim)]">
-              Hold{" "}
-              <kbd className="px-2 py-0.5 rounded bg-[var(--ms-surface)] border border-[var(--ms-border)] text-xs text-[var(--ms-turquoise)]">
-                {hotkeyLabel}
-              </kbd>{" "}
-              to dictate. Release to insert. Watch the bar at the bottom of your screen.
+              {rich(
+                "onb_hotkey_body",
+                <kbd
+                  dir="ltr"
+                  className="px-2 py-0.5 rounded bg-[var(--ms-surface)] border border-[var(--ms-border)] text-xs text-[var(--ms-turquoise)]"
+                >
+                  {hotkeyLabel}
+                </kbd>,
+              )}
             </p>
             <div className="flex justify-end">
               <button onClick={() => setStep("done")} className="btn-primary px-4 py-2 text-sm">
-                Next
+                {t("next")}
               </button>
             </div>
           </div>
@@ -176,12 +177,12 @@ export default function Onboarding() {
 
         {step === "done" && (
           <div className="text-center space-y-6">
-            <div className="text-3xl font-bold accent-gradient-text">You&apos;re ready</div>
+            <div className="text-3xl font-bold accent-gradient-text">{t("onb_ready")}</div>
             <p className="text-[var(--ms-text-dim)] text-sm">
-              MaxSpeech lives in the tray. Hold your hotkey anywhere to start dictating.
+              {t("onb_ready_body")}
             </p>
             <button onClick={() => void finish()} className="btn-orange px-6 py-3 text-sm">
-              Start Dictating
+              {t("onb_finish")}
             </button>
           </div>
         )}

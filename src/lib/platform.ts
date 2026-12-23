@@ -1,3 +1,5 @@
+import { t } from "./i18n";
+
 export type OsKind = "windows" | "macos" | "linux" | "unknown";
 
 /** Best-effort OS detect inside the Tauri WebView. */
@@ -26,15 +28,15 @@ export function formatHotkey(raw: string, os: OsKind = detectOs()): string {
   return raw
     .split("+")
     .map((p) => {
-      const t = p.trim().toLowerCase();
-      if (t === "ctrl" || t === "control") return "Ctrl";
-      if (t === "alt" || t === "option") return os === "macos" ? "Option" : "Alt";
-      if (t === "shift") return "Shift";
-      if (t === "super" || t === "meta" || t === "cmd" || t === "command" || t === "win") {
+      const key = p.trim().toLowerCase();
+      if (key === "ctrl" || key === "control") return "Ctrl";
+      if (key === "alt" || key === "option") return os === "macos" ? "Option" : "Alt";
+      if (key === "shift") return "Shift";
+      if (key === "super" || key === "meta" || key === "cmd" || key === "command" || key === "win") {
         return superLabel;
       }
-      if (t === "space") return "Space";
-      return t.length === 1 ? t.toUpperCase() : t.charAt(0).toUpperCase() + t.slice(1);
+      if (key === "space") return t("key_space");
+      return key.length === 1 ? key.toUpperCase() : key.charAt(0).toUpperCase() + key.slice(1);
     })
     .join(" + ");
 }

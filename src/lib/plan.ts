@@ -1,3 +1,5 @@
+import { locale, t } from "./i18n";
+
 export type PlanTier = "free" | "starter" | "pro" | "max";
 
 export type PlanStatus = {
@@ -16,14 +18,13 @@ export type PlanStatus = {
 
 export const PLAN_OPTIONS: {
   tier: PlanTier;
-  label: string;
   price: string;
-  limit: string;
+  weeklyWords: number | null;
 }[] = [
-  { tier: "free", label: "Free", price: "$0", limit: "2 minutes / 24 hours" },
-  { tier: "starter", label: "Starter", price: "$3", limit: "4,500 words / week" },
-  { tier: "pro", label: "Pro", price: "$5", limit: "10,000 words / week" },
-  { tier: "max", label: "Max", price: "$10", limit: "25,000 words / week" },
+  { tier: "free", price: "$0", weeklyWords: null },
+  { tier: "starter", price: "$3", weeklyWords: 4_500 },
+  { tier: "pro", price: "$5", weeklyWords: 10_000 },
+  { tier: "max", price: "$10", weeklyWords: 25_000 },
 ];
 
 export type Perk = { label: string; included: boolean };
@@ -31,18 +32,19 @@ export type Perk = { label: string; included: boolean };
 /** What each plan gets, as enforced in code (`plan.rs`, pipeline caps, multilingual gate, Max history sync). */
 export function planPerks(tier: PlanTier): Perk[] {
   const paid = tier !== "free";
+  const words = PLAN_OPTIONS.find((o) => o.tier === tier)?.weeklyWords;
   return [
-    { label: PLAN_OPTIONS.find((o) => o.tier === tier)?.limit ?? "", included: true },
-    { label: `Up to ${maxTakeMinutes(tier)} min per recording`, included: true },
-    { label: "AI cleanup", included: true },
-    { label: "Maximus Fast Speech, works offline", included: paid },
-    { label: "Multilingual dictation", included: paid },
-    { label: "Cloud history sync", included: tier === "max" },
+    { label: words ? t("perk_words", words.toLocaleString(locale())) : t("plan_daily"), included: true },
+    { label: t("perk_minutes", maxTakeMinutes(tier)), included: true },
+    { label: t("perk_cleanup"), included: true },
+    { label: t("perk_fast"), included: paid },
+    { label: t("perk_multi"), included: paid },
+    { label: t("perk_sync"), included: tier === "max" },
   ];
 }
 
 export function planLabel(tier: PlanTier): string {
-  return PLAN_OPTIONS.find((o) => o.tier === tier)?.label ?? "Free";
+  return { free: t("plan_free"), starter: "Starter", pro: "Pro", max: "Max" }[tier] ?? t("plan_free");
 }
 
 function formatClock(totalSecs: number): string {
@@ -57,7 +59,7 @@ export function formatWeeklyUsage(status: PlanStatus): string {
     return `${formatClock(status.daily_seconds_used ?? 0)} / ${formatClock(status.daily_seconds_limit)}`;
   }
   if (status.weekly_limit == null) return "—";
-  return `${status.words_used.toLocaleString()} / ${status.weekly_limit.toLocaleString()}`;
+  return `${status.words_used.toLocaleString(locale())} / ${status.weekly_limit.toLocaleString(locale())}`;
 }
 
 export function weeklyUsagePct(status: PlanStatus): number | null {
@@ -72,10 +74,7 @@ export function weeklyUsagePct(status: PlanStatus): number | null {
 }
 
 export function usageResetHint(status: PlanStatus): string {
-  if (status.daily_seconds_limit != null) {
-    return "2 minutes every 24 hours";
-  }
-  return "Resets Monday (UTC)";
+  return t(status.daily_seconds_limit != null ? "plan_daily" : "usage_resets");
 }
 
 /** Bar/number color by how much of the allowance is used: calm, then yellow, orange, red. */
@@ -88,9 +87,7 @@ export function usageTone(pct: number | null, canDictate = true): string {
 }
 
 export function usageMeterTitle(status: PlanStatus): string {
-  return status.daily_seconds_limit != null
-    ? `${planLabel(status.tier)} today`
-    : `${planLabel(status.tier)} weekly usage`;
+  return t(status.daily_seconds_limit != null ? "usage_meter_day" : "usage_meter_week", planLabel(status.tier));
 }
 
 /** Multilingual / code-switching is Starter+ only. Free = one language. */

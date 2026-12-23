@@ -14,6 +14,7 @@ import {
   PROFILE_CHANGED_EVENT,
   PROFILE_AVATAR_SAVED_EVENT,
 } from "../../lib/profileIdentity";
+import { t } from "../../lib/i18n";
 import { isOwnerAccount } from "../../lib/planAccess";
 
 export default function ProfilePage({
@@ -61,7 +62,7 @@ export default function ProfilePage({
   }, [authUser?.email, authUser?.username]);
 
   useEffect(() => {
-    const onSaved = () => setProfileMsg("Photo saved.");
+    const onSaved = () => setProfileMsg(t("prof_photo_saved"));
     window.addEventListener(PROFILE_AVATAR_SAVED_EVENT, onSaved);
     return () => window.removeEventListener(PROFILE_AVATAR_SAVED_EVENT, onSaved);
   }, []);
@@ -108,7 +109,7 @@ export default function ProfilePage({
     try {
       await saveProfileNames(first, last);
       savedNamesRef.current = { first, last };
-      setProfileMsg("Name saved.");
+      setProfileMsg(t("prof_name_saved"));
       onChanged();
     } catch (e) {
       setProfileErr(e instanceof Error ? e.message : String(e));
@@ -150,15 +151,15 @@ export default function ProfilePage({
   return (
     <div className="page-shell space-y-7">
       <header>
-        <h1 className="page-title">Profile</h1>
+        <h1 className="page-title">{t("nav_profile")}</h1>
         <p className="page-subtitle">
-          Name, photo, and account. Preferences live in Settings.
+          {t("prof_sub")}
         </p>
       </header>
 
       {authUser && (
         <section className="space-y-2.5">
-          <h2 className="settings-section-title">Account</h2>
+          <h2 className="settings-section-title">{t("set_account")}</h2>
           <div className="settings-group space-y-0">
             <div className="settings-row">
               <div className="flex items-center gap-3 min-w-0 flex-1">
@@ -181,12 +182,12 @@ export default function ProfilePage({
                   <div className="settings-row-title flex items-center gap-1.5">
                     {formatFullName(firstName, lastName) || authUser.username}
                     {isOwnerAccount(authUser.email) ? (
-                      <span className="owner-tag">Owner</span>
+                      <span className="owner-tag">{t("owner")}</span>
                     ) : null}
                   </div>
                   <div className="settings-row-desc">
                     {authUser.email}
-                    {authUser.local ? " · local only" : ""}
+                    {authUser.local ? ` · ${t("session_local")}` : ""}
                   </div>
                 </div>
               </div>
@@ -203,14 +204,14 @@ export default function ProfilePage({
                   onClick={() => avatarInputRef.current?.click()}
                   className="btn-primary px-3.5 py-1.5 text-xs"
                 >
-                  {avatarUrl ? "Change photo" : "Upload photo"}
+                  {t(avatarUrl ? "prof_photo_change" : "prof_photo_upload")}
                 </button>
               </div>
             </div>
             <div className="settings-row settings-row-stack gap-3">
               <div className="grid grid-cols-2 gap-3 w-full">
                 <label className="block space-y-1.5 min-w-0">
-                  <span className="text-xs text-[var(--ms-text-dim)]">First name</span>
+                  <span className="text-xs text-[var(--ms-text-dim)]">{t("prof_first")}</span>
                   <input
                     type="text"
                     autoComplete="given-name"
@@ -226,12 +227,11 @@ export default function ProfilePage({
                         e.currentTarget.blur();
                       }
                     }}
-                    placeholder="First"
                     className="w-full px-3 py-2 rounded-xl bg-[var(--ms-bg)] text-sm outline-none focus:shadow-[0_0_0_2px_var(--ms-turquoise-glow)]"
                   />
                 </label>
                 <label className="block space-y-1.5 min-w-0">
-                  <span className="text-xs text-[var(--ms-text-dim)]">Last name</span>
+                  <span className="text-xs text-[var(--ms-text-dim)]">{t("prof_last")}</span>
                   <input
                     type="text"
                     autoComplete="family-name"
@@ -247,14 +247,12 @@ export default function ProfilePage({
                         e.currentTarget.blur();
                       }
                     }}
-                    placeholder="Last"
                     className="w-full px-3 py-2 rounded-xl bg-[var(--ms-bg)] text-sm outline-none focus:shadow-[0_0_0_2px_var(--ms-turquoise-glow)]"
                   />
                 </label>
               </div>
               <p className="text-[11px] text-[var(--ms-text-dim)] leading-relaxed">
-                JPEG, PNG, WebP, or GIF — 1 MB max. Photo and name stay on this device
-                {authUser.local ? "" : " and sync to your account"}.
+                {t(authUser.local ? "prof_hint_local" : "prof_hint_sync")}
               </p>
               {profileErr ? (
                 <p className="text-xs text-[var(--ms-error)]">{profileErr}</p>
@@ -264,7 +262,7 @@ export default function ProfilePage({
             </div>
             <div className="settings-row">
               <div className="settings-row-text min-w-0">
-                <div className="settings-row-title">User ID</div>
+                <div className="settings-row-title">{t("user_id")}</div>
                 {userIdVisible ? (
                   <div className="settings-row-desc font-mono text-[11px] break-all">
                     {authUser.id}
@@ -283,9 +281,9 @@ export default function ProfilePage({
                 className="px-3.5 py-1.5 text-xs rounded-full font-semibold shrink-0 transition-colors text-[var(--ms-text-dim)] hover:text-[var(--ms-hover-fg)]"
                 style={{ background: "var(--ms-fill-muted)" }}
                 aria-pressed={userIdVisible}
-                aria-label={userIdVisible ? "Hide user ID" : "Show user ID for 15 seconds"}
+                aria-label={t(userIdVisible ? "user_id_hide" : "user_id_show")}
               >
-                {userIdVisible ? "Hide" : "Show"}
+                {t(userIdVisible ? "hide" : "show")}
               </button>
             </div>
           </div>
@@ -294,14 +292,14 @@ export default function ProfilePage({
 
       <section className="space-y-2.5 pb-6">
         <h2 className="settings-section-title" style={{ color: "var(--ms-error)" }}>
-          Session
+          {t("prof_session")}
         </h2>
         <div className="danger-zone">
           <div className="p-4 space-y-3">
             <div>
-              <div className="text-sm font-medium text-[var(--ms-text)]">Log out</div>
+              <div className="text-sm font-medium text-[var(--ms-text)]">{t("account_logout")}</div>
               <p className="text-[11px] text-[var(--ms-text-dim)] mt-1 leading-relaxed">
-                Clears saved keys, history, and local session — returns you to onboarding.
+                {t("logout_body")}
               </p>
             </div>
             <button
@@ -309,7 +307,7 @@ export default function ProfilePage({
               onClick={() => setLogoutOpen(true)}
               className="btn-danger-soft w-full px-4 py-2.5 text-sm"
             >
-              Log out
+              {t("account_logout")}
             </button>
           </div>
         </div>
@@ -317,9 +315,9 @@ export default function ProfilePage({
 
       <ConfirmModal
         open={logoutOpen}
-        title="Would you like to confirm to log out?"
-        description="Signs you out of MaxSpeech cloud and clears local history and session preferences on this PC."
-        confirmLabel="Log out"
+        title={t("logout_title")}
+        description={t("logout_body")}
+        confirmLabel={t("account_logout")}
         destructive
         busy={loggingOut}
         onCancel={() => {

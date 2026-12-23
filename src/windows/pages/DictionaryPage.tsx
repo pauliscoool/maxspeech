@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { pushCloudSettings } from "../../lib/cloudSync";
+import { t } from "../../lib/i18n";
 
 interface DictWord {
   id: number;
@@ -42,9 +43,9 @@ export default function DictionaryPage() {
   return (
     <div className="page-shell space-y-5">
       <header>
-        <h1 className="page-title">Dictionary</h1>
+        <h1 className="page-title">{t("style_dictionary")}</h1>
         <p className="page-subtitle">
-          Names, jargon, and acronyms — boosted in speech recognition.
+          {t("dict_sub")}
         </p>
       </header>
 
@@ -53,7 +54,7 @@ export default function DictionaryPage() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && add()}
-          placeholder="Add a word or phrase…"
+          placeholder={t("style_word_hint")}
           className="input-field flex-1 min-w-0 px-3 py-2.5 text-sm"
         />
         <button
@@ -61,14 +62,14 @@ export default function DictionaryPage() {
           disabled={!input.trim()}
           className="btn-primary px-4 py-2.5 text-sm shrink-0"
         >
-          Add
+          {t("add")}
         </button>
       </div>
 
       <div className="space-y-2">
         {words.length === 0 && (
           <div className="surface-card p-8 text-center text-sm text-[var(--ms-text-dim)]">
-            No custom words yet. Add names you use a lot.
+            {t("dict_empty")}
           </div>
         )}
         {words.map((w) => (
@@ -81,7 +82,7 @@ export default function DictionaryPage() {
               onClick={() => remove(w.id)}
               className="text-xs text-[var(--ms-text-dim)] hover:text-[var(--ms-error)] transition-colors shrink-0"
             >
-              Remove
+              {t("remove")}
             </button>
           </div>
         ))}

@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { invoke } from "@tauri-apps/api/core";
 import { supabase } from "./supabase";
 import { scheduleCloudSettingsPush } from "./cloudSync";
@@ -109,12 +110,12 @@ function safeAvatarDataUrl(raw: string | null | undefined): string | null {
 
 export function validateAvatarFile(file: File): string | null {
   if (file.size > MAX_AVATAR_BYTES) {
-    return "Images must be 1 MB or smaller.";
+    return t("prof_photo_big");
   }
   const typeOk = AVATAR_TYPES.has(file.type.toLowerCase());
   const extOk = AVATAR_EXT.test(file.name);
   if (!typeOk && !extOk) {
-    return "Use a JPEG, PNG, WebP, or GIF image.";
+    return t("prof_photo_type");
   }
   return null;
 }
@@ -128,9 +129,9 @@ function fileToDataUrl(file: File): Promise<string> {
         resolve(result);
         return;
       }
-      reject(new Error("Could not read that image."));
+      reject(new Error(t("prof_photo_unreadable")));
     };
-    reader.onerror = () => reject(new Error("Could not read that image."));
+    reader.onerror = () => reject(new Error(t("prof_photo_unreadable")));
     reader.readAsDataURL(file);
   });
 }

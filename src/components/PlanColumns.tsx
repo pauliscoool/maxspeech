@@ -1,4 +1,5 @@
-import { PLAN_OPTIONS, planPerks, type PlanTier } from "../lib/plan";
+import { t } from "../lib/i18n";
+import { PLAN_OPTIONS, planLabel, planPerks, type PlanTier } from "../lib/plan";
 
 export type PlanAction = { label: string; disabled: boolean };
 
@@ -17,21 +18,20 @@ export default function PlanColumns({
       {PLAN_OPTIONS.filter((o) => o.tier !== "starter" || current === "starter").map((opt) => {
         const active = current === opt.tier;
         const action = actionFor(opt.tier);
-        const [amount] = opt.price.split("/");
         return (
           <div key={opt.tier} className={`plan-col${active ? " plan-col--active" : ""}`}>
             <div className="plan-col-head">
-              <span className="plan-col-name">{opt.label}</span>
-              {active ? <span className="plan-col-badge">Current</span> : null}
+              <span className="plan-col-name">{planLabel(opt.tier)}</span>
+              {active ? <span className="plan-col-badge">{t("plan_current")}</span> : null}
             </div>
             <div className="plan-col-price">
-              {amount}
-              <span>{opt.tier === "free" ? "forever" : "/mo"}</span>
+              <bdi>{opt.price}</bdi>
+              <span>{t(opt.tier === "free" ? "plan_forever" : "plan_month")}</span>
             </div>
             <ul className="plan-perks">
               {planPerks(opt.tier).map((perk) => (
                 <li key={perk.label} className={perk.included ? "plan-perk" : "plan-perk plan-perk--no"}>
-                  <span className="plan-perk-icon" aria-label={perk.included ? "Included" : "Not included"}>
+                  <span className="plan-perk-icon" role="img" aria-label={t(perk.included ? "perk_yes" : "perk_no")}>
                     {perk.included ? (
                       <svg viewBox="0 0 16 16" width="10" height="10" aria-hidden>
                         <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />

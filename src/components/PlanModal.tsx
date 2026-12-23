@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { t } from "../lib/i18n";
 import {
-  PLAN_OPTIONS,
   formatWeeklyUsage,
   planLabel,
   type PlanStatus,
@@ -80,19 +80,19 @@ export default function PlanModal({
       const { data } = await supabase.auth.getSession();
       const token = data.session?.access_token;
       if (!token) {
-        setPlanMsg("Sign in again to upgrade.");
+        setPlanMsg(t("plan_signin_again"));
         return;
       }
       try {
         await openUrl(`https://maxspeech.vercel.app/checkout?tier=${tier}#at=${token}`);
-        setPlanMsg("Checkout opened in your browser. Your plan updates here when you're done.");
+        setPlanMsg(t("plan_checkout_open"));
       } catch (e) {
-        setPlanMsg(`Could not open checkout: ${e}`);
+        setPlanMsg(t("plan_checkout_failed", String(e)));
       }
       return;
     }
     if (tier === "free" && !isOwnerAccount(authUser?.email)) {
-      setPlanMsg("To go back to Free, cancel your subscription from the billing page on the website.");
+      setPlanMsg(t("plan_downgrade"));
       return;
     }
     setSettingTier(tier);
@@ -106,13 +106,13 @@ export default function PlanModal({
       setLocalPlan(next);
       setPlanMsg(
         tier === "max"
-          ? "Switched to Max — dictation history will sync to the cloud."
-          : `Switched to ${PLAN_OPTIONS.find((p) => p.tier === tier)?.label ?? tier}.`,
+          ? t("plan_switched_max")
+          : t("plan_switched", planLabel(tier)),
       );
       window.dispatchEvent(new Event("maxspeech-plan-changed"));
       onChanged();
     } catch (e) {
-      setPlanMsg(`Could not set plan: ${e}`);
+      setPlanMsg(t("plan_set_failed", String(e)));
     } finally {
       setSettingTier(null);
     }
@@ -137,16 +137,16 @@ export default function PlanModal({
       >
         <div className="space-y-1">
           <h2 id="ms-plan-title" className="text-base font-semibold text-[var(--ms-text)]">
-            Choose a plan
+            {t("plan_choose")}
           </h2>
           <p className="text-sm text-[var(--ms-text-dim)] leading-relaxed">
             {localPlan
-              ? `Current: ${planLabel(localPlan.tier)}${
+              ? `${t("plan_now", planLabel(localPlan.tier))}${
                   localPlan.weekly_limit != null || localPlan.daily_seconds_limit != null
                     ? ` · ${formatWeeklyUsage(localPlan)}`
                     : ""
                 }`
-              : "Pick the plan that fits how you dictate."}
+              : t("plan_pick")}
           </p>
         </div>
 
@@ -159,22 +159,20 @@ export default function PlanModal({
             const locked = !active && !allowed && tier === "free";
             const label =
               settingTier === tier
-                ? "Switching…"
+                ? "plan_switching"
                 : active
-                  ? "Current plan"
+                  ? "plan_current_long"
                   : locked
-                    ? "Locked"
+                    ? "plan_locked"
                     : !allowed
-                      ? "Upgrade"
-                      : "Select";
-            return { label, disabled: !!settingTier || active || locked };
+                      ? "plan_upgrade"
+                      : "select";
+            return { label: t(label), disabled: !!settingTier || active || locked };
           }}
         />
 
         <p className="text-[11px] text-[var(--ms-text-dim)] leading-relaxed">
-          {isOwnerAccount(authUser?.email)
-            ? "Owner access: all plans including Max are selectable on this account — your devices sync settings, dictionary, snippets, and style automatically. Cloud history sync included with Max."
-            : "Free plan is available now. Paid plans unlock when checkout ships. Cloud history sync is included with Max."}
+          {t(isOwnerAccount(authUser?.email) ? "plan_owner_note" : "plan_payments")}
         </p>
         {planMsg ? (
           <p className="text-xs text-[var(--ms-turquoise)]">{planMsg}</p>
@@ -188,7 +186,7 @@ export default function PlanModal({
             className="px-3.5 py-1.5 text-xs rounded-full text-[var(--ms-text-dim)] hover:text-[var(--ms-hover-fg)] transition-colors disabled:opacity-50"
             style={{ background: "var(--ms-fill-muted)" }}
           >
-            Done
+            {t("done")}
           </button>
         </div>
       </div>

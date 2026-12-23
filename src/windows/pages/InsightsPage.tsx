@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { locale, t } from "../../lib/i18n";
 import { formatWeeklyUsage, weeklyUsagePct, usageMeterTitle, usageResetHint, usageTone, type PlanStatus } from "../../lib/plan";
 
 interface Stats {
@@ -27,8 +28,8 @@ export default function InsightsPage() {
   return (
     <div className="page-shell space-y-5">
       <header>
-        <h1 className="page-title">Insights</h1>
-        <p className="page-subtitle">Your dictation rhythm at a glance.</p>
+        <h1 className="page-title">{t("tool_insights")}</h1>
+        <p className="page-subtitle">{t("insights_body")}</p>
       </header>
 
       {showMeter && plan && (
@@ -39,14 +40,15 @@ export default function InsightsPage() {
               <div className="text-[11px] text-[var(--ms-text-dim)] mt-0.5">
                 {!plan.can_dictate
                   ? plan.daily_seconds_limit != null
-                    ? "Limit reached — try again in 24 hours, or upgrade"
+                    ? t("usage_limit_day")
                     : plan.tier === "max"
-                    ? "Limit reached — resets Monday (UTC)"
-                    : "Limit reached — upgrade"
+                    ? t("usage_limit_week")
+                    : t("usage_limit_upgrade")
                   : usageResetHint(plan)}
               </div>
             </div>
             <div
+              dir="ltr"
               className="text-3xl font-semibold tabular-nums tracking-tight"
               style={{ color: usageTone(pct, plan.can_dictate), transition: "color 0.3s ease" }}
             >
@@ -67,36 +69,35 @@ export default function InsightsPage() {
 
       <div className="grid grid-cols-2 gap-3">
         <InsightCard
-          title="Words dictated"
+          title={t("insights_words")}
           value={stats ? format(stats.total_words) : "—"}
-          hint="All time"
+          hint={t("insights_words_hint")}
           accent="turquoise"
         />
         <InsightCard
-          title="Dictations"
+          title={t("insights_count")}
           value={stats ? String(stats.total_entries) : "—"}
-          hint="Sessions saved"
+          hint={t("insights_count_hint")}
           accent="orange"
         />
         <InsightCard
-          title="Active days"
+          title={t("insights_days")}
           value={stats ? String(stats.days_active) : "—"}
-          hint="Days with activity"
+          hint={t("insights_days_hint")}
           accent="turquoise"
         />
         <InsightCard
-          title="Est. WPM"
+          title={t("stat_wpm")}
           value={stats && stats.avg_wpm > 0 ? String(stats.avg_wpm) : "—"}
-          hint="Speaking pace"
+          hint={t("stat_wpm_hint")}
           accent="orange"
         />
       </div>
 
       <div className="surface-card p-4 sm:p-5">
-        <h2 className="text-sm font-medium mb-2">Tip</h2>
+        <h2 className="text-sm font-medium mb-2">{t("insights_tip")}</h2>
         <p className="text-sm text-[var(--ms-text-dim)] leading-relaxed">
-          Voice commands like &quot;scratch that&quot; or &quot;make it formal&quot; edit what you
-          just typed. AI rewrite commands use the app&apos;s built-in enhance path.
+          {t("insights_tip_body")}
         </p>
       </div>
     </div>
@@ -130,6 +131,5 @@ function InsightCard({
 }
 
 function format(n: number) {
-  if (n >= 1000) return `${(n / 1000).toFixed(1)}K`;
-  return String(n);
+  return n.toLocaleString(locale(), { notation: "compact", maximumFractionDigits: 1 });
 }

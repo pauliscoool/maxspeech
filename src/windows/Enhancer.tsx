@@ -15,6 +15,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import { t, useLanguage, type TextKey } from "../lib/i18n";
 import { loadAndApplyTheme } from "../lib/theme";
 import { ClaudeIcon, CursorCodexIcon } from "./brandIcons";
 
@@ -37,38 +38,42 @@ interface UpdateEvent {
 
 interface Option {
   id: Formality;
-  label: string;
-  hint: string;
+  /** Product names are the same in every language, so they come as `name`. */
+  label?: TextKey;
+  name?: string;
+  hint: TextKey;
   Icon?: LucideIcon;
   Brand?: BrandIcon;
   brand?: "claude" | "duo";
 }
 
 const FORMALITIES: Option[] = [
-  { id: "casual", label: "Casual", hint: "Relaxed, chatty", Icon: Coffee },
-  { id: "neutral", label: "Neutral", hint: "Your voice, cleaned up", Icon: Feather },
-  { id: "professional", label: "Professional", hint: "Polished work email", Icon: Briefcase },
-  { id: "formal", label: "Formal", hint: "No contractions", Icon: Landmark },
+  { id: "casual", label: "tone_casual", hint: "enh_casual_sub", Icon: Coffee },
+  { id: "neutral", label: "enh_neutral", hint: "enh_neutral_sub", Icon: Feather },
+  { id: "professional", label: "enh_professional", hint: "enh_professional_sub", Icon: Briefcase },
+  { id: "formal", label: "tone_formal", hint: "enh_formal_sub", Icon: Landmark },
 ];
 
 const AGENT_PROMPTS: Option[] = [
   {
     id: "claude_code",
-    label: "Claude Code",
-    hint: "Optimized coding prompt",
+    name: "Claude Code",
+    hint: "enh_claude_sub",
     Brand: ClaudeIcon,
     brand: "claude",
   },
   {
     id: "cursor_codex",
-    label: "Cursor / Codex",
-    hint: "Goal, context, done-when",
+    name: "Cursor / Codex",
+    hint: "enh_cursor_sub",
     Brand: CursorCodexIcon,
     brand: "duo",
   },
 ];
 
 const ALL_OPTIONS = [...FORMALITIES, ...AGENT_PROMPTS];
+
+const optionLabel = (o: Option) => (o.label ? t(o.label) : o.name);
 
 function OptionIcon({ opt, size }: { opt: Option; size: number }) {
   const { Icon, Brand } = opt;
@@ -88,6 +93,7 @@ function errText(e: unknown): string {
 }
 
 export default function Enhancer() {
+  useLanguage();
   const [phase, setPhase] = useState<Phase>("loading");
   const [formality, setFormality] = useState<Formality>("neutral");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -185,8 +191,8 @@ export default function Enhancer() {
       >
         <OptionIcon opt={f} size={16} />
         <span className="enh-menu-text">
-          <span className="enh-menu-label">{f.label}</span>
-          <span className="enh-menu-hint">{f.hint}</span>
+          <span className="enh-menu-label">{optionLabel(f)}</span>
+          <span className="enh-menu-hint">{t(f.hint)}</span>
         </span>
         {f.id === formality && (
           <Check size={15} strokeWidth={2.4} className="enh-menu-check" aria-hidden="true" />
@@ -207,7 +213,7 @@ export default function Enhancer() {
             aria-expanded={menuOpen}
           >
             <OptionIcon opt={current} size={15} />
-            <span>{current.label}</span>
+            <span>{optionLabel(current)}</span>
             <ChevronDown
               size={14}
               strokeWidth={2.2}
@@ -219,7 +225,7 @@ export default function Enhancer() {
             <div className="enh-menu" role="listbox">
               {FORMALITIES.map(renderItem)}
               <div className="enh-menu-group" role="presentation">
-                For coding agents
+                {t("enh_agents")}
               </div>
               {AGENT_PROMPTS.map(renderItem)}
             </div>
@@ -234,19 +240,19 @@ export default function Enhancer() {
           ) : (
             <Sparkles size={13} strokeWidth={2.2} aria-hidden="true" />
           )}
-          {phase === "loading" &&"Reading your text…"}
-          {streaming && "Enhancing…"}
-          {phase === "done" && "Ready"}
-          {phase === "stopped" && "Stopped"}
-          {phase === "error" && "Error"}
+          {phase === "loading" && t("enh_reading")}
+          {streaming && t("enh_running")}
+          {phase === "done" && t("ac_ready")}
+          {phase === "stopped" && t("enh_stopped")}
+          {phase === "error" && t("enh_error")}
         </span>
       </div>
 
       <div className="enh-body" ref={bodyRef} onClick={() => setMenuOpen(false)}>
         {phase === "error" && !text ? (
-          <p className="enh-error">{error ?? "Something went wrong."}</p>
+          <p className="enh-error">{error ?? t("something_wrong")}</p>
         ) : (
-          <p className="enh-text">
+          <p className="enh-text" dir="auto">
             {text}
             {streaming && <span className="enh-caret" />}
           </p>
@@ -257,7 +263,7 @@ export default function Enhancer() {
       <div className="enh-footer">
         <button type="button" className="enh-btn enh-btn-ghost" onClick={() => void invoke("enhancer_close")}>
           <X size={15} strokeWidth={2.2} aria-hidden="true" />
-          Close
+          {t("close")}
         </button>
         <div className="enh-action">
           <button
@@ -268,7 +274,7 @@ export default function Enhancer() {
             tabIndex={streaming ? 0 : -1}
           >
             <Square size={11} strokeWidth={0} fill="currentColor" className="enh-stop-icon" aria-hidden="true" />
-            Stop
+            {t("stop")}
           </button>
           <button
             type="button"
@@ -278,7 +284,7 @@ export default function Enhancer() {
             tabIndex={canReplace ? 0 : -1}
           >
             <Replace size={15} strokeWidth={2.2} aria-hidden="true" />
-            Replace
+            {t("replace")}
           </button>
         </div>
       </div>

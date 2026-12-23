@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { friendlyAppName } from "../../lib/appNames";
 import Toggle from "../../components/Toggle";
 import { pushCloudSettings } from "../../lib/cloudSync";
+import { locale, t } from "../../lib/i18n";
 
 interface AppProfile {
   id: number;
@@ -12,15 +13,9 @@ interface AppProfile {
   enabled: boolean;
 }
 
-const TONES = [
-  { id: "casual", label: "Casual", hint: "Terse, chatty — Discord, Slack, WhatsApp" },
-  { id: "formal", label: "Formal", hint: "Professional — email, CRM, LinkedIn" },
-  { id: "code", label: "Code", hint: "Technical — editors, terminals, GitHub" },
-  { id: "prose", label: "Prose", hint: "Clean paragraphs — Docs, Notion, Word" },
-  { id: "default", label: "Default", hint: "Light cleanup, keep your voice" },
-] as const;
+const TONES = ["casual", "formal", "code", "prose", "default"] as const;
 
-type ToneFilter = "all" | (typeof TONES)[number]["id"];
+type ToneFilter = "all" | (typeof TONES)[number];
 
 const PAGE_SIZE = 10;
 
@@ -79,7 +74,7 @@ function groupProfiles(profiles: AppProfile[]): DisplayGroup[] {
     }
     const label =
       p.title_pattern && isBrowserExe(p.exe_pattern)
-        ? `Browsers · ${p.title_pattern}`
+        ? `${t("style_browsers")} · ${p.title_pattern}`
         : p.title_pattern
           ? `${friendlyAppName(p.exe_pattern)} · ${p.title_pattern}`
           : friendlyAppName(p.exe_pattern);
@@ -92,7 +87,7 @@ function groupProfiles(profiles: AppProfile[]): DisplayGroup[] {
       titlePattern: p.title_pattern,
     });
   }
-  return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label));
+  return Array.from(map.values()).sort((a, b) => a.label.localeCompare(b.label, locale()));
 }
 
 export default function StylePage() {
@@ -196,10 +191,9 @@ export default function StylePage() {
   return (
     <div className="page-shell space-y-5">
       <header>
-        <h1 className="page-title">Style</h1>
+        <h1 className="page-title">{t("tab_style")}</h1>
         <p className="page-subtitle">
-          MaxSpeech picks a tone from the app you’re in — email stays formal,
-          Discord stays casual. Search and tweak any preset.
+          {t("style_sub")}
         </p>
       </header>
 
@@ -208,34 +202,32 @@ export default function StylePage() {
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search apps (Gmail, Discord, Outlook…)"
+          placeholder={t("style_search_apps")}
           className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--ms-surface)] border border-[var(--ms-border)] text-sm outline-none focus:border-[var(--ms-turquoise)]"
         />
         <div className="flex flex-wrap gap-1.5">
           <FilterChip
             active={toneFilter === "all"}
-            label={`All (${groups.length})`}
+            label={`${t("home_all")} (${groups.length})`}
             onClick={() => setToneFilter("all")}
           />
-          {TONES.map((t) => (
+          {TONES.map((tone) => (
             <FilterChip
-              key={t.id}
-              active={toneFilter === t.id}
-              label={t.label}
-              onClick={() => setToneFilter(t.id)}
+              key={tone}
+              active={toneFilter === tone}
+              label={t(`tone_${tone}`)}
+              onClick={() => setToneFilter(tone)}
             />
           ))}
         </div>
         <p className="text-xs text-[var(--ms-text-dim)]">
-          Showing {visible.length}
-          {filtered.length !== visible.length ? ` of ${filtered.length}` : ""}{" "}
-          apps · {profiles.length} match rules under the hood
+          {t("style_count", visible.length, filtered.length)}
         </p>
       </div>
 
       <div className="space-y-3">
         {visible.map((g, index) => {
-          const toneMeta = TONES.find((t) => t.id === g.tone) || TONES[4];
+          const tone = TONES.find((tone) => tone === g.tone) ?? "default";
           const busy = savingKey === g.key;
           return (
             <div
@@ -246,38 +238,37 @@ export default function StylePage() {
                 <div className="min-w-0">
                   <div className="text-sm font-medium truncate">{g.label}</div>
                   <p className="text-xs text-[var(--ms-text-dim)] mt-1">
-                    {toneMeta.hint}
-                    {g.ids.length > 1 ? ` · ${g.ids.length} browsers` : ""}
+                    {t(`tone_${tone}_sub`)}
                   </p>
                 </div>
                 <Toggle
                   checked={g.enabled}
                   disabled={busy}
-                  label={`Enable ${g.label}`}
+                  label={g.label}
                   onChange={() => toggleEnabled(g, !g.enabled)}
                 />
               </div>
 
               <div className="flex flex-wrap gap-1.5">
-                {TONES.map((t) => (
+                {TONES.map((id) => (
                   <button
-                    key={t.id}
+                    key={id}
                     disabled={busy}
-                    onClick={() => updateTone(g, t.id)}
+                    onClick={() => updateTone(g, id)}
                     className={`text-xs px-3 py-1.5 rounded-full transition-colors ${
-                      g.tone === t.id
-                        ? t.id === "formal" || t.id === "prose"
+                      g.tone === id
+                        ? id === "formal" || id === "prose"
                           ? "bg-[var(--ms-orange-glow)] text-[var(--ms-orange)]"
                           : "bg-[var(--ms-turquoise-glow)] text-[var(--ms-turquoise)]"
                         : "text-[var(--ms-text-dim)] hover:text-[var(--ms-hover-fg)]"
                     }`}
                     style={
-                      g.tone === t.id
+                      g.tone === id
                         ? undefined
                         : { background: "var(--ms-fill-muted)" }
                     }
                   >
-                    {t.label}
+                    {t(`tone_${id}`)}
                   </button>
                 ))}
               </div>
@@ -286,20 +277,15 @@ export default function StylePage() {
         })}
         {profiles.length === 0 && (
           <div className="surface-card p-8 text-center text-sm text-[var(--ms-text-dim)]">
-            Default profiles will appear after first launch.
+            {t("style_first_run")}
           </div>
         )}
         {profiles.length > 0 && filtered.length === 0 && (
           <div className="surface-card p-8 text-center text-sm text-[var(--ms-text-dim)]">
-            No presets match that search.
+            {t("style_no_apps")}
           </div>
         )}
         {hasMore ? <div ref={sentinelRef} className="h-8" aria-hidden /> : null}
-        {hasMore ? (
-          <p className="text-center text-[11px] text-[var(--ms-text-dim)] pb-2">
-            Scroll for more
-          </p>
-        ) : null}
       </div>
     </div>
   );

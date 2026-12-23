@@ -1,3 +1,5 @@
+import { t } from "../lib/i18n";
+
 /** Apple-style activity indicator — bare radial ticks (asterisk look). */
 export default function AppleSpinner({
   size = 22,
@@ -19,7 +21,7 @@ export default function AppleSpinner({
         ...(color ? { ["--ms-spin-color" as string]: color } : {}),
       }}
       role="status"
-      aria-label="Loading"
+      aria-label={t("loading")}
     >
       {Array.from({ length: ticks }, (_, i) => (
         <span

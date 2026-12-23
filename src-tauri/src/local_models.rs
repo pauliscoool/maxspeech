@@ -160,12 +160,18 @@ pub fn cancel() {
 /// Download every missing file, resuming `.part` files, emitting `local-model-progress`.
 pub async fn download(app: &tauri::AppHandle) -> Result<(), String> {
     if DOWNLOADING.swap(true, Ordering::SeqCst) {
-        return Err("A download is already running.".into());
+        return Err(crate::i18n::t("fast_busy"));
     }
     CANCEL.store(false, Ordering::SeqCst);
     let result = download_all(app).await;
     DOWNLOADING.store(false, Ordering::SeqCst);
-    result
+    result.map_err(|e| {
+        if CANCEL.load(Ordering::SeqCst) {
+            return crate::i18n::t("fast_cancelled");
+        }
+        log::warn!("Fast Speech download failed: {e}");
+        crate::i18n::t("fast_failed")
+    })
 }
 
 async fn download_all(app: &tauri::AppHandle) -> Result<(), String> {
@@ -265,7 +271,7 @@ async fn download_file(
 
 pub fn delete() -> Result<(), String> {
     if DOWNLOADING.load(Ordering::SeqCst) {
-        return Err("Cancel the download first.".into());
+        return Err(crate::i18n::t("fast_cancel_first"));
     }
     crate::local_stt::unload();
     match std::fs::remove_dir_all(models_dir()) {

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import AppleSpinner from "../../components/AppleSpinner";
+import { t } from "../../lib/i18n";
 
 interface TranscriptionResult {
   text: string;
@@ -20,7 +21,7 @@ export default function TranscriberPage() {
     if (files.length === 0) return;
     const path = (files[0] as unknown as { path?: string }).path;
     if (!path) {
-      setError("Could not read file path.");
+      setError(t("tr_no_path"));
       return;
     }
     setFile(path);
@@ -44,9 +45,9 @@ export default function TranscriberPage() {
   return (
     <div className="page-shell space-y-5">
       <header>
-        <h1 className="page-title">Audio Transcriber</h1>
+        <h1 className="page-title">{t("tr_title")}</h1>
         <p className="page-subtitle">
-          Drop a meeting or lecture file — get a transcript with speaker labels.
+          {t("tr_sub")}
         </p>
       </header>
 
@@ -58,7 +59,7 @@ export default function TranscriberPage() {
           style={{ borderColor: "color-mix(in srgb, var(--ms-text-dim) 35%, transparent)" }}
         >
           <p className="text-sm text-[var(--ms-text-dim)] px-4 text-center truncate max-w-full">
-            {file || "Drop audio or video here"}
+            {file || t("tr_drop")}
           </p>
         </div>
       )}
@@ -66,7 +67,7 @@ export default function TranscriberPage() {
       {loading && (
         <div className="surface-card p-10 flex flex-col items-center justify-center gap-3">
           <AppleSpinner size={26} />
-          <p className="text-sm text-[var(--ms-text-dim)]">Transcribing…</p>
+          <p className="text-sm text-[var(--ms-text-dim)]">{t("tr_running")}</p>
         </div>
       )}
 
@@ -82,7 +83,7 @@ export default function TranscriberPage() {
                 className="px-3 py-1.5 rounded-full text-xs hover:bg-[var(--ms-turquoise-glow)] hover:text-[var(--ms-turquoise)] transition-colors"
                 style={{ background: "var(--ms-fill-muted)" }}
               >
-                Export .{fmt}
+                {t("tr_export", fmt)}
               </button>
             ))}
             <button
@@ -92,10 +93,10 @@ export default function TranscriberPage() {
               }}
               className="px-3 py-1.5 rounded-full text-xs text-[var(--ms-text-dim)] hover:text-[var(--ms-hover-fg)]"
             >
-              New file
+              {t("tr_new")}
             </button>
           </div>
-          <div className="surface-card p-4 sm:p-5 text-sm whitespace-pre-wrap leading-relaxed break-words">
+          <div className="surface-card p-4 sm:p-5 text-sm whitespace-pre-wrap leading-relaxed break-words" dir="auto">
             {result.text}
           </div>
         </div>

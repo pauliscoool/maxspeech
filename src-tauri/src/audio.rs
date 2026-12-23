@@ -151,8 +151,8 @@ impl AudioCapture {
                     log::warn!("Silent mic: raw peak {peak:.6} after {SILENT_MIC_CHECK_MS}ms");
                     crate::pipeline::recovery::notify(
                         &app,
-                        "No sound from your microphone",
-                        "Check that it isn't muted, or pick another mic in MaxSpeech Settings.",
+                        "note_mic",
+                        &crate::i18n::t("note_mic_body"),
                     );
                 }
             });
@@ -410,7 +410,7 @@ fn resolve_input_device(
 
     let device = host
         .default_input_device()
-        .ok_or("No input device available")?;
+        .ok_or_else(|| crate::i18n::t("mic_none"))?;
     let label = device
         .name()
         .unwrap_or_else(|_| "System default".into());
@@ -841,13 +841,7 @@ pub fn test_microphone(
 
     let peak_v = *peak.lock().unwrap();
     let ok = peak_v > 0.002;
-    let message = if ok {
-        format!("Hearing you on {label}")
-    } else {
-        format!(
-            "Opened “{label}” but got silence. Speak, unmute it in Windows Sound settings, or pick another mic (Bluetooth headsets are often silent until active)."
-        )
-    };
+    let message = crate::i18n::t1(if ok { "mic_hearing" } else { "mic_silent" }, &label);
     Ok(MicTestResult {
         name: label,
         peak: peak_v,

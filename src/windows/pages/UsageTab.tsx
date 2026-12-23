@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { locale, t } from "../../lib/i18n";
 import {
   PLAN_OPTIONS,
   formatWeeklyUsage,
@@ -66,11 +67,7 @@ export default function UsageTab({
       })
       .catch((e) => {
         if (!cancelled) {
-          setPeopleErr(
-            e instanceof Error
-              ? e.message
-              : "Could not load accounts. Apply supabase/owner-admin.sql if this is only your row.",
-          );
+          setPeopleErr(e instanceof Error ? e.message : t("owner_people_failed"));
         }
       });
     return () => {
@@ -79,15 +76,7 @@ export default function UsageTab({
   }, [owner, authUser?.email, plan?.tier, plan?.bonus_words]);
 
   async function selectTier(tier: PlanTier) {
-    if (busy || plan?.tier === tier) return;
-    if (!canSelectTierWithoutPayment(authUser?.email, tier)) {
-      setMsg(
-        tier === "max"
-          ? "Max isn't available as a free plan — payment checkout is coming soon."
-          : "Payment checkout coming soon for paid plans.",
-      );
-      return;
-    }
+    if (busy || plan?.tier === tier || !canSelectTierWithoutPayment(authUser?.email, tier)) return;
     setBusy(true);
     setMsg("");
     try {
@@ -96,10 +85,10 @@ export default function UsageTab({
       await pushCloudSettings();
       if (tier === "max") await syncAllLocalHistoryIfMax();
       window.dispatchEvent(new Event("maxspeech-plan-changed"));
-      setMsg(`Plan set to ${planLabel(tier)}.`);
+      setMsg(t("plan_switched", planLabel(tier)));
       onPlanChanged();
     } catch (e) {
-      setMsg(`Could not set plan: ${e}`);
+      setMsg(t("plan_set_failed", String(e)));
     } finally {
       setBusy(false);
     }
@@ -115,14 +104,10 @@ export default function UsageTab({
       await invoke("set_usage_bonus", { bonus: current + extra });
       await pushCloudSettings();
       window.dispatchEvent(new Event("maxspeech-plan-changed"));
-      setMsg(
-        extra === 1
-          ? "Added 1 bonus to this week’s cap."
-          : `Added ${extra.toLocaleString()} bonus to this week’s cap.`,
-      );
+      setMsg(t("owner_saved"));
       onPlanChanged();
     } catch (e) {
-      setMsg(`Could not add usage: ${e}`);
+      setMsg(t("owner_failed", String(e)));
     } finally {
       setBusy(false);
     }
@@ -136,10 +121,10 @@ export default function UsageTab({
     try {
       await invoke("set_words_used", { words });
       window.dispatchEvent(new Event("maxspeech-plan-changed"));
-      setMsg("This week’s used words updated.");
+      setMsg(t("owner_saved"));
       onPlanChanged();
     } catch (e) {
-      setMsg(`Could not edit usage: ${e}`);
+      setMsg(t("owner_failed", String(e)));
     } finally {
       setBusy(false);
     }
@@ -268,7 +253,7 @@ export default function UsageTab({
     <div className="space-y-7">
       <section className="space-y-2.5">
         <h2 className="settings-section-title">
-          {plan?.daily_seconds_limit != null ? "Last 24 hours" : "This week"}
+          {t(plan?.daily_seconds_limit != null ? "usage_day" : "usage_week")}
         </h2>
         <div className="settings-group p-4 space-y-3">
           {plan ? (
@@ -279,13 +264,11 @@ export default function UsageTab({
                   <div className="text-[11px] text-[var(--ms-text-dim)] mt-0.5">
                     {usageResetHint(plan)}
                     {bonus > 0
-                      ? plan.daily_seconds_limit != null
-                        ? ` · +${bonus.toLocaleString()} bonus seconds`
-                        : ` · +${bonus.toLocaleString()} bonus words`
+                      ? ` · ${t(plan.daily_seconds_limit != null ? "usage_bonus_seconds" : "usage_bonus_words", bonus.toLocaleString(locale()))}`
                       : ""}
                   </div>
                 </div>
-                <div className="text-xl font-semibold tabular-nums" style={{ color: usageTone(pct, plan.can_dictate) }}>
+                <div dir="ltr" className="text-xl font-semibold tabular-nums" style={{ color: usageTone(pct, plan.can_dictate) }}>
                   {formatWeeklyUsage(plan)}
                 </div>
               </div>
@@ -300,13 +283,13 @@ export default function UsageTab({
               </div>
             </>
           ) : (
-            <p className="text-sm text-[var(--ms-text-dim)]">Loading usage…</p>
+            <p className="text-sm text-[var(--ms-text-dim)]">{t("loading")}</p>
           )}
         </div>
       </section>
 
       <section className="space-y-2.5">
-        <h2 className="settings-section-title">Plan</h2>
+        <h2 className="settings-section-title">{t("tab_plan")}</h2>
         <div className="settings-group p-3">
           <PlanColumns
             current={plan?.tier}
@@ -315,7 +298,7 @@ export default function UsageTab({
               const active = plan?.tier === tier;
               const locked = !active && !canSelectTierWithoutPayment(authUser?.email, tier);
               return {
-                label: active ? "Current plan" : locked ? "Locked" : "Select",
+                label: t(active ? "plan_current_long" : locked ? "plan_locked" : "select"),
                 disabled: busy || active || locked,
               };
             }}
@@ -325,13 +308,13 @@ export default function UsageTab({
 
       {owner && (
         <section className="space-y-2.5">
-          <h2 className="settings-section-title">Edit this device</h2>
+          <h2 className="settings-section-title">{t("owner_device")}</h2>
           <div className="settings-group">
             <div className="settings-row">
               <div className="settings-row-text">
-                <div className="settings-row-title">Add bonus</div>
+                <div className="settings-row-title">{t("owner_bonus")}</div>
                 <div className="settings-row-desc">
-                  Extra words this UTC week on paid plans, or extra seconds on Free
+                  {t("owner_bonus_sub")}
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -349,15 +332,15 @@ export default function UsageTab({
                   onClick={() => void addBonus()}
                   className="btn-primary px-3 py-1.5 text-xs disabled:opacity-50"
                 >
-                  Add
+                  {t("add")}
                 </button>
               </div>
             </div>
             <div className="settings-row">
               <div className="settings-row-text">
-                <div className="settings-row-title">Words used this week</div>
+                <div className="settings-row-title">{t("owner_used")}</div>
                 <div className="settings-row-desc">
-                  Set the billed count on this PC (does not delete history)
+                  {t("owner_used_sub")}
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -375,7 +358,7 @@ export default function UsageTab({
                   className="px-3 py-1.5 text-xs rounded-full font-semibold text-[var(--ms-text-dim)] hover:text-[var(--ms-hover-fg)]"
                   style={{ background: "var(--ms-fill-muted)" }}
                 >
-                  Save
+                  {t("save")}
                 </button>
               </div>
             </div>
@@ -385,13 +368,13 @@ export default function UsageTab({
 
       {owner && (
         <section className="space-y-2.5">
-          <h2 className="settings-section-title">Look up account</h2>
+          <h2 className="settings-section-title">{t("owner_lookup")}</h2>
           <div className="settings-group">
             <div className="settings-row">
               <div className="settings-row-text">
-                <div className="settings-row-title">User ID</div>
+                <div className="settings-row-title">{t("user_id")}</div>
                 <div className="settings-row-desc">
-                  Paste someone’s UUID from Profile → User ID
+                  {t("owner_lookup_sub")}
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0 min-w-0">
@@ -414,7 +397,7 @@ export default function UsageTab({
                   onClick={() => void loadByUuid()}
                   className="btn-primary px-3 py-1.5 text-xs disabled:opacity-50"
                 >
-                  {lookupBusy ? "…" : "Load"}
+                  {lookupBusy ? "…" : t("owner_load")}
                 </button>
               </div>
             </div>
@@ -425,7 +408,7 @@ export default function UsageTab({
                     <div className="settings-row-title truncate flex items-center gap-1.5">
                       {lookup.username || lookup.email}
                       {isOwnerAccount(lookup.email) ? (
-                        <span className="owner-tag">Owner</span>
+                        <span className="owner-tag">{t("owner")}</span>
                       ) : null}
                     </div>
                     <div className="settings-row-desc truncate">{lookup.email}</div>
@@ -434,8 +417,8 @@ export default function UsageTab({
                 </div>
                 <div className="settings-row">
                   <div className="settings-row-text">
-                    <div className="settings-row-title">Plan</div>
-                    <div className="settings-row-desc">Applies on their next sync</div>
+                    <div className="settings-row-title">{t("tab_plan")}</div>
+                    <div className="settings-row-desc">{t("owner_plan_sub")}</div>
                   </div>
                   <div className="flex flex-wrap gap-1.5 justify-end">
                     {PLAN_OPTIONS.map((opt) => {
@@ -453,7 +436,7 @@ export default function UsageTab({
                           }`}
                           style={active ? undefined : { background: "var(--ms-fill-muted)" }}
                         >
-                          {opt.label}
+                          {planLabel(opt.tier)}
                         </button>
                       );
                     })}
@@ -461,9 +444,9 @@ export default function UsageTab({
                 </div>
                 <div className="settings-row">
                   <div className="settings-row-text">
-                    <div className="settings-row-title">Bonus words</div>
+                    <div className="settings-row-title">{t("owner_bonus")}</div>
                     <div className="settings-row-desc">
-                      Currently +{lookup.usage_bonus.toLocaleString()} this week
+                      {t("owner_bonus_now", lookup.usage_bonus.toLocaleString(locale()))}
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
@@ -481,15 +464,15 @@ export default function UsageTab({
                       onClick={() => void addLookupBonus()}
                       className="btn-primary px-3 py-1.5 text-xs disabled:opacity-50"
                     >
-                      Add
+                      {t("add")}
                     </button>
                   </div>
                 </div>
                 <div className="settings-row">
                   <div className="settings-row-text">
-                    <div className="settings-row-title">Words used this week</div>
+                    <div className="settings-row-title">{t("owner_used")}</div>
                     <div className="settings-row-desc">
-                      Sets their meter the next time they open MaxSpeech
+                      {t("owner_used_theirs")}
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
@@ -507,7 +490,7 @@ export default function UsageTab({
                       className="px-3 py-1.5 text-xs rounded-full font-semibold text-[var(--ms-text-dim)] hover:text-[var(--ms-hover-fg)] disabled:opacity-50"
                       style={{ background: "var(--ms-fill-muted)" }}
                     >
-                      Save
+                      {t("save")}
                     </button>
                   </div>
                 </div>
@@ -519,7 +502,7 @@ export default function UsageTab({
 
       {owner && (
         <section className="space-y-2.5 pb-4">
-          <h2 className="settings-section-title">People</h2>
+          <h2 className="settings-section-title">{t("owner_people")}</h2>
           <div className="settings-group">
             {peopleErr ? (
               <p className="px-4 py-3 text-xs text-[var(--ms-orange)] leading-relaxed">
@@ -528,7 +511,7 @@ export default function UsageTab({
             ) : null}
             {people.length === 0 && !peopleErr ? (
               <p className="px-4 py-3 text-sm text-[var(--ms-text-dim)]">
-                No other accounts loaded yet. Signed-in profiles appear here.
+                {t("owner_people_empty")}
               </p>
             ) : (
               people.map((person) => (
@@ -538,7 +521,7 @@ export default function UsageTab({
                       <div className="settings-row-title truncate flex items-center gap-1.5">
                         {person.username || person.email}
                         {isOwnerAccount(person.email) ? (
-                          <span className="owner-tag">Owner</span>
+                          <span className="owner-tag">{t("owner")}</span>
                         ) : null}
                       </div>
                       <div className="settings-row-desc truncate">{person.email}</div>
@@ -551,7 +534,7 @@ export default function UsageTab({
                       className="px-2.5 py-1 text-[11px] rounded-full font-semibold shrink-0 text-[var(--ms-text-dim)] hover:text-[var(--ms-hover-fg)] disabled:opacity-50"
                       style={{ background: "var(--ms-fill-muted)" }}
                     >
-                      +{Number(grant || 0).toLocaleString()} words
+                      {t("usage_bonus_words", Number(grant || 0).toLocaleString(locale()))}
                     </button>
                   </div>
                   <div className="flex flex-wrap gap-1.5 w-full">
@@ -570,13 +553,13 @@ export default function UsageTab({
                           }`}
                           style={active ? undefined : { background: "var(--ms-fill-muted)" }}
                         >
-                          {opt.label}
+                          {planLabel(opt.tier)}
                         </button>
                       );
                     })}
                     {person.usage_bonus > 0 ? (
                       <span className="text-[11px] text-[var(--ms-text-dim)] px-1 py-1">
-                        +{person.usage_bonus.toLocaleString()} bonus
+                        {t("usage_bonus_words", person.usage_bonus.toLocaleString(locale()))}
                       </span>
                     ) : null}
                   </div>

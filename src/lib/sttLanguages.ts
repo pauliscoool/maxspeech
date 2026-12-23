@@ -1,3 +1,5 @@
+import { locale } from "./i18n";
+
 /** Speech languages shown in Settings. Keep in step with deepgram.rs `ALLOWED_CODES` and Android `SttLanguages.ALL`. */
 export type SttLanguage = {
   code: string;
@@ -61,6 +63,14 @@ export const STT_LANGUAGES: SttLanguage[] = [
   { code: "te", label: "Telugu", multi: false },
   { code: "zu", label: "Zulu", multi: false },
 ];
+
+/** The language's name in the app's own language; the browser engine knows them all. */
+export function sttLanguageName(l: SttLanguage): string {
+  const tag = locale();
+  if (tag.startsWith("en")) return l.label;
+  const name = new Intl.DisplayNames([tag], { type: "language" }).of(l.code === "zh-hk" ? "yue" : l.code) ?? l.label;
+  return name.charAt(0).toLocaleUpperCase(tag) + name.slice(1);
+}
 
 export const MAX_STT_LANGUAGES = 5;
 

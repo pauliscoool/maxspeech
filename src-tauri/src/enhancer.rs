@@ -299,7 +299,8 @@ pub fn trigger(app: &AppHandle) {
                 }
                 Err(e) => {
                     s.original.clear();
-                    s.error = Some(e.to_string());
+                    log::warn!("Could not read the selected text: {e}");
+                    s.error = Some(crate::i18n::t("enh_no_text"));
                 }
             }
         }
@@ -323,7 +324,7 @@ pub async fn enhancer_run(app: AppHandle, formality: String) -> Result<u64, Stri
     let formality = normalize_formality(&formality);
     let original = lock_session().original.clone();
     if original.trim().is_empty() {
-        return Err("No text to enhance".into());
+        return Err(crate::i18n::t("enh_no_text"));
     }
 
     let store = app.state::<Store>();
@@ -388,7 +389,7 @@ pub async fn enhancer_run(app: AppHandle, formality: String) -> Result<u64, Stri
             Err(e) => {
                 log::warn!("Enhancer stream failed: {e}");
                 let partial = lock_session().result.clone();
-                emit(&partial, "error", Some(e.to_string()));
+                emit(&partial, "error", Some(crate::i18n::t("enh_failed")));
             }
         }
     });
@@ -416,7 +417,7 @@ pub async fn enhancer_replace(app: AppHandle) -> Result<(), String> {
         (s.result.clone(), s.target_hwnd)
     };
     if text.trim().is_empty() {
-        return Err("Nothing to paste yet".into());
+        return Err(crate::i18n::t("enh_nothing"));
     }
     RUN.fetch_add(1, Ordering::SeqCst);
     if let Some(w) = app.get_webview_window(LABEL) {

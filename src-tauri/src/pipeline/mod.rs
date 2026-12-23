@@ -345,11 +345,11 @@ pub fn start_dictation(app: &tauri::AppHandle) {
     if let Some(ref status) = plan_status {
         if !status.can_dictate {
             let limit_msg = if status.daily_seconds_limit.is_some() {
-                "Daily limit reached"
+                "ov_limit_day"
             } else {
-                "Weekly limit reached"
+                "ov_limit_week"
             };
-            let _ = app.emit("dictation-limit", limit_msg);
+            let _ = app.emit("dictation-limit", crate::i18n::t(limit_msg));
             let _ = app.emit("dictation-state", "limit");
             show_overlay_fast(app);
             let _ = app
@@ -363,14 +363,14 @@ pub fn start_dictation(app: &tauri::AppHandle) {
     // Local account is Fast Speech only (never the cloud keys); it needs a paid plan and the model.
     if let Some(store) = app.try_state::<Store>().filter(|s| s.is_local_account()) {
         let body = if !store.fast_speech_allowed() {
-            Some("Maximus Fast Speech comes with any paid plan. Sign in to use the cloud.")
+            Some("note_fast_paid")
         } else if !crate::local_models::status().installed {
-            Some("Download Maximus Fast Speech in Settings to dictate on this device.")
+            Some("note_fast_download")
         } else {
             None
         };
         if let Some(body) = body {
-            recovery::notify(app, "Maximus Fast Speech", body);
+            recovery::notify(app, "set_fast", &crate::i18n::t(body));
             *state.active.lock().unwrap() = false;
             return;
         }
@@ -789,7 +789,7 @@ pub fn start_dictation(app: &tauri::AppHandle) {
             } else {
                 tokio::time::timeout(PARTIAL_RETRY_WAIT, retry)
                     .await
-                    .unwrap_or_else(|_| Err("Transcription timed out".into()))
+                    .unwrap_or_else(|_| Err(crate::i18n::t("failed_timeout")))
             };
             // ✗ pressed while the batch retry ran: no failed entry, toast, or auto-paste.
             if *app_handle.state::<PipelineState>().discarded_paste.lock().unwrap() == paste_token {
@@ -817,7 +817,7 @@ pub fn start_dictation(app: &tauri::AppHandle) {
                 Err(reason) => {
                     let stream_err = stt_error.lock().ok().and_then(|g| g.clone());
                     let detail = stream_err
-                        .map(|e| format!("Transcription failed: {e}"))
+                        .map(|e| crate::i18n::t1("failed_detail", e))
                         .unwrap_or(reason);
                     let failed_id = recovery::save_failed(&app_handle, &app_name, &detail, &pcm);
                     clear_session_pcm_if_current(&app_handle, paste_token);
@@ -830,8 +830,8 @@ pub fn start_dictation(app: &tauri::AppHandle) {
                     emit_state_if_current(&app_handle, paste_token, "error");
                     recovery::notify(
                         &app_handle,
-                        "Failed to transcribe",
-                        "Bad connection? Retrying in 5 seconds.",
+                        "note_failed",
+                        &crate::i18n::t("note_failed_body"),
                     );
                     if let Some(hid) = failed_id {
                         recovery::spawn_auto_retry(
