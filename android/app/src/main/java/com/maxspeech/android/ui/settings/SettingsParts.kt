@@ -178,7 +178,14 @@ internal fun OptChoice(
 }
 
 @Composable
-internal fun ConfirmDialog(title: String, body: String, action: String, onConfirm: () -> Unit, onClose: () -> Unit) {
+internal fun ConfirmDialog(
+    title: String,
+    body: String,
+    action: String,
+    onConfirm: () -> Unit,
+    destructive: Boolean = true,
+    onClose: () -> Unit,
+) {
     val c = LocalMsColors.current
     AlertDialog(
         onDismissRequest = onClose,
@@ -186,7 +193,7 @@ internal fun ConfirmDialog(title: String, body: String, action: String, onConfir
         title = { Text(title, color = c.text, fontSize = 18.sp) },
         text = { Text(body, color = c.textDim, fontSize = 14.sp, lineHeight = 20.sp) },
         confirmButton = {
-            TextButton(onClick = { onClose(); onConfirm() }) { Text(action, color = c.error, fontWeight = FontWeight.SemiBold) }
+            TextButton(onClick = { onClose(); onConfirm() }) { Text(action, color = if (destructive) c.error else c.turquoise, fontWeight = FontWeight.SemiBold) }
         },
         dismissButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.cancel), color = c.text) } },
     )

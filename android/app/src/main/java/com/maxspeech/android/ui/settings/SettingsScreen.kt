@@ -204,6 +204,7 @@ private fun Page(title: Int, onBack: () -> Unit, subtitle: String = "", content:
 @Composable
 private fun AccountPage(state: UiState, onBack: () -> Unit, onOpenPlan: () -> Unit, onSignOut: () -> Unit) {
     val c = LocalMsColors.current
+    var confirm by remember { mutableStateOf(false) }
     Page(R.string.set_account, onBack) {
         Card {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
@@ -219,9 +220,15 @@ private fun AccountPage(state: UiState, onBack: () -> Unit, onOpenPlan: () -> Un
                 Ico.LogOut,
                 stringResource(if (state.authBusy) R.string.account_logging_out else R.string.account_logout),
                 stringResource(R.string.account_logout_body),
-                tint = c.error, arrow = false, enabled = !state.authBusy, onClick = onSignOut,
+                tint = c.error, arrow = false, enabled = !state.authBusy, onClick = { confirm = true },
             )
         }
+    }
+    if (confirm) {
+        ConfirmDialog(
+            stringResource(R.string.logout_title), stringResource(R.string.account_logout_body),
+            stringResource(R.string.account_logout), onSignOut,
+        ) { confirm = false }
     }
 }
 
@@ -503,6 +510,8 @@ private fun FastPage(state: UiState, onBack: () -> Unit, vm: AppViewModel, set: 
     val mb = { b: Long -> "${b / 1_000_000} MB" }
     val total = LocalModels.totalBytes
     val usable = paid && st.installed
+    var confirmDelete by remember { mutableStateOf(false) }
+    var confirmDownload by remember { mutableStateOf(false) }
     Page(R.string.set_fast, onBack) {
         Card {
             ToggleRow(
@@ -540,18 +549,32 @@ private fun FastPage(state: UiState, onBack: () -> Unit, vm: AppViewModel, set: 
             }
             when {
                 st.downloading -> MenuRow(Ico.Close, stringResource(R.string.cancel), "${mb(st.done)} / ${mb(total)}", arrow = false) { LocalModels.cancel() }
-                st.installed -> MenuRow(Ico.Trash, stringResource(R.string.fast_delete, mb(total)), stringResource(R.string.fast_delete_sub), tint = c.error, arrow = false) {
-                    vm.toggle("local", false)
-                    LocalModels.delete(ctx)
-                }
+                st.installed -> MenuRow(Ico.Trash, stringResource(R.string.fast_delete, mb(total)), stringResource(R.string.fast_delete_sub), tint = c.error, arrow = false) { confirmDelete = true }
                 paid -> MenuRow(
                     Ico.Download,
                     if (st.installedBytes > 0) stringResource(R.string.fast_resume, mb(total - st.installedBytes)) else stringResource(R.string.fast_download, mb(total)),
                     stringResource(R.string.set_fast_sub),
                     arrow = false,
-                ) { LocalModels.download(ctx, MaxSpeechApp.instance.appScope, settings.isOn(Opt.WifiOnly)) }
+                ) { confirmDownload = true }
             }
         }
+    }
+    if (confirmDelete) {
+        ConfirmDialog(
+            stringResource(R.string.fast_delete_title), stringResource(R.string.fast_delete_body, mb(total)), stringResource(R.string.delete),
+            onConfirm = {
+                vm.toggle("local", false)
+                LocalModels.delete(ctx)
+            },
+        ) { confirmDelete = false }
+    }
+    if (confirmDownload) {
+        val left = mb(total - st.installedBytes)
+        ConfirmDialog(
+            stringResource(R.string.fast_download_title), stringResource(R.string.fast_download_body, left), stringResource(R.string.fast_download, left),
+            onConfirm = { LocalModels.download(ctx, MaxSpeechApp.instance.appScope, settings.isOn(Opt.WifiOnly)) },
+            destructive = false,
+        ) { confirmDownload = false }
     }
 }
 

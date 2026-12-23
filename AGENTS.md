@@ -95,6 +95,7 @@ Android facts:
 
 - **Every visible text is a string resource** in `res/values/strings.xml` plus all 19 `values-xx` files (20 app languages, `AppLocale.ALL` = `res/xml/locales_config.xml`). `AppLanguagesTest` fails when a language misses a key or a placeholder. Outside an Activity use `AppLocale.text(...)`; format numbers with `AppLocale.forNumbers()`. Write words, not plurals that break in other languages. Voice-command phrases stay English.
 - **Settings are separate menus** (`SettingsPage` in `SettingsScreen.kt`). A new option is one line in `data/Opt.kt` (key, allowed values, default first), read with `settings.isOn(Opt.X)` / `settings[Opt.X]`, and shown with `OptToggle` / `OptChoice`. Never add an option that does nothing. Privacy options are kept by Reset (`KEEP_ON_RESET`) and enforced hourly by `DictationController.applyRetention()`.
+- **Ask before deleting:** every delete, remove, reset, log out and the Fast Speech download opens `ConfirmDialog` first (`destructive = false` for the download). Desktop does the same with `ConfirmModal`.
 - **Pages open through `SlideNav`** (slides, follows the finger on swipe back, mirrors for Arabic, instant when animations are off). Never swap a page instantly.
 - **Icons are `MsIcon(Ico.X)`**: 24x24 line icons whose own parts move once on tap; the button itself does not jump. Material icons are not used in the app UI.
 - **Dictation languages:** `data/SttLanguages.kt` (53) must match desktop `src/lib/sttLanguages.ts` and `deepgram.rs ALLOWED_CODES`. Every code was accepted by Nova-3; `xh` was refused.
@@ -167,7 +168,7 @@ We ship **Android beta** builds (sideload / website APK), not the Play Store yet
 
 | Track | Scheme | Notes |
 |-------|--------|-------|
-| **Beta (now)** | `0.x.y-beta` up to **`5.0-beta`** | `versionName` includes `-beta`. Bump `versionCode` on every ship (currently 110 / 0.6.22-beta). |
+| **Beta (now)** | `0.x.y-beta` up to **`5.0-beta`** | `versionName` includes `-beta`. Bump `versionCode` on every ship (currently 111 / 0.6.23-beta). |
 | **Full / store (later)** | Restart at **`0.1`** | After the last **5.0 beta**, the first public store release is **0.1** (no `-beta`). |
 
 **Agent reminder:** When Android `versionName` reaches **`5.0-beta`** (or you are about to ship past it), **stop and remind Paul** to plan the store release starting at **0.1**.

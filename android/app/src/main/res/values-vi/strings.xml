@@ -436,4 +436,11 @@
     <string name="perm_battery_sub">Giữ MaxSpeech hoạt động trong nền</string>
     <string name="perm_setup">Thiết lập</string>
     <string name="perm_restricted">Nếu Hỗ trợ tiếp cận bị khóa: Cài đặt → Ứng dụng → MaxSpeech → ⋮ → Cho phép chế độ cài đặt bị hạn chế. Đừng xóa bộ nhớ đệm hoặc dữ liệu.</string>
+    <string name="fast_delete_title">Xóa Maximus Fast Speech?</string>
+    <string name="fast_delete_body">Thao tác này xóa %1$s tệp giọng nói khỏi điện thoại này. Việc đọc chính tả sẽ quay lại dùng đám mây, và bạn không thể đọc khi ngoại tuyến cho đến khi tải lại.</string>
+    <string name="fast_download_title">Tải xuống Maximus Fast Speech?</string>
+    <string name="fast_download_body">%1$s tệp giọng nói sẽ được tải xuống điện thoại này.</string>
+    <string name="logout_title">Đăng xuất khỏi MaxSpeech?</string>
+    <string name="remove_title">Xóa “%1$s”?</string>
+    <string name="cant_undo">Bạn không thể hoàn tác thao tác này.</string>
 </resources>

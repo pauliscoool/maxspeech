@@ -436,4 +436,11 @@
     <string name="perm_battery_sub">MaxSpeech को बैकग्राउंड में चालू रखें</string>
     <string name="perm_setup">सेट करें</string>
     <string name="perm_restricted">अगर सुलभता लॉक है: सेटिंग → ऐप → MaxSpeech → ⋮ → प्रतिबंधित सेटिंग की अनुमति दें। कैश या डेटा न मिटाएँ।</string>
+    <string name="fast_delete_title">Maximus Fast Speech मिटाएँ?</string>
+    <string name="fast_delete_body">इससे इस फ़ोन से %1$s की स्पीच फ़ाइलें हट जाएँगी। डिक्टेशन फिर क्लाउड से होगा और दोबारा डाउनलोड करने तक आप ऑफ़लाइन नहीं लिख पाएँगे।</string>
+    <string name="fast_download_title">Maximus Fast Speech डाउनलोड करें?</string>
+    <string name="fast_download_body">इस फ़ोन पर %1$s की स्पीच फ़ाइलें डाउनलोड होंगी।</string>
+    <string name="logout_title">MaxSpeech से लॉग आउट करें?</string>
+    <string name="remove_title">“%1$s” हटाएँ?</string>
+    <string name="cant_undo">इसे पहले जैसा नहीं किया जा सकता।</string>
 </resources>

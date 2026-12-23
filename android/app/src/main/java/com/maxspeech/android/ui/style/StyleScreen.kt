@@ -5,6 +5,7 @@ import androidx.compose.ui.res.stringResource
 import com.maxspeech.android.ui.components.Ico
 import com.maxspeech.android.ui.components.MsIcon
 import com.maxspeech.android.ui.components.pressable
+import com.maxspeech.android.ui.settings.ConfirmDialog
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.width
@@ -87,6 +88,7 @@ fun StyleScreen(
 ) {
     val c = LocalMsColors.current
     var query by remember { mutableStateOf("") }
+    var removing by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
     val q = query.trim()
     val filteredProfiles = remember(profiles, q) {
         if (q.isEmpty()) profiles
@@ -238,7 +240,7 @@ fun StyleScreen(
                         Text(s.trigger, color = c.turquoise, fontSize = 13.sp)
                         Text(s.expansion, color = c.text, fontSize = 14.sp)
                     }
-                    TextButton(onClick = { onDeleteSnippet(s.trigger) }) { Text(stringResource(R.string.remove), color = c.error) }
+                    TextButton(onClick = { removing = s.trigger to { onDeleteSnippet(s.trigger) } }) { Text(stringResource(R.string.remove), color = c.error) }
                 }
             }
         }
@@ -269,13 +271,18 @@ fun StyleScreen(
             GlassSurface(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(w, color = c.text, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { onDeleteWord(w) }) { Text(stringResource(R.string.remove), color = c.error) }
+                    TextButton(onClick = { removing = w to { onDeleteWord(w) } }) { Text(stringResource(R.string.remove), color = c.error) }
                 }
             }
         }
         Spacer(Modifier.height(24.dp))
         DictateAnywhereCard(overlayReady, a11yReady, onOpenSettings)
         Spacer(Modifier.height(24.dp))
+    }
+    removing?.let { (name, remove) ->
+        ConfirmDialog(
+            stringResource(R.string.remove_title, name), stringResource(R.string.cant_undo), stringResource(R.string.remove), remove,
+        ) { removing = null }
     }
 }
 

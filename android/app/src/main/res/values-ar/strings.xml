@@ -436,4 +436,11 @@
     <string name="perm_battery_sub">يُبقي MaxSpeech نشطًا في الخلفية</string>
     <string name="perm_setup">إعداد</string>
     <string name="perm_restricted">إذا كانت «إمكانية الوصول» مقفلة: الإعدادات ← التطبيقات ← MaxSpeech ← ⋮ ← السماح بالإعدادات المقيّدة. لا تمسح ذاكرة التخزين المؤقت ولا البيانات.</string>
+    <string name="fast_delete_title">هل تريد حذف Maximus Fast Speech؟</string>
+    <string name="fast_delete_body">يؤدي هذا إلى إزالة %1$s من ملفات الصوت من هذا الهاتف. يعود الإملاء إلى السحابة، ولن تتمكن من الإملاء دون اتصال حتى تنزّلها مرة أخرى.</string>
+    <string name="fast_download_title">هل تريد تنزيل Maximus Fast Speech؟</string>
+    <string name="fast_download_body">سيتم تنزيل %1$s من ملفات الصوت على هذا الهاتف.</string>
+    <string name="logout_title">هل تريد تسجيل الخروج من MaxSpeech؟</string>
+    <string name="remove_title">هل تريد إزالة «%1$s»؟</string>
+    <string name="cant_undo">لا يمكن التراجع عن هذا.</string>
 </resources>

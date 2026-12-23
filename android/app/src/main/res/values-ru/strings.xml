@@ -436,4 +436,11 @@
     <string name="perm_battery_sub">Не даёт системе закрывать MaxSpeech в фоне</string>
     <string name="perm_setup">Настроить</string>
     <string name="perm_restricted">Если раздел «Спец. возможности» заблокирован: Настройки → Приложения → MaxSpeech → ⋮ → Разрешить ограниченные настройки. Не очищайте кеш и данные.</string>
+    <string name="fast_delete_title">Удалить Maximus Fast Speech?</string>
+    <string name="fast_delete_body">С этого телефона будут удалены речевые файлы (%1$s). Диктовка снова пойдёт через облако, и без интернета диктовать не получится, пока вы не скачаете их заново.</string>
+    <string name="fast_download_title">Скачать Maximus Fast Speech?</string>
+    <string name="fast_download_body">На этот телефон будут скачаны речевые файлы (%1$s).</string>
+    <string name="logout_title">Выйти из MaxSpeech?</string>
+    <string name="remove_title">Удалить «%1$s»?</string>
+    <string name="cant_undo">Это действие нельзя отменить.</string>
 </resources>

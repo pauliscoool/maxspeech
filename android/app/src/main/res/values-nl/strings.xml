@@ -436,4 +436,11 @@
     <string name="perm_battery_sub">Houd MaxSpeech actief op de achtergrond</string>
     <string name="perm_setup">Instellen</string>
     <string name="perm_restricted">Als Toegankelijkheid is vergrendeld: Instellingen → Apps → MaxSpeech → ⋮ → Beperkte instellingen toestaan. Wis de cache en gegevens niet.</string>
+    <string name="fast_delete_title">Maximus Fast Speech verwijderen?</string>
+    <string name="fast_delete_body">Hiermee wordt %1$s aan spraakbestanden van deze telefoon verwijderd. Dicteren gaat weer via de cloud, en offline dicteren kan pas weer na een nieuwe download.</string>
+    <string name="fast_download_title">Maximus Fast Speech downloaden?</string>
+    <string name="fast_download_body">Er wordt %1$s aan spraakbestanden naar deze telefoon gedownload.</string>
+    <string name="logout_title">Uitloggen bij MaxSpeech?</string>
+    <string name="remove_title">‘%1$s’ verwijderen?</string>
+    <string name="cant_undo">Dit kan niet ongedaan worden gemaakt.</string>
 </resources>

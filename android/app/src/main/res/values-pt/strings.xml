@@ -436,4 +436,11 @@
     <string name="perm_battery_sub">Mantenha o MaxSpeech ativo em segundo plano</string>
     <string name="perm_setup">Configurar</string>
     <string name="perm_restricted">Se a Acessibilidade estiver bloqueada: Configurações → Apps → MaxSpeech → ⋮ → Permitir configurações restritas. Não limpe o cache nem os dados.</string>
+    <string name="fast_delete_title">Excluir o Maximus Fast Speech?</string>
+    <string name="fast_delete_body">Isso remove %1$s de arquivos de voz deste celular. O ditado volta para a nuvem, e você não poderá ditar offline até baixar de novo.</string>
+    <string name="fast_download_title">Baixar o Maximus Fast Speech?</string>
+    <string name="fast_download_body">Serão baixados %1$s de arquivos de voz neste celular.</string>
+    <string name="logout_title">Sair do MaxSpeech?</string>
+    <string name="remove_title">Remover “%1$s”?</string>
+    <string name="cant_undo">Não é possível desfazer.</string>
 </resources>
