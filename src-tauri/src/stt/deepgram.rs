@@ -158,7 +158,9 @@ impl Default for DeepgramConfig {
 /// Keep in step with Android `SttLanguages.ALL`.
 const ALLOWED_CODES: &[&str] = &[
     "en", "es", "zh", "hi", "ar", "fr", "pt", "ru", "de", "ja", "ko", "it", "tr", "vi",
-    "pl", "uk", "nl", "id", "th", "bg",
+    "pl", "uk", "nl", "id", "th", "bg", "af", "be", "bn", "bs", "ca", "zh-hk", "hr", "cs",
+    "da", "et", "fi", "gl", "el", "gu", "he", "hu", "kn", "lv", "lt", "mk", "ms", "mr",
+    "no", "fa", "ro", "sr", "sk", "sl", "sv", "tl", "ta", "te", "zu",
 ];
 
 /// Normalize / dedupe selected language codes (max 5).
@@ -239,10 +241,17 @@ fn script_ok(c: char, picked: &[String]) -> bool {
         return true;
     }
     picked.iter().any(|code| match code.as_str() {
-        "ru" | "uk" | "bg" => (0x0400..=0x052F).contains(&u),
-        "ar" => (0x0600..=0x06FF).contains(&u) || (0x0750..=0x077F).contains(&u),
-        "hi" => (0x0900..=0x097F).contains(&u),
-        "zh" => (0x4E00..=0x9FFF).contains(&u) || (0x3400..=0x4DBF).contains(&u),
+        "ru" | "uk" | "bg" | "be" | "mk" | "sr" => (0x0400..=0x052F).contains(&u),
+        "ar" | "fa" => (0x0600..=0x06FF).contains(&u) || (0x0750..=0x077F).contains(&u),
+        "hi" | "mr" => (0x0900..=0x097F).contains(&u),
+        "bn" => (0x0980..=0x09FF).contains(&u),
+        "gu" => (0x0A80..=0x0AFF).contains(&u),
+        "ta" => (0x0B80..=0x0BFF).contains(&u),
+        "te" => (0x0C00..=0x0C7F).contains(&u),
+        "kn" => (0x0C80..=0x0CFF).contains(&u),
+        "el" => (0x0370..=0x03FF).contains(&u) || (0x1F00..=0x1FFF).contains(&u),
+        "he" => (0x0590..=0x05FF).contains(&u),
+        "zh" | "zh-hk" => (0x4E00..=0x9FFF).contains(&u) || (0x3400..=0x4DBF).contains(&u),
         "ja" => (0x3040..=0x30FF).contains(&u) || (0x4E00..=0x9FFF).contains(&u),
         "ko" => (0xAC00..=0xD7AF).contains(&u) || (0x1100..=0x11FF).contains(&u) || (0x3130..=0x318F).contains(&u),
         "th" => (0x0E00..=0x0E7F).contains(&u),
@@ -806,6 +815,25 @@ mod tests {
         assert!(off_language("Привет как дела", &["en".to_string(), "es".to_string()]));
         assert!(!off_language("", &en_ru));
         assert!(!off_language("Ça va très bien, merci", &["en".to_string(), "fr".to_string()]));
+    }
+
+    #[test]
+    fn new_languages_keep_their_own_script() {
+        let one = |c: &str| vec![c.to_string()];
+        assert!(!off_language("வணக்கம் எப்படி இருக்கிறீர்கள்", &one("ta")));
+        assert!(!off_language("שלום מה שלומך", &one("he")));
+        assert!(off_language("שלום מה שלומך", &one("el")));
+        assert!(!off_language("Καλημέρα, τι κάνεις", &one("el")));
+        assert!(!off_language("Добар дан како сте", &one("sr")));
+        assert!(!off_language("你食咗飯未呀", &one("zh-hk")));
+        assert_eq!(resolve_language(false, &["zh-HK".to_string()]), "zh-hk");
+    }
+
+    #[test]
+    fn language_list_matches_the_settings_page() {
+        let ts = include_str!("../../../src/lib/sttLanguages.ts");
+        let shown: Vec<&str> = ts.split("{ code: \"").skip(1).filter_map(|s| s.split('"').next()).collect();
+        assert_eq!(shown, ALLOWED_CODES);
     }
 
     #[test]
