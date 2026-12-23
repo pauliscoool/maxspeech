@@ -436,4 +436,11 @@
     <string name="perm_battery_sub">MaxSpeech’i arka planda çalışır tutun</string>
     <string name="perm_setup">Ayarla</string>
     <string name="perm_restricted">Erişilebilirlik kilitliyse: Ayarlar → Uygulamalar → MaxSpeech → ⋮ → Kısıtlanmış ayarlara izin ver. Önbelleği veya verileri temizlemeyin.</string>
+    <string name="fast_delete_title">Maximus Fast Speech silinsin mi?</string>
+    <string name="fast_delete_body">Bu işlem bu telefondan %1$s konuşma dosyasını kaldırır. Dikte buluta döner ve yeniden indirene kadar çevrimdışı dikte yapamazsınız.</string>
+    <string name="fast_download_title">Maximus Fast Speech indirilsin mi?</string>
+    <string name="fast_download_body">Bu telefona %1$s konuşma dosyası indirilecek.</string>
+    <string name="logout_title">MaxSpeech oturumu kapatılsın mı?</string>
+    <string name="remove_title">“%1$s” kaldırılsın mı?</string>
+    <string name="cant_undo">Bu işlem geri alınamaz.</string>
 </resources>

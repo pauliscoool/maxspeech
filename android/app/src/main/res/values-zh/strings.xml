@@ -436,4 +436,11 @@
     <string name="perm_battery_sub">让 MaxSpeech 在后台保持运行</string>
     <string name="perm_setup">去设置</string>
     <string name="perm_restricted">如果“无障碍”被锁定：设置 → 应用 → MaxSpeech → ⋮ → 允许受限制的设置。请勿清除缓存或数据。</string>
+    <string name="fast_delete_title">删除 Maximus Fast Speech？</string>
+    <string name="fast_delete_body">这会从此手机中移除 %1$s 的语音文件。听写将恢复使用云端，在重新下载之前无法离线听写。</string>
+    <string name="fast_download_title">要下载 Maximus Fast Speech 吗？</string>
+    <string name="fast_download_body">将向此手机下载 %1$s 的语音文件。</string>
+    <string name="logout_title">要退出登录 MaxSpeech 吗？</string>
+    <string name="remove_title">要移除“%1$s”吗？</string>
+    <string name="cant_undo">此操作无法撤销。</string>
 </resources>

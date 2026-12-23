@@ -436,4 +436,11 @@
     <string name="perm_battery_sub">Garde MaxSpeech actif en arrière-plan</string>
     <string name="perm_setup">Configurer</string>
     <string name="perm_restricted">Si Accessibilité est verrouillée : Paramètres → Applis → MaxSpeech → ⋮ → Autoriser les paramètres restreints. N’effacez ni le cache ni les données.</string>
+    <string name="fast_delete_title">Supprimer Maximus Fast Speech ?</string>
+    <string name="fast_delete_body">Cela retire %1$s de fichiers vocaux de ce téléphone. La dictée repasse par le cloud, et vous ne pourrez plus dicter hors ligne avant un nouveau téléchargement.</string>
+    <string name="fast_download_title">Télécharger Maximus Fast Speech ?</string>
+    <string name="fast_download_body">%1$s de fichiers vocaux seront téléchargés sur ce téléphone.</string>
+    <string name="logout_title">Se déconnecter de MaxSpeech ?</string>
+    <string name="remove_title">Retirer « %1$s » ?</string>
+    <string name="cant_undo">Cette action est irréversible.</string>
 </resources>

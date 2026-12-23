@@ -436,4 +436,11 @@
     <string name="perm_battery_sub">Поддържа MaxSpeech активен на заден план</string>
     <string name="perm_setup">Настройване</string>
     <string name="perm_restricted">Ако „Достъпност“ е заключена: Настройки → Приложения → MaxSpeech → ⋮ → Разрешаване на ограничени настройки. Не изчиствайте кеша и данните.</string>
+    <string name="fast_delete_title">Да се изтрие ли Maximus Fast Speech?</string>
+    <string name="fast_delete_body">Това премахва %1$s речеви файлове от този телефон. Диктуването се връща към облака и няма да можете да диктувате без интернет, докато не ги изтеглите отново.</string>
+    <string name="fast_download_title">Да се изтегли ли Maximus Fast Speech?</string>
+    <string name="fast_download_body">Ще бъдат изтеглени %1$s речеви файлове на този телефон.</string>
+    <string name="logout_title">Изход от MaxSpeech?</string>
+    <string name="remove_title">Да се премахне ли „%1$s“?</string>
+    <string name="cant_undo">Това действие не може да бъде отменено.</string>
 </resources>

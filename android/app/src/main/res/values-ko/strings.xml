@@ -436,4 +436,11 @@
     <string name="perm_battery_sub">백그라운드에서 MaxSpeech가 계속 작동하게 합니다</string>
     <string name="perm_setup">설정하기</string>
     <string name="perm_restricted">접근성이 잠겨 있다면: 설정 → 앱 → MaxSpeech → ⋮ → 제한된 설정 허용. 캐시나 데이터는 지우지 마세요.</string>
+    <string name="fast_delete_title">Maximus Fast Speech를 삭제할까요?</string>
+    <string name="fast_delete_body">이 휴대전화에서 음성 파일 %1$s을(를) 삭제합니다. 받아쓰기는 다시 클라우드를 사용하며, 다시 다운로드할 때까지 오프라인에서 받아쓸 수 없습니다.</string>
+    <string name="fast_download_title">Maximus Fast Speech를 다운로드할까요?</string>
+    <string name="fast_download_body">음성 파일 %1$s을(를) 이 휴대전화에 다운로드합니다.</string>
+    <string name="logout_title">MaxSpeech에서 로그아웃할까요?</string>
+    <string name="remove_title">“%1$s”을(를) 삭제할까요?</string>
+    <string name="cant_undo">이 작업은 되돌릴 수 없습니다.</string>
 </resources>

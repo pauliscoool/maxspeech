@@ -436,4 +436,11 @@
     <string name="perm_battery_sub">バックグラウンドで MaxSpeech を動かし続けます</string>
     <string name="perm_setup">設定する</string>
     <string name="perm_restricted">ユーザー補助がロックされている場合：設定 → アプリ → MaxSpeech → ⋮ → 制限付き設定を許可。キャッシュやデータは消去しないでください。</string>
+    <string name="fast_delete_title">Maximus Fast Speech を削除しますか？</string>
+    <string name="fast_delete_body">このスマートフォンから %1$s の音声認識ファイルを削除します。音声入力はクラウドに戻り、再度ダウンロードするまでオフラインでは使えません。</string>
+    <string name="fast_download_title">Maximus Fast Speech をダウンロードしますか？</string>
+    <string name="fast_download_body">%1$s の音声認識ファイルをこのスマートフォンにダウンロードします。</string>
+    <string name="logout_title">MaxSpeech からログアウトしますか？</string>
+    <string name="remove_title">「%1$s」を削除しますか？</string>
+    <string name="cant_undo">この操作は元に戻せません。</string>
 </resources>

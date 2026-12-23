@@ -436,4 +436,11 @@
     <string name="perm_battery_sub">Jaga MaxSpeech tetap aktif di latar belakang</string>
     <string name="perm_setup">Siapkan</string>
     <string name="perm_restricted">Jika Aksesibilitas terkunci: Setelan → Aplikasi → MaxSpeech → ⋮ → Izinkan setelan terbatas. Jangan hapus cache atau data.</string>
+    <string name="fast_delete_title">Hapus Maximus Fast Speech?</string>
+    <string name="fast_delete_body">Ini menghapus %1$s file suara dari ponsel ini. Dikte kembali memakai cloud, dan Anda tidak bisa mendikte secara offline sampai mengunduhnya lagi.</string>
+    <string name="fast_download_title">Unduh Maximus Fast Speech?</string>
+    <string name="fast_download_body">File suara sebesar %1$s akan diunduh ke ponsel ini.</string>
+    <string name="logout_title">Keluar dari MaxSpeech?</string>
+    <string name="remove_title">Hapus “%1$s”?</string>
+    <string name="cant_undo">Tindakan ini tidak bisa dibatalkan.</string>
 </resources>

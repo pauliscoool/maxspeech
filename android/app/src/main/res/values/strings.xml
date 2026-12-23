@@ -437,4 +437,11 @@
     <string name="perm_battery_sub">Keep MaxSpeech alive in the background</string>
     <string name="perm_setup">Set up</string>
     <string name="perm_restricted">If Accessibility is locked: Settings → Apps → MaxSpeech → ⋮ → Allow restricted settings. Don’t clear the cache or data.</string>
+    <string name="fast_delete_title">Delete Maximus Fast Speech?</string>
+    <string name="fast_delete_body">This removes %1$s of speech files from this phone. Dictation goes back to the cloud, and you can’t dictate offline until you download it again.</string>
+    <string name="fast_download_title">Download Maximus Fast Speech?</string>
+    <string name="fast_download_body">This downloads %1$s of speech files to this phone.</string>
+    <string name="logout_title">Log out of MaxSpeech?</string>
+    <string name="remove_title">Remove “%1$s”?</string>
+    <string name="cant_undo">This can’t be undone.</string>
 </resources>

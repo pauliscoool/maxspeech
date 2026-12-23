@@ -436,4 +436,11 @@
     <string name="perm_battery_sub">ให้ MaxSpeech ทำงานในพื้นหลังต่อไป</string>
     <string name="perm_setup">ตั้งค่า</string>
     <string name="perm_restricted">หากการช่วยเหลือพิเศษถูกล็อก: การตั้งค่า → แอป → MaxSpeech → ⋮ → อนุญาตการตั้งค่าที่จำกัด อย่าล้างแคชหรือข้อมูล</string>
+    <string name="fast_delete_title">ลบ Maximus Fast Speech ไหม</string>
+    <string name="fast_delete_body">การดำเนินการนี้จะลบไฟล์เสียงพูดขนาด %1$s ออกจากโทรศัพท์นี้ การพิมพ์ด้วยเสียงจะกลับไปใช้คลาวด์ และจะใช้แบบออฟไลน์ไม่ได้จนกว่าคุณจะดาวน์โหลดอีกครั้ง</string>
+    <string name="fast_download_title">ดาวน์โหลด Maximus Fast Speech ไหม</string>
+    <string name="fast_download_body">ระบบจะดาวน์โหลดไฟล์เสียงพูดขนาด %1$s ลงในโทรศัพท์นี้</string>
+    <string name="logout_title">ออกจากระบบ MaxSpeech ไหม</string>
+    <string name="remove_title">ลบ “%1$s” ไหม</string>
+    <string name="cant_undo">การดำเนินการนี้ย้อนกลับไม่ได้</string>
 </resources>

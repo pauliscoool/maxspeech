@@ -436,4 +436,11 @@
     <string name="perm_battery_sub">MaxSpeech im Hintergrund aktiv halten</string>
     <string name="perm_setup">Einrichten</string>
     <string name="perm_restricted">Falls die Bedienungshilfen gesperrt sind: Einstellungen → Apps → MaxSpeech → ⋮ → Eingeschränkte Einstellungen zulassen. Lösche weder Cache noch Daten.</string>
+    <string name="fast_delete_title">Maximus Fast Speech löschen?</string>
+    <string name="fast_delete_body">Dadurch werden %1$s Sprachdateien von diesem Handy entfernt. Das Diktieren läuft dann wieder über die Cloud, und ohne Internet geht es erst nach einem erneuten Download.</string>
+    <string name="fast_download_title">Maximus Fast Speech herunterladen?</string>
+    <string name="fast_download_body">Es werden %1$s Sprachdateien auf dieses Handy geladen.</string>
+    <string name="logout_title">Von MaxSpeech abmelden?</string>
+    <string name="remove_title">„%1$s“ entfernen?</string>
+    <string name="cant_undo">Das lässt sich nicht rückgängig machen.</string>
 </resources>

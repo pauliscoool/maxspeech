@@ -436,4 +436,11 @@
     <string name="perm_battery_sub">Tieni MaxSpeech attivo in background</string>
     <string name="perm_setup">Configura</string>
     <string name="perm_restricted">Se Accessibilità è bloccata: Impostazioni → App → MaxSpeech → ⋮ → Consenti impostazioni con limitazioni. Non cancellare la cache né i dati.</string>
+    <string name="fast_delete_title">Eliminare Maximus Fast Speech?</string>
+    <string name="fast_delete_body">Verranno rimossi %1$s di file vocali da questo telefono. La dettatura torna al cloud e non potrai dettare offline finché non li scarichi di nuovo.</string>
+    <string name="fast_download_title">Scaricare Maximus Fast Speech?</string>
+    <string name="fast_download_body">Verranno scaricati %1$s di file vocali su questo telefono.</string>
+    <string name="logout_title">Uscire da MaxSpeech?</string>
+    <string name="remove_title">Rimuovere “%1$s”?</string>
+    <string name="cant_undo">L’operazione non può essere annullata.</string>
 </resources>

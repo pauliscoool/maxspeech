@@ -436,4 +436,11 @@
     <string name="perm_battery_sub">Utrzymuje MaxSpeech aktywny w tle</string>
     <string name="perm_setup">Skonfiguruj</string>
     <string name="perm_restricted">Jeśli Ułatwienia dostępu są zablokowane: Ustawienia → Aplikacje → MaxSpeech → ⋮ → Zezwól na ustawienia z ograniczeniami. Nie czyść pamięci podręcznej ani danych.</string>
+    <string name="fast_delete_title">Usunąć Maximus Fast Speech?</string>
+    <string name="fast_delete_body">Spowoduje to usunięcie plików mowy (%1$s) z tego telefonu. Dyktowanie wróci do chmury i nie będzie działać offline, dopóki nie pobierzesz ich ponownie.</string>
+    <string name="fast_download_title">Pobrać Maximus Fast Speech?</string>
+    <string name="fast_download_body">Na ten telefon zostaną pobrane pliki mowy (%1$s).</string>
+    <string name="logout_title">Wylogować się z MaxSpeech?</string>
+    <string name="remove_title">Usunąć „%1$s”?</string>
+    <string name="cant_undo">Tej operacji nie można cofnąć.</string>
 </resources>
