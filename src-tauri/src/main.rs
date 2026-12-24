@@ -917,7 +917,7 @@ async fn remake_core(
         let pcm = recording::read_wav_i16(std::path::Path::new(&wav_path)).map_err(|e| e.to_string())?;
         local_stt::transcribe(pcm).await?.trim().to_string()
     } else {
-        stt::batch::transcribe_with_language_and_keyterms(&wav_path, &language, &hints, &keyterms)
+        stt::batch::transcribe_take(&wav_path, &language, &hints, &keyterms)
             .await
             .map_err(|e| {
                 log::warn!("Retranscribe failed: {e}");

@@ -43,6 +43,12 @@ pub fn fix_slang(text: &str) -> String {
         ("loki", "lowkey"),
         ("high key", "highkey"),
         ("high-key", "highkey"),
+        ("bald knowledge", "ball knowledge"),
+        ("gall knowledge", "ball knowledge"),
+        ("fall knowledge", "ball knowledge"),
+        ("balmolage", "ball knowledge"),
+        ("balmoulage", "ball knowledge"),
+        ("mad riz", "mad rizz"),
     ];
     fix_brands(&FIXES
         .iter()
@@ -801,6 +807,8 @@ mod slang_tests {
         assert_eq!(fix_slang("I Loki want it, high-key need it"), "I lowkey want it, highkey need it");
         assert_eq!(fix_slang("bro I loki forgot"), "bro I lowkey forgot");
         assert_eq!(fix_slang("a lowkey day"), "a lowkey day");
+        assert_eq!(fix_slang("My app knows bald knowledge."), "My app knows ball knowledge.");
+        assert_eq!(fix_slang("Fall is here, he is bald, common knowledge"), "Fall is here, he is bald, common knowledge");
     }
 }
 

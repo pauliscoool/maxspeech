@@ -70,6 +70,15 @@ const BUILTIN_KEYTERMS: &[&str] = &[
     "Covenant Core",
     // Product — ASR hears "Tailscale" as "tail scale" / "tale scale".
     "Tailscale",
+    "Coolify",
+    "sub agent",
+    // Slang ASR otherwise turns into everyday words ("bald knowledge", "mad riz"). Same as
+    // Android keyterms.txt; tested against near-homophones with no false hits.
+    "ball knowledge",
+    "rizz",
+    "goated",
+    "glazing",
+    "crash out",
     // Everyday clean word ASR often swaps for a swear ("flip" → "fuck").
     "flip",
 ];
@@ -257,6 +266,11 @@ fn script_ok(c: char, picked: &[String]) -> bool {
         "th" => (0x0E00..=0x0E7F).contains(&u),
         _ => false,
     })
+}
+
+/// The word has a letter from an alphabet none of the picked languages use.
+pub fn stray_script(word: &str, picked: &[String]) -> bool {
+    word.chars().any(|c| c.is_alphabetic() && !script_ok(c, picked))
 }
 
 /// True when `multi` came back mostly (>30% of letters) in a script none of the picked languages

@@ -77,7 +77,7 @@ pub async fn retry_transcribe(
     let attempt_timeout = batch::request_timeout(pcm.len() * 2) * 2 + Duration::from_secs(5);
     let mut last = String::from(NO_SPEECH);
     for attempt in 0..ATTEMPTS {
-        let call = batch::transcribe_with_language_and_keyterms(&path_str, language, language_hints, keyterms);
+        let call = batch::transcribe_take(&path_str, language, language_hints, keyterms);
         match tokio::time::timeout(attempt_timeout, call).await {
             Ok(Ok(result)) => {
                 let text = result.text.trim().to_string();
@@ -240,6 +240,24 @@ mod tests {
         let text = retry_transcribe(&pcm, "en", &[], &[]).await.expect("retry failed");
         println!("RECOVERED {} chars: {}", text.len(), text.chars().take(120).collect::<String>());
         assert!(!text.is_empty());
+    }
+
+    /// Live check: every WAV in MAXSPEECH_TAKES as if English and Russian were both picked.
+    /// cargo test take_live -- --ignored --nocapture
+    #[tokio::test]
+    #[ignore]
+    async fn take_live_with_two_languages() {
+        let hints = ["en".to_string(), "ru".to_string()];
+        let terms = crate::stt::deepgram::merge_keyterms(vec![]);
+        for entry in std::fs::read_dir(std::env::var("MAXSPEECH_TAKES").expect("MAXSPEECH_TAKES")).unwrap() {
+            let path = entry.unwrap().path();
+            let p = path.to_string_lossy();
+            let old = crate::stt::batch::transcribe_with_language_and_keyterms(&p, "multi", &hints, &terms).await.unwrap();
+            let t = std::time::Instant::now();
+            let new = crate::stt::batch::transcribe_take(&p, "multi", &hints, &terms).await.unwrap();
+            println!("{} {} ms\n  mixed: {}\n  now:   {}", path.file_name().unwrap().to_string_lossy(), t.elapsed().as_millis(), old.text, new.text);
+            assert!(!new.text.is_empty());
+        }
     }
 
     #[test]

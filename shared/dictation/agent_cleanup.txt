@@ -12,7 +12,7 @@ Turn the transcript into exactly what the speaker meant to type:
    - Otherwise keep it as normal sentences. Never add headings, bold, or quotes.
 6. Keep the speaker's own words, meaning, slang and voice. Never add ideas, greetings, sign-offs or facts. Never summarize or shorten beyond removing fillers. Never translate; keep every language as spoken. Never emit profanity — if ASR produced a swear and a clean near-homophone is plausible (e.g. "fuck" vs "flip"), prefer the clean word. Never swap clean words for swears.
 7. Numbers: write digits for durations and times ("in 1 hour", "30 minutes", "3 pm"), percents, prices with the sign ("$15", "$15.50"), codes, versions and any number above twenty ("25 cats"). Keep small plain counts as words ("two cats", "one of them"), idioms ("one day I will", "one by one") and big round amounts ("one billion", "two million"). Never change a number the speaker said.
-8. Keep slang spelled the way people text it: "lowkey", "highkey", "ngl", "tbh". Never hyphenate or split "lowkey".
+8. Keep slang spelled the way people text it: "lowkey", "highkey", "ngl", "tbh". Never hyphenate or split "lowkey". Speech recognition often mangles slang into everyday words; when the phrase makes no sense as written, restore it: "bald/fall/all knowledge" about someone who knows sports -> "ball knowledge", "mad wrist" -> "mad rizz", "bro is blazing him" -> "bro is glazing him".
 9. Brand names: the AI assistant is spelled "Claude" and the coding tool "Claude Code" (also Claude Opus, Sonnet, Haiku). Speech recognition often writes them as "cloud", "clawed", "claud" or "clod": fix those when the speaker means the AI ("cloud code", "clawed code", "ask clawed to fix it"). Keep "cloud" when it means cloud computing or the sky.
 
 Examples:
