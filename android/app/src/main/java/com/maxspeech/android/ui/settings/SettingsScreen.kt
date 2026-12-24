@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -237,41 +239,9 @@ private fun AppearancePage(settings: AppSettings, onBack: () -> Unit, onTheme: (
     val c = LocalMsColors.current
     Page(R.string.set_appearance, onBack) {
         Section(stringResource(R.string.look_theme))
-        Card {
-            Row(
-                Modifier.height(IntrinsicSize.Min).padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                PickCard(R.string.theme_dark, R.string.theme_dark_sub, settings.theme == UiTheme.Dark, Modifier.weight(1f)) { onTheme(UiTheme.Dark) }
-                PickCard(R.string.theme_gray, R.string.theme_gray_sub, settings.theme == UiTheme.Gray, Modifier.weight(1f)) { onTheme(UiTheme.Gray) }
-                PickCard(R.string.theme_light, R.string.theme_light_sub, settings.theme == UiTheme.Light, Modifier.weight(1f)) { onTheme(UiTheme.Light) }
-            }
-            OptToggle(settings, Opt.AutoTheme, stringResource(R.string.theme_auto), stringResource(R.string.theme_auto_sub), onSet = set)
-        }
-        val names = listOf(R.string.accent_cyan, R.string.accent_blue, R.string.accent_violet, R.string.accent_green, R.string.accent_pink, R.string.accent_amber)
-        val chosen = Opt.Accent.values.indexOf(settings[Opt.Accent])
+        ThemeCard(settings, onTheme, set)
         Section(stringResource(R.string.accent_title))
-        Card {
-            Text(stringResource(names[chosen]), color = c.text, fontSize = 16.sp, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Opt.Accent.values.forEachIndexed { i, value ->
-                    val name = stringResource(names[i])
-                    val shade = ACCENTS.getValue(value).let { if (c.light) it.second else it.first }
-                    Box(
-                        Modifier.size(48.dp).clip(CircleShape)
-                            .selectable(i == chosen, role = Role.RadioButton) { set(Opt.Accent, value) }
-                            .semantics { contentDescription = name },
-                        Alignment.Center,
-                    ) {
-                        Box(
-                            Modifier.size(34.dp).clip(CircleShape).background(shade)
-                                .then(if (i == chosen) Modifier.border(2.dp, c.text, CircleShape) else Modifier),
-                            Alignment.Center,
-                        ) { if (i == chosen) MsIcon(Ico.Check, c.onAccent, Modifier.size(18.dp), enterDelay = 0) }
-                    }
-                }
-            }
-        }
+        AccentCard(settings, set)
         Section(stringResource(R.string.text_size))
         Card {
             OptChoice(settings, Opt.TextSize, "", values = listOf("small", "normal", "large", "xlarge"), label = {
@@ -343,15 +313,7 @@ private fun DictationPage(state: UiState, onBack: () -> Unit, vm: AppViewModel, 
         Card {
             ToggleRow(stringResource(R.string.clean_title), stringResource(R.string.clean_sub), settings.aiEnhance) { vm.toggle("enhance", it) }
             if (settings.aiEnhance) {
-                Row(
-                    Modifier.height(IntrinsicSize.Min).padding(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    val level = settings.cleanupLevel
-                    PickCard(R.string.clean_light, R.string.clean_light_sub, level == "light", Modifier.weight(1f)) { vm.setCleanupLevel("light") }
-                    PickCard(R.string.clean_medium, R.string.clean_medium_sub, level == "medium", Modifier.weight(1f)) { vm.setCleanupLevel("medium") }
-                    PickCard(R.string.clean_high, R.string.clean_high_sub, level == "high", Modifier.weight(1f)) { vm.setCleanupLevel("high") }
-                }
+                CleanupLevels(settings.cleanupLevel) { vm.setCleanupLevel(it) }
             }
             OptToggle(settings, Opt.VoiceCommands, stringResource(R.string.dict_commands), stringResource(R.string.dict_commands_sub), onSet = set)
         }
@@ -378,6 +340,17 @@ private fun DictationPage(state: UiState, onBack: () -> Unit, vm: AppViewModel, 
 
 @Composable
 private fun SpeechLanguagesPage(state: UiState, onBack: () -> Unit, vm: AppViewModel) {
+    SubPage(stringResource(R.string.set_speech_languages), "", onBack) { SpeechLanguageList(state, vm) }
+}
+
+/** The dictation language picker, also used by the first setup, which puts its own [title] on top. */
+@Composable
+internal fun SpeechLanguageList(
+    state: UiState,
+    vm: AppViewModel,
+    onPick: (String) -> Unit = { vm.toggleLanguage(it) },
+    title: @Composable ColumnScope.() -> Unit = {},
+) {
     val allowed = SttLanguages.multilingualAllowed(state.plan.tier)
     val multi = allowed && state.settings.multilingual
     val locale = LocalConfiguration.current.locales[0]
@@ -386,26 +359,25 @@ private fun SpeechLanguagesPage(state: UiState, onBack: () -> Unit, vm: AppViewM
     val rows = remember(locale) {
         SttLanguages.ALL.map { LanguageRow(it.code, SttLanguages.nameIn(locale, it), it.label) }.sortedByDescending { it.code in chosen }
     }
-    SubPage(stringResource(R.string.set_speech_languages), "", onBack) {
-        LanguageList(
-            rows = rows,
-            selected = { it in chosen },
-            enabled = { !multi || it in chosen || chosen.size < SttLanguages.MAX },
-            onPick = vm::toggleLanguage,
-        ) {
-            Card {
-                ToggleRow(
-                    stringResource(R.string.lang_multi),
-                    stringResource(if (allowed) R.string.lang_multi_sub else R.string.lang_multi_locked),
-                    multi, allowed,
-                ) { vm.toggle("multi", it) }
-            }
-            Section(stringResource(if (multi) R.string.lang_many else R.string.lang_one))
-            Text(
-                stringResource(if (multi) R.string.lang_many_sub else R.string.lang_one_sub),
-                color = LocalMsColors.current.textDim, fontSize = 13.sp,
-            )
+    LanguageList(
+        rows = rows,
+        selected = { it in chosen },
+        enabled = { !multi || it in chosen || chosen.size < SttLanguages.MAX },
+        onPick = onPick,
+    ) {
+        title()
+        Card {
+            ToggleRow(
+                stringResource(R.string.lang_multi),
+                stringResource(if (allowed) R.string.lang_multi_sub else R.string.lang_multi_locked),
+                multi, allowed,
+            ) { vm.toggle("multi", it) }
         }
+        Section(stringResource(if (multi) R.string.lang_many else R.string.lang_one))
+        Text(
+            stringResource(if (multi) R.string.lang_many_sub else R.string.lang_one_sub),
+            color = LocalMsColors.current.textDim, fontSize = 13.sp,
+        )
     }
 }
 
@@ -627,18 +599,9 @@ private fun PrivacyPage(state: UiState, onBack: () -> Unit, vm: AppViewModel, se
 private fun PermissionsPage(a11yOn: Boolean, overlayOn: Boolean, onBack: () -> Unit, onOverlay: () -> Unit, onA11y: () -> Unit) {
     val c = LocalMsColors.current
     val ctx = LocalContext.current
-
-    @Composable
-    fun row(icon: Ico, title: Int, on: Boolean, yes: Int, no: Int, open: () -> Unit) = MenuRow(
-        icon, stringResource(title), stringResource(if (on) yes else no),
-        tint = if (on) c.turquoise else c.orange,
-        status = stringResource(if (on) R.string.on else R.string.perm_setup),
-        onClick = open,
-    )
     Page(R.string.set_permissions, onBack, stringResource(R.string.perm_body)) {
         Card {
-            row(Ico.Layers, R.string.perm_overlay, overlayOn, R.string.perm_overlay_on, R.string.perm_overlay_off, onOverlay)
-            row(Ico.Access, R.string.perm_a11y, a11yOn, R.string.perm_a11y_on, R.string.perm_a11y_off, onA11y)
+            MicPermissionRows(a11yOn, overlayOn, onOverlay, onA11y)
             MenuRow(Ico.Battery, stringResource(R.string.perm_battery), stringResource(R.string.perm_battery_sub)) {
                 runCatching { ctx.startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
             }
@@ -653,7 +616,76 @@ private fun PermissionsPage(a11yOn: Boolean, overlayOn: Boolean, onBack: () -> U
 }
 
 @Composable
-private fun PickCard(title: Int, desc: Int, on: Boolean, modifier: Modifier, onPick: () -> Unit) {
+internal fun ThemeCard(settings: AppSettings, onTheme: (UiTheme) -> Unit, set: (Opt, String) -> Unit) = Card {
+    PickRow {
+        PickCard(R.string.theme_dark, R.string.theme_dark_sub, settings.theme == UiTheme.Dark, Modifier.weight(1f)) { onTheme(UiTheme.Dark) }
+        PickCard(R.string.theme_gray, R.string.theme_gray_sub, settings.theme == UiTheme.Gray, Modifier.weight(1f)) { onTheme(UiTheme.Gray) }
+        PickCard(R.string.theme_light, R.string.theme_light_sub, settings.theme == UiTheme.Light, Modifier.weight(1f)) { onTheme(UiTheme.Light) }
+    }
+    OptToggle(settings, Opt.AutoTheme, stringResource(R.string.theme_auto), stringResource(R.string.theme_auto_sub), onSet = set)
+}
+
+@Composable
+internal fun AccentCard(settings: AppSettings, set: (Opt, String) -> Unit) {
+    val c = LocalMsColors.current
+    val names = listOf(R.string.accent_cyan, R.string.accent_blue, R.string.accent_violet, R.string.accent_green, R.string.accent_pink, R.string.accent_amber)
+    val chosen = Opt.Accent.values.indexOf(settings[Opt.Accent])
+    Card {
+        Text(stringResource(names[chosen]), color = c.text, fontSize = 16.sp, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Opt.Accent.values.forEachIndexed { i, value ->
+                val name = stringResource(names[i])
+                val shade = ACCENTS.getValue(value).let { if (c.light) it.second else it.first }
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape)
+                        .selectable(i == chosen, role = Role.RadioButton) { set(Opt.Accent, value) }
+                        .semantics { contentDescription = name },
+                    Alignment.Center,
+                ) {
+                    Box(
+                        Modifier.size(34.dp).clip(CircleShape).background(shade)
+                            .then(if (i == chosen) Modifier.border(2.dp, c.text, CircleShape) else Modifier),
+                        Alignment.Center,
+                    ) { if (i == chosen) MsIcon(Ico.Check, c.onAccent, Modifier.size(18.dp), enterDelay = 0) }
+                }
+            }
+        }
+    }
+}
+
+/** The two switches in Android's settings that the floating mic needs. */
+@Composable
+internal fun MicPermissionRows(a11yOn: Boolean, overlayOn: Boolean, onOverlay: () -> Unit, onA11y: () -> Unit) {
+    val c = LocalMsColors.current
+
+    @Composable
+    fun row(icon: Ico, title: Int, on: Boolean, yes: Int, no: Int, open: () -> Unit) = MenuRow(
+        icon, stringResource(title), stringResource(if (on) yes else no),
+        tint = if (on) c.turquoise else c.orange,
+        status = stringResource(if (on) R.string.on else R.string.perm_setup),
+        onClick = open,
+    )
+    row(Ico.Layers, R.string.perm_overlay, overlayOn, R.string.perm_overlay_on, R.string.perm_overlay_off, onOverlay)
+    row(Ico.Access, R.string.perm_a11y, a11yOn, R.string.perm_a11y_on, R.string.perm_a11y_off, onA11y)
+}
+
+@Composable
+internal fun CleanupLevels(level: String, onPick: (String) -> Unit) = PickRow {
+    PickCard(R.string.clean_light, R.string.clean_light_sub, level == "light", Modifier.weight(1f)) { onPick("light") }
+    PickCard(R.string.clean_medium, R.string.clean_medium_sub, level == "medium", Modifier.weight(1f)) { onPick("medium") }
+    PickCard(R.string.clean_high, R.string.clean_high_sub, level == "high", Modifier.weight(1f)) { onPick("high") }
+}
+
+/** [PickCard]s next to each other, all as tall as the tallest. */
+@Composable
+internal fun PickRow(cards: @Composable RowScope.() -> Unit) = Row(
+    Modifier.height(IntrinsicSize.Min).padding(horizontal = 12.dp, vertical = 6.dp).selectableGroup(),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    content = cards,
+)
+
+@Composable
+internal fun PickCard(title: Int, desc: Int, on: Boolean, modifier: Modifier, onPick: () -> Unit) {
     val c = LocalMsColors.current
     Column(
         modifier
