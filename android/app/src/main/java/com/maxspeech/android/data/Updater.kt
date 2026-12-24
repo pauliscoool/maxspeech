@@ -124,10 +124,10 @@ object Updater {
         }
     }
 
-    private fun <T> open(path: String, read: (HttpURLConnection) -> T): T {
+    internal fun <T> open(path: String, connectMs: Int = 10_000, readMs: Int = 30_000, read: (HttpURLConnection) -> T): T {
         val c = URL(BuildConfig.UPDATE_SERVER + path).openConnection() as HttpURLConnection
-        c.connectTimeout = 10_000
-        c.readTimeout = 30_000
+        c.connectTimeout = connectMs
+        c.readTimeout = readMs
         try {
             if (c.responseCode != 200) throw IOException("HTTP ${c.responseCode}")
             return read(c)

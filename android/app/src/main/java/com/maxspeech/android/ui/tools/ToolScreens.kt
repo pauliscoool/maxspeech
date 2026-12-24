@@ -1,5 +1,6 @@
 package com.maxspeech.android.ui.tools
 
+import androidx.compose.runtime.MutableState
 import com.maxspeech.android.R
 import com.maxspeech.android.data.AppLocale
 import androidx.compose.ui.res.stringResource
@@ -193,6 +194,26 @@ internal fun insertSpoken(field: TextFieldValue, spoken: String): TextFieldValue
     return TextFieldValue(head + field.text.drop(field.selection.max), TextRange(head.length))
 }
 
+/** True from starting a dictation on this screen until its text arrives. Text spoken for another app is never taken. */
+@Composable
+internal fun rememberOwnTake(dictation: DictationUi, onCancel: () -> Unit, onText: (String) -> Unit): MutableState<Boolean> {
+    val mine = remember { mutableStateOf(false) }
+    val cancel by rememberUpdatedState(onCancel)
+    DisposableEffect(Unit) { onDispose { if (mine.value) cancel() } }
+    LaunchedEffect(dictation.phase) {
+        if (!mine.value) return@LaunchedEffect
+        when (dictation.phase) {
+            DictationPhase.Confirm -> {
+                onText(dictation.finalText)
+                mine.value = false
+            }
+            DictationPhase.Idle -> mine.value = false
+            else -> Unit
+        }
+    }
+    return mine
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ScratchpadScreen(
@@ -215,22 +236,9 @@ fun ScratchpadScreen(
         field = next
     }
 
-    // Only take text from a dictation started here, never one that belongs to another app.
-    var mine by remember { mutableStateOf(false) }
-    val stillMine by rememberUpdatedState(mine)
-    val cancel by rememberUpdatedState(onCancel)
-    DisposableEffect(Unit) { onDispose { if (stillMine) cancel() } }
-    LaunchedEffect(dictation.phase) {
-        if (!mine) return@LaunchedEffect
-        when (dictation.phase) {
-            DictationPhase.Confirm -> {
-                change(insertSpoken(field, dictation.finalText))
-                mine = false
-                onTaken()
-            }
-            DictationPhase.Idle -> mine = false
-            else -> Unit
-        }
+    var mine by rememberOwnTake(dictation, onCancel) {
+        change(insertSpoken(field, it))
+        onTaken()
     }
 
     SubPage(stringResource(R.string.tool_scratchpad), stringResource(R.string.scratch_body), onBack, Modifier.imePadding()) {

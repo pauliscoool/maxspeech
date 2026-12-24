@@ -47,7 +47,12 @@ object AppLocale {
         } else {
             ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("tag", "").orEmpty()
         }
-        val lang = tag.substringBefore(',').substringBefore('-').let { if (it == "in") "id" else it }
+        return codeOf(tag.substringBefore(','))
+    }
+
+    /** Our code for a tag like "de-AT", or "" when the app has no such language. */
+    fun codeOf(tag: String): String {
+        val lang = tag.substringBefore('-').lowercase().let { if (it == "in") "id" else it }
         return ALL.firstOrNull { it.first == lang }?.first.orEmpty()
     }
 

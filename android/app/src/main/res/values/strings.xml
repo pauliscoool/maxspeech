@@ -186,8 +186,6 @@
     <string name="auth_mic_title">Microphone</string>
     <string name="auth_mic_body">The only permission MaxSpeech needs to dictate inside the app. Audio is never stored on our servers.</string>
     <string name="auth_continue">Continue</string>
-    <string name="auth_proceed">Proceed</string>
-    <string name="auth_granted">The microphone is on.</string>
     <string name="auth_open_hint">Tap Continue, then allow the microphone.</string>
     <string name="auth_err_empty">Enter your email and password.</string>
     <string name="auth_err_sign_in">Sign in failed. Try again.</string>
@@ -444,4 +442,24 @@
     <string name="logout_title">Log out of MaxSpeech?</string>
     <string name="remove_title">Remove “%1$s”?</string>
     <string name="cant_undo">This can’t be undone.</string>
+    <string name="onb_language_title">Is this the right language?</string>
+    <string name="onb_language_body">Keep it, or pick another one. You can change it anytime in Settings.</string>
+    <string name="onb_step">Step %1$s of %2$s</string>
+    <string name="onb_speech_body">The text is most accurate with just one language.</string>
+    <string name="onb_later">You can change this anytime in Settings.</string>
+    <string name="onb_mic_test">Say something. The bars move when MaxSpeech hears you.</string>
+    <string name="onb_mic_ok">MaxSpeech hears you.</string>
+    <string name="onb_you_say">You say</string>
+    <string name="onb_you_get">You get</string>
+    <string name="onb_sample">um so i think we should uh meet on tuesday no sorry wednesday at six</string>
+    <string name="onb_sample_light">So I think we should meet on Wednesday at six.</string>
+    <string name="onb_sample_medium">I think we should meet on Wednesday at six.</string>
+    <string name="onb_sample_high">I suggest we meet on Wednesday at six.</string>
+    <string name="onb_button_body">A small mic appears when you tap a text field in any app. Android asks you to allow two things for that.</string>
+    <string name="onb_try_title">Try it out</string>
+    <string name="onb_try_body">Tap the mic, read this sentence out loud, then tap again.</string>
+    <string name="onb_try_good">That’s it. It works like this in every app.</string>
+    <string name="onb_done_body">Three things to try next:</string>
+    <string name="onb_done_title">You’re ready</string>
+    <string name="onb_finish">Start dictating</string>
 </resources>

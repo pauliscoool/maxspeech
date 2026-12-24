@@ -118,6 +118,7 @@ fun LanguageList(
     enabled: (String) -> Boolean,
     onPick: (String) -> Unit,
     showHint: Boolean = false,
+    search: Boolean = true,
     header: @Composable ColumnScope.() -> Unit = {},
 ) {
     val c = LocalMsColors.current
@@ -130,7 +131,7 @@ fun LanguageList(
         item("header") {
             Column(Modifier.padding(bottom = 10.dp)) {
                 header()
-                OutlinedTextField(
+                if (search) OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
                     singleLine = true,

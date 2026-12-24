@@ -185,8 +185,6 @@
     <string name="auth_mic_title">Micro</string>
     <string name="auth_mic_body">Quyền duy nhất MaxSpeech cần để đọc chính tả trong ứng dụng. Âm thanh không bao giờ được lưu trên máy chủ của chúng tôi.</string>
     <string name="auth_continue">Tiếp tục</string>
-    <string name="auth_proceed">Tiếp theo</string>
-    <string name="auth_granted">Micro đã bật.</string>
     <string name="auth_open_hint">Nhấn Tiếp tục, rồi cho phép dùng micro.</string>
     <string name="auth_err_empty">Nhập email và mật khẩu.</string>
     <string name="auth_err_sign_in">Đăng nhập không thành công. Hãy thử lại.</string>
@@ -443,4 +441,24 @@
     <string name="logout_title">Đăng xuất khỏi MaxSpeech?</string>
     <string name="remove_title">Xóa “%1$s”?</string>
     <string name="cant_undo">Bạn không thể hoàn tác thao tác này.</string>
+    <string name="onb_language_title">Đây có phải ngôn ngữ của bạn không?</string>
+    <string name="onb_language_body">Giữ nguyên hoặc chọn ngôn ngữ khác. Bạn có thể đổi bất cứ lúc nào trong Cài đặt.</string>
+    <string name="onb_step">Bước %1$s/%2$s</string>
+    <string name="onb_speech_body">Văn bản chính xác nhất khi chỉ chọn một ngôn ngữ.</string>
+    <string name="onb_later">Bạn có thể đổi bất cứ lúc nào trong Cài đặt.</string>
+    <string name="onb_mic_test">Hãy nói gì đó. Các thanh sẽ chuyển động khi MaxSpeech nghe thấy bạn.</string>
+    <string name="onb_mic_ok">MaxSpeech nghe thấy bạn.</string>
+    <string name="onb_you_say">Bạn nói</string>
+    <string name="onb_you_get">Bạn nhận được</string>
+    <string name="onb_sample">ừm thì tôi nghĩ chúng ta nên à gặp nhau thứ ba à không xin lỗi thứ tư lúc sáu giờ</string>
+    <string name="onb_sample_light">Thì tôi nghĩ chúng ta nên gặp nhau thứ tư lúc sáu giờ.</string>
+    <string name="onb_sample_medium">Tôi nghĩ chúng ta nên gặp nhau thứ tư lúc sáu giờ.</string>
+    <string name="onb_sample_high">Tôi đề nghị chúng ta gặp nhau vào thứ tư lúc sáu giờ.</string>
+    <string name="onb_button_body">Một micro nhỏ hiện ra khi bạn chạm vào ô nhập văn bản trong bất kỳ ứng dụng nào. Để làm được vậy, Android sẽ hỏi bạn hai quyền.</string>
+    <string name="onb_try_title">Dùng thử</string>
+    <string name="onb_try_body">Chạm vào micro, đọc to câu này rồi chạm lần nữa.</string>
+    <string name="onb_try_good">Vậy là xong. Ứng dụng nào cũng dùng như thế.</string>
+    <string name="onb_done_body">Ba điều nên thử tiếp theo:</string>
+    <string name="onb_done_title">Bạn đã sẵn sàng</string>
+    <string name="onb_finish">Bắt đầu đọc chính tả</string>
 </resources>

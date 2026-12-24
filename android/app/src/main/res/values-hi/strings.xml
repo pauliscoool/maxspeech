@@ -185,8 +185,6 @@
     <string name="auth_mic_title">माइक्रोफ़ोन</string>
     <string name="auth_mic_body">ऐप में बोलकर लिखने के लिए MaxSpeech को सिर्फ़ यही अनुमति चाहिए। आवाज़ हमारे सर्वर पर कभी सेव नहीं होती।</string>
     <string name="auth_continue">जारी रखें</string>
-    <string name="auth_proceed">आगे बढ़ें</string>
-    <string name="auth_granted">माइक्रोफ़ोन चालू है।</string>
     <string name="auth_open_hint">जारी रखें पर टैप करें, फिर माइक्रोफ़ोन की अनुमति दें।</string>
     <string name="auth_err_empty">अपना ईमेल और पासवर्ड डालें।</string>
     <string name="auth_err_sign_in">साइन इन नहीं हो सका। फिर कोशिश करें।</string>
@@ -443,4 +441,24 @@
     <string name="logout_title">MaxSpeech से लॉग आउट करें?</string>
     <string name="remove_title">“%1$s” हटाएँ?</string>
     <string name="cant_undo">इसे पहले जैसा नहीं किया जा सकता।</string>
+    <string name="onb_language_title">क्या यह आपकी भाषा है?</string>
+    <string name="onb_language_body">इसे रखें या कोई दूसरी चुनें। इसे सेटिंग में कभी भी बदल सकते हैं।</string>
+    <string name="onb_step">चरण %1$s, कुल %2$s</string>
+    <string name="onb_speech_body">सिर्फ़ एक भाषा चुनने पर टेक्स्ट सबसे सही आता है।</string>
+    <string name="onb_later">इसे सेटिंग में कभी भी बदल सकते हैं।</string>
+    <string name="onb_mic_test">कुछ बोलें। MaxSpeech को आवाज़ सुनाई देने पर पट्टियाँ हिलती हैं।</string>
+    <string name="onb_mic_ok">MaxSpeech को आपकी आवाज़ सुनाई दे रही है।</string>
+    <string name="onb_you_say">आप बोलते हैं</string>
+    <string name="onb_you_get">आपको मिलता है</string>
+    <string name="onb_sample">उम तो मुझे लगता है हमें अह मंगलवार को नहीं सॉरी बुधवार को छह बजे मिलना चाहिए</string>
+    <string name="onb_sample_light">तो मुझे लगता है, हमें बुधवार को छह बजे मिलना चाहिए।</string>
+    <string name="onb_sample_medium">मुझे लगता है, हमें बुधवार को छह बजे मिलना चाहिए।</string>
+    <string name="onb_sample_high">मेरा सुझाव है कि हम बुधवार को छह बजे मिलें।</string>
+    <string name="onb_button_body">किसी भी ऐप में टेक्स्ट फ़ील्ड पर टैप करने पर एक छोटा माइक दिखता है। इसके लिए Android आपसे दो अनुमतियाँ माँगता है।</string>
+    <string name="onb_try_title">आज़माकर देखें</string>
+    <string name="onb_try_body">माइक पर टैप करें, यह वाक्य बोलकर पढ़ें, फिर दोबारा टैप करें।</string>
+    <string name="onb_try_good">बस इतना ही। हर ऐप में यह ऐसे ही काम करता है।</string>
+    <string name="onb_done_body">आगे ये तीन चीज़ें आज़माएँ:</string>
+    <string name="onb_done_title">सब तैयार है</string>
+    <string name="onb_finish">बोलना शुरू करें</string>
 </resources>

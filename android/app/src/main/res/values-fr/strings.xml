@@ -185,8 +185,6 @@
     <string name="auth_mic_title">Microphone</string>
     <string name="auth_mic_body">La seule autorisation dont MaxSpeech a besoin pour dicter dans l’appli. L’audio n’est jamais conservé sur nos serveurs.</string>
     <string name="auth_continue">Continuer</string>
-    <string name="auth_proceed">Suivant</string>
-    <string name="auth_granted">Le micro est activé.</string>
     <string name="auth_open_hint">Touchez Continuer, puis autorisez le micro.</string>
     <string name="auth_err_empty">Saisissez votre e-mail et votre mot de passe.</string>
     <string name="auth_err_sign_in">La connexion a échoué. Réessayez.</string>
@@ -443,4 +441,24 @@
     <string name="logout_title">Se déconnecter de MaxSpeech ?</string>
     <string name="remove_title">Retirer « %1$s » ?</string>
     <string name="cant_undo">Cette action est irréversible.</string>
+    <string name="onb_language_title">Est-ce la bonne langue ?</string>
+    <string name="onb_language_body">Gardez-la ou choisissez-en une autre. Vous pouvez la changer à tout moment dans les réglages.</string>
+    <string name="onb_step">Étape %1$s sur %2$s</string>
+    <string name="onb_speech_body">Le texte est plus précis avec une seule langue.</string>
+    <string name="onb_later">Vous pouvez changer cela à tout moment dans les réglages.</string>
+    <string name="onb_mic_test">Dites quelque chose. Les barres bougent quand MaxSpeech vous entend.</string>
+    <string name="onb_mic_ok">MaxSpeech vous entend.</string>
+    <string name="onb_you_say">Vous dites</string>
+    <string name="onb_you_get">Vous obtenez</string>
+    <string name="onb_sample">euh alors je pense qu’on devrait euh se voir mardi non pardon mercredi à six heures</string>
+    <string name="onb_sample_light">Alors, je pense qu’on devrait se voir mercredi à six heures.</string>
+    <string name="onb_sample_medium">Je pense qu’on devrait se voir mercredi à six heures.</string>
+    <string name="onb_sample_high">Je propose que nous nous voyions mercredi à six heures.</string>
+    <string name="onb_button_body">Un petit micro apparaît quand vous touchez un champ de texte dans une application. Pour cela, Android vous demande d’autoriser deux choses.</string>
+    <string name="onb_try_title">Essayez</string>
+    <string name="onb_try_body">Touchez le micro, lisez cette phrase à voix haute, puis touchez-le à nouveau.</string>
+    <string name="onb_try_good">C’est tout. Cela marche pareil dans toutes les applications.</string>
+    <string name="onb_done_body">Trois choses à essayer ensuite :</string>
+    <string name="onb_done_title">Tout est prêt</string>
+    <string name="onb_finish">Commencer à dicter</string>
 </resources>

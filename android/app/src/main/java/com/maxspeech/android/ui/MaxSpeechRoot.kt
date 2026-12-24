@@ -144,10 +144,12 @@ fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
         val snack = remember { SnackbarHostState() }
         val lifecycle = LocalLifecycleOwner.current.lifecycle
 
+        var micRefused by rememberSaveable { mutableStateOf(false) }
         val micLauncher = rememberLauncherForActivityResult(
             ActivityResultContracts.RequestPermission(),
         ) { granted ->
             micOk = granted || TextInjector.micGranted(ctx)
+            micRefused = !micOk
         }
         fun refreshPerms() {
             micOk = TextInjector.micGranted(ctx)
@@ -168,8 +170,12 @@ fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
 
         val signedIn = state.user != null && state.user?.local != true
 
+        // The setup explains these permissions itself; someone who just chose "Later" there is asked on the next start.
+        var justSetUp by rememberSaveable { mutableStateOf(false) }
+        val remind = signedIn && state.settings.onboarded && !justSetUp
+
         // Floating mic only after cloud sign-in + overlay permission.
-        LaunchedEffect(overlayOk, signedIn, a11yOk) {
+        LaunchedEffect(overlayOk, signedIn, a11yOk, remind) {
             if (!signedIn) {
                 MaxSpeechApp.instance.dictation.cancel()
                 MaxSpeechApp.instance.floatingMic.hide()
@@ -177,18 +183,19 @@ fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
                 return@LaunchedEffect
             }
             if (!overlayOk) {
+                if (!remind) return@LaunchedEffect
                 snack.showSnackbar(ctx.getString(R.string.snack_overlay))
                 openOverlaySettings()
                 return@LaunchedEffect
             }
             MaxSpeechApp.instance.floatingMic.ensureShown(ctx)
             OverlayService.start(ctx)
-            if (!a11yOk) {
+            if (!a11yOk && remind) {
                 snack.showSnackbar(ctx.getString(R.string.snack_a11y))
             }
         }
-        LaunchedEffect(a11yOk, signedIn) {
-            if (signedIn && !a11yOk) {
+        LaunchedEffect(a11yOk, remind) {
+            if (remind && !a11yOk) {
                 // Give the snack a beat, then open Accessibility so Paul can flip MaxSpeech ON.
                 kotlinx.coroutines.delay(900)
                 if (!TextInjector.isAccessibilityOn(ctx)) {
@@ -215,38 +222,26 @@ fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
                 }
                 !signedIn || !state.settings.onboarded -> {
                     OnboardingScreen(
-                        busy = state.authBusy,
-                        error = state.authError,
-                        info = state.authInfo,
+                        vm = vm,
+                        state = state,
                         authed = signedIn,
-                        onSignIn = { e, p -> vm.signIn(e, p) },
-                        onSignUp = { e, p, u -> vm.signUp(e, p, u) },
-                        onForgot = { e -> vm.resetPassword(e) },
-                        onClearFlash = { vm.clearAuthFlash() },
-                        onMic = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) },
-                        onOverlay = {
-                            openOverlaySettings()
+                        micOn = micOk,
+                        overlayOn = overlayOk,
+                        a11yOn = a11yOk,
+                        onMic = {
+                            // After two refusals Android no longer asks, so open the app's own settings page.
+                            if (micRefused && (ctx as? Activity)?.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) != true) {
+                                ctx.startActivity(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
+                            } else {
+                                micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
                         },
-                        onAppInfo = {
-                            ctx.startActivity(
-                                Intent(
-                                    AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                    Uri.parse("package:${ctx.packageName}"),
-                                ),
-                            )
+                        onOverlay = ::openOverlaySettings,
+                        onA11y = { ctx.startActivity(Intent(AndroidSettings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                        onDone = {
+                            justSetUp = true
+                            vm.finishOnboarding()
                         },
-                        onA11y = {
-                            ctx.startActivity(Intent(AndroidSettings.ACTION_ACCESSIBILITY_SETTINGS))
-                        },
-                        onStyleGroups = vm::saveStyleGroups,
-                        onDone = { vm.finishOnboarding() },
-                        micGranted = micOk,
-                        overlayGranted = overlayOk,
-                        a11yGranted = a11yOk,
-                        styleMessaging = state.settings.styleToneMessaging,
-                        styleEmail = state.settings.styleToneEmail,
-                        styleWork = state.settings.styleToneWork,
-                        styleSocial = state.settings.styleToneSocial,
                     )
                 }
                 else -> {

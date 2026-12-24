@@ -185,8 +185,6 @@
     <string name="auth_mic_title">Mikrofon</string>
     <string name="auth_mic_body">Satu-satunya izin yang diperlukan MaxSpeech untuk mendikte di dalam aplikasi. Audio tidak pernah disimpan di server kami.</string>
     <string name="auth_continue">Lanjutkan</string>
-    <string name="auth_proceed">Berikutnya</string>
-    <string name="auth_granted">Mikrofon sudah aktif.</string>
     <string name="auth_open_hint">Ketuk Lanjutkan, lalu izinkan mikrofon.</string>
     <string name="auth_err_empty">Masukkan email dan sandi Anda.</string>
     <string name="auth_err_sign_in">Gagal masuk. Coba lagi.</string>
@@ -443,4 +441,24 @@
     <string name="logout_title">Keluar dari MaxSpeech?</string>
     <string name="remove_title">Hapus “%1$s”?</string>
     <string name="cant_undo">Tindakan ini tidak bisa dibatalkan.</string>
+    <string name="onb_language_title">Apakah ini bahasa Anda?</string>
+    <string name="onb_language_body">Pertahankan atau pilih bahasa lain. Anda bisa mengubahnya kapan saja di Setelan.</string>
+    <string name="onb_step">Langkah %1$s dari %2$s</string>
+    <string name="onb_speech_body">Teks paling akurat jika hanya satu bahasa yang dipilih.</string>
+    <string name="onb_later">Anda bisa mengubahnya kapan saja di Setelan.</string>
+    <string name="onb_mic_test">Katakan sesuatu. Batang akan bergerak saat MaxSpeech mendengar Anda.</string>
+    <string name="onb_mic_ok">MaxSpeech mendengar Anda.</string>
+    <string name="onb_you_say">Anda berkata</string>
+    <string name="onb_you_get">Hasilnya</string>
+    <string name="onb_sample">em jadi menurut saya kita sebaiknya eh bertemu hari selasa bukan maaf rabu jam enam</string>
+    <string name="onb_sample_light">Jadi, menurut saya kita sebaiknya bertemu hari Rabu jam enam.</string>
+    <string name="onb_sample_medium">Menurut saya kita sebaiknya bertemu hari Rabu jam enam.</string>
+    <string name="onb_sample_high">Saya usul kita bertemu hari Rabu jam enam.</string>
+    <string name="onb_button_body">Mikrofon kecil muncul saat Anda mengetuk kolom teks di aplikasi apa pun. Untuk itu, Android meminta Anda mengizinkan dua hal.</string>
+    <string name="onb_try_title">Cobalah</string>
+    <string name="onb_try_body">Ketuk mikrofon, baca kalimat ini dengan suara keras, lalu ketuk lagi.</string>
+    <string name="onb_try_good">Itu saja. Cara kerjanya sama di setiap aplikasi.</string>
+    <string name="onb_done_body">Tiga hal untuk dicoba berikutnya:</string>
+    <string name="onb_done_title">Anda siap</string>
+    <string name="onb_finish">Mulai mendikte</string>
 </resources>
