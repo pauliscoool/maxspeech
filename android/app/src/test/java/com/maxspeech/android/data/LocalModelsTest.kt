@@ -10,6 +10,7 @@ class LocalModelsTest {
         assertEquals(LocalModels.ALL.size, LocalModels.ALL.map { it.name }.toSet().size)
         for (f in LocalModels.ALL) {
             assertTrue(f.url, f.url.startsWith("https://huggingface.co/") && f.url.endsWith(f.name))
+            assertTrue("pin a commit, not main: ${f.url}", Regex("/resolve/[0-9a-f]{40}/").containsMatchIn(f.url))
             assertTrue(f.bytes > 0)
             f.sha256?.let { assertEquals(64, it.length) }
         }

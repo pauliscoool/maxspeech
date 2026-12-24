@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,7 +28,9 @@ object LocalModels {
 
     private const val HF = "https://huggingface.co"
 
-    private const val PARAKEET = "$HF/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main"
+    /** Pinned commit, never `main`: the owner replaced the encoder there twice and every download then failed its size check. */
+    private const val REV = "ed5d745623472f97cfc2e6c2916ee248798fc5a8"
+    private const val PARAKEET = "$HF/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/$REV"
 
     /**
      * NVIDIA Parakeet TDT 0.6B v3 (int8, sherpa-onnx): English + 24 European languages.
@@ -71,6 +74,8 @@ object LocalModels {
 
     fun dir(ctx: Context) = File(ctx.filesDir, "models")
     fun fileOf(ctx: Context, f: ModelFile) = File(dir(ctx), f.name)
+    /** Named after the pinned commit, so a half download of another version is never resumed. */
+    private fun partOf(ctx: Context, f: ModelFile) = File(dir(ctx), "${f.name}.${REV.take(8)}.part")
     private fun complete(ctx: Context, f: ModelFile) = fileOf(ctx, f).length() == f.bytes
 
     fun speechInstalled(ctx: Context) = SPEECH.all { complete(ctx, it) }
@@ -83,7 +88,8 @@ object LocalModels {
     fun download(ctx: Context, scope: CoroutineScope, wifiOnly: Boolean) {
         if (job?.isActive == true) return
         val app = ctx.applicationContext
-        if (wifiOnly && app.getSystemService(android.net.ConnectivityManager::class.java).isActiveNetworkMetered) {
+        val net = app.getSystemService(android.net.ConnectivityManager::class.java)
+        if (wifiOnly && net.isActiveNetworkMetered) {
             _state.value = _state.value.copy(error = AppLocale.text(R.string.fast_need_wifi))
             return
         }
@@ -91,8 +97,26 @@ object LocalModels {
         job = scope.launch(Dispatchers.IO) {
             val error = try {
                 dir(app).mkdirs()
+                val parts = ALL.map { partOf(app, it) }
+                dir(app).listFiles { f -> f.name.endsWith(".part") && f !in parts }?.forEach { it.delete() }
                 var done = ALL.filter { complete(app, it) }.sumOf { it.bytes }
-                for (f in ALL.filterNot { complete(app, it) }) done = downloadFile(app, f, done)
+                for (f in ALL.filterNot { complete(app, it) }) {
+                    var tries = 0
+                    while (true) {
+                        val before = partOf(app, f).length()
+                        try {
+                            done = downloadFile(app, f, done)
+                            break
+                        } catch (e: IOException) {
+                            // Only a dropped connection leaves a partial file worth resuming. Progress earns fresh tries.
+                            if (partOf(app, f).length() > before) tries = 0
+                            if (++tries > 4 || partOf(app, f).length() !in 1 until f.bytes) throw e
+                            Log.w("LocalModels", "connection dropped, resuming (try $tries)", e)
+                            delay(3_000L * tries)
+                            if (wifiOnly && net.activeNetwork != null && net.isActiveNetworkMetered) throw e
+                        }
+                    }
+                }
                 null
             } catch (e: kotlinx.coroutines.CancellationException) {
                 AppLocale.text(R.string.fast_cancelled)
@@ -118,7 +142,7 @@ object LocalModels {
     }
 
     private suspend fun downloadFile(ctx: Context, f: ModelFile, doneBefore: Long): Long {
-        val part = File(dir(ctx), "${f.name}.part")
+        val part = partOf(ctx, f)
         if (part.length() > f.bytes) part.delete()
         // Resume: hash what is already on disk, then ask for the rest.
         val digest = MessageDigest.getInstance("SHA-256")
@@ -134,7 +158,8 @@ object LocalModels {
         }
         val req = Request.Builder().url(f.url).apply { if (have > 0) header("Range", "bytes=$have-") }.build()
         var done = doneBefore
-        http.newCall(req).execute().use { resp ->
+        // A finished file that was never renamed has nothing left to ask for (the server answers 416).
+        if (have == f.bytes) done += have else http.newCall(req).execute().use { resp ->
             if (have > 0 && resp.code == 200) {
                 // Server ignored the range: start this file over.
                 digest.reset()
