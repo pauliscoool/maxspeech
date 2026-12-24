@@ -64,6 +64,10 @@ private const val MIN_PCM_BYTES = 16_000 * 2 / 4
 /** How long after release the whole-clip transcript may take before streaming finals win. */
 private const val BATCH_RACE_MS = 900L
 private const val BATCH_RACE_COMPLETE_MS = 0L
+/** Several languages: the live text is mixed mode's guess, so wait for the per-language models (0.2-0.6 s, 1.5 s for a 30 s take). */
+private const val BATCH_RACE_MULTI_MS = 1_800L
+private const val BATCH_RACE_MULTI_MS_PER_SEC = 40L
+private const val BATCH_RACE_MULTI_MAX_MS = 4_000L
 /** "Okay", "Thanks so much" — not worth a round trip. */
 private const val AI_MIN_WORDS = 3
 private const val SILENT_MIC_CHECK_MS = 2_500L
@@ -564,8 +568,13 @@ class DictationController(
                 ?.trim()
                 .orEmpty()
         }
-        // Measured on-device: a complete stream matches the whole-clip text, so don't wait on it.
-        val raceMs = if (streamComplete) BATCH_RACE_COMPLETE_MS else BATCH_RACE_MS
+        // Measured on-device: a complete one-language stream matches the whole-clip text, so don't wait on it.
+        val raceMs = when {
+            sessionLang == "multi" ->
+                (BATCH_RACE_MULTI_MS + pcmAll.size / 32_000L * BATCH_RACE_MULTI_MS_PER_SEC).coerceAtMost(BATCH_RACE_MULTI_MAX_MS)
+            streamComplete -> BATCH_RACE_COMPLETE_MS
+            else -> BATCH_RACE_MS
+        }
         val raceBudget = (releasedAt + raceMs - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
         val raced = batchRace?.let { race -> withTimeoutOrNull(raceBudget) { race.await() } }
         batchRace?.cancel()

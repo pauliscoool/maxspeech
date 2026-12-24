@@ -122,6 +122,12 @@ object SttLanguages {
         else -> setOf(Character.UnicodeScript.LATIN)
     }
 
+    /** The word has a letter from an alphabet none of the picked languages use. */
+    fun strayScript(word: String, picked: List<String>): Boolean {
+        val allowed = picked.flatMap { scriptOf(it) }.toSet() + Character.UnicodeScript.LATIN
+        return word.any { Character.isLetter(it) && Character.UnicodeScript.of(it.code) !in allowed + Character.UnicodeScript.COMMON }
+    }
+
     /**
      * True when `multi` came back mostly in a script none of the picked languages use, e.g. quiet
      * English typed as Persian. language_hint only biases detection, so this is the hard stop.

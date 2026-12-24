@@ -7,7 +7,10 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -23,6 +26,7 @@ import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString.Companion.toByteString
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** [startMs] is the segment's start in the stream, used to drop re-sent finals. */
@@ -111,6 +115,7 @@ class DeepgramClient {
      * Transcribe the saved 16 kHz mono PCM in one request, retrying flaky-network failures
      * within [BATCH_BUDGET_MS]. Returns "" when the service heard no speech; throws
      * [IOException] when it could not be reached so callers can keep the audio for a retry.
+     * Several picked languages are heard by mixed mode and by each language's own model; see [TakePicker].
      */
     suspend fun transcribeBatch(
         pcm: ByteArray,
@@ -118,9 +123,29 @@ class DeepgramClient {
         language: String,
         hints: List<String>,
         keyterms: List<String>,
-    ): String = withContext(Dispatchers.IO) {
+    ): String = coroutineScope {
+        if (language != "multi" || hints.size < 2) return@coroutineScope batchTake(pcm, keys, language, hints, keyterms).text
+        val own = hints.take(TakePicker.MAX_MODELS).map { lang ->
+            async {
+                // Short budget: these only improve the text, so a slow one must not hold it up.
+                lang to runCatching { batchTake(pcm, keys, lang, emptyList(), keyterms, OWN_MODEL_BUDGET_MS) }.getOrDefault(Take("", emptyList()))
+            }
+        }
+        val mixed = batchTake(pcm, keys, language, hints, keyterms)
+        TakePicker.pick(mixed, own.awaitAll().toMap(), hints).text
+    }
+
+    private suspend fun batchTake(
+        pcm: ByteArray,
+        keys: List<String>,
+        language: String,
+        hints: List<String>,
+        keyterms: List<String>,
+        budgetMs: Long = BATCH_BUDGET_MS,
+    ): Take = withContext(Dispatchers.IO) {
+        val nothing = Take("", emptyList())
         val key = keys.firstOrNull().orEmpty()
-        if (key.isBlank() || pcm.isEmpty()) return@withContext ""
+        if (key.isBlank() || pcm.isEmpty()) return@withContext nothing
         val sb = StringBuilder(
             "https://api.deepgram.com/v1/listen?model=nova-3&${languageQuery(language, hints)}&punctuate=true&smart_format=true&numerals=false&encoding=linear16&sample_rate=16000&channels=1",
         )
@@ -132,7 +157,7 @@ class DeepgramClient {
         var lastError: Exception = IOException("No connection")
         var attempt = 0
         while (attempt < BATCH_ATTEMPTS) {
-            val remaining = BATCH_BUDGET_MS - (SystemClock.elapsedRealtime() - startedAt)
+            val remaining = budgetMs - (SystemClock.elapsedRealtime() - startedAt)
             if (remaining < 4_000L) break
             val req = Request.Builder()
                 .url(url)
@@ -150,9 +175,10 @@ class DeepgramClient {
                     val body = resp.body?.string().orEmpty()
                     if (resp.isSuccessful) {
                         return@withContext runCatching {
-                            JSONObject(body).getJSONObject("results").getJSONArray("channels").getJSONObject(0)
-                                .getJSONArray("alternatives").getJSONObject(0).optString("transcript").trim()
-                        }.getOrDefault("")
+                            val alt = JSONObject(body).getJSONObject("results").getJSONArray("channels").getJSONObject(0)
+                                .getJSONArray("alternatives").getJSONObject(0)
+                            Take(alt.optString("transcript").trim(), parseWords(alt.optJSONArray("words")))
+                        }.getOrDefault(nothing)
                     }
                     val retryable = resp.code == 408 || resp.code == 429 || resp.code >= 500
                     if (!retryable) throw IllegalStateException("Speech service rejected the audio (${resp.code})")
@@ -165,6 +191,11 @@ class DeepgramClient {
             if (attempt < BATCH_ATTEMPTS) delay(1_000L * attempt)
         }
         throw lastError
+    }
+
+    private fun parseWords(words: JSONArray?): List<HeardWord> = (0 until (words?.length() ?: 0)).map { i ->
+        val w = words!!.getJSONObject(i)
+        HeardWord(w.optString("word"), w.optDouble("confidence", 0.0), w.optDouble("start", 0.0), w.optDouble("end", 0.0), w.optString("language"))
     }
 
     /** True once the socket is open; false on failure or timeout. Never throws: recording must not depend on it. */
@@ -309,5 +340,6 @@ class DeepgramClient {
         private const val FLUSH_WAIT_SLOW_MS = 4_000L
         private const val BATCH_ATTEMPTS = 3
         private const val BATCH_BUDGET_MS = 45_000L
+        private const val OWN_MODEL_BUDGET_MS = 8_000L
     }
 }

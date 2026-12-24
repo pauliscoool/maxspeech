@@ -60,3 +60,12 @@ CurseForge
 Covenant Core
 # Product — ASR hears "Tailscale" as "tail scale" / "tale scale".
 Tailscale
+Coolify
+sub agent
+# Slang ASR otherwise turns into everyday words ("bald knowledge", "mad riz"). Tested against
+# near-homophones ("He is bald", "Fall is my favorite season"): no false hits.
+ball knowledge
+rizz
+goated
+glazing
+crash out
