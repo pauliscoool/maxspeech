@@ -185,8 +185,6 @@
     <string name="auth_mic_title">Mikrofon</string>
     <string name="auth_mic_body">Jedyne uprawnienie, którego MaxSpeech potrzebuje do dyktowania w aplikacji. Dźwięk nigdy nie jest przechowywany na naszych serwerach.</string>
     <string name="auth_continue">Kontynuuj</string>
-    <string name="auth_proceed">Dalej</string>
-    <string name="auth_granted">Mikrofon jest włączony.</string>
     <string name="auth_open_hint">Dotknij Kontynuuj, a potem zezwól na użycie mikrofonu.</string>
     <string name="auth_err_empty">Wpisz e-mail i hasło.</string>
     <string name="auth_err_sign_in">Logowanie nie powiodło się. Spróbuj ponownie.</string>
@@ -443,4 +441,24 @@
     <string name="logout_title">Wylogować się z MaxSpeech?</string>
     <string name="remove_title">Usunąć „%1$s”?</string>
     <string name="cant_undo">Tej operacji nie można cofnąć.</string>
+    <string name="onb_language_title">Czy to Twój język?</string>
+    <string name="onb_language_body">Zostaw go albo wybierz inny. Możesz to zmienić w każdej chwili w Ustawieniach.</string>
+    <string name="onb_step">Krok %1$s z %2$s</string>
+    <string name="onb_speech_body">Tekst jest najdokładniejszy, gdy wybierzesz tylko jeden język.</string>
+    <string name="onb_later">Możesz to zmienić w każdej chwili w Ustawieniach.</string>
+    <string name="onb_mic_test">Powiedz coś. Paski ruszają się, gdy MaxSpeech Cię słyszy.</string>
+    <string name="onb_mic_ok">MaxSpeech Cię słyszy.</string>
+    <string name="onb_you_say">Mówisz</string>
+    <string name="onb_you_get">Otrzymujesz</string>
+    <string name="onb_sample">yyy no myślę że powinniśmy eee spotkać się we wtorek nie przepraszam w środę o szóstej</string>
+    <string name="onb_sample_light">No, myślę, że powinniśmy spotkać się w środę o szóstej.</string>
+    <string name="onb_sample_medium">Myślę, że powinniśmy spotkać się w środę o szóstej.</string>
+    <string name="onb_sample_high">Proponuję, żebyśmy spotkali się w środę o szóstej.</string>
+    <string name="onb_button_body">Mały mikrofon pojawia się, gdy dotkniesz pola tekstowego w dowolnej aplikacji. Android poprosi Cię o zgodę na dwie rzeczy.</string>
+    <string name="onb_try_title">Wypróbuj</string>
+    <string name="onb_try_body">Dotknij mikrofonu, przeczytaj to zdanie na głos i dotknij jeszcze raz.</string>
+    <string name="onb_try_good">To wszystko. Tak samo działa w każdej aplikacji.</string>
+    <string name="onb_done_body">Trzy rzeczy, które warto teraz wypróbować:</string>
+    <string name="onb_done_title">Wszystko gotowe</string>
+    <string name="onb_finish">Zacznij dyktować</string>
 </resources>

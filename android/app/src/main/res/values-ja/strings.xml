@@ -185,8 +185,6 @@
     <string name="auth_mic_title">マイク</string>
     <string name="auth_mic_body">アプリ内の音声入力に必要な権限はこれだけです。音声が当社のサーバーに保存されることはありません。</string>
     <string name="auth_continue">続ける</string>
-    <string name="auth_proceed">次へ</string>
-    <string name="auth_granted">マイクはオンです。</string>
     <string name="auth_open_hint">「続ける」をタップして、マイクを許可してください。</string>
     <string name="auth_err_empty">メールアドレスとパスワードを入力してください。</string>
     <string name="auth_err_sign_in">ログインできませんでした。もう一度お試しください。</string>
@@ -443,4 +441,24 @@
     <string name="logout_title">MaxSpeech からログアウトしますか？</string>
     <string name="remove_title">「%1$s」を削除しますか？</string>
     <string name="cant_undo">この操作は元に戻せません。</string>
+    <string name="onb_language_title">この言語でよろしいですか？</string>
+    <string name="onb_language_body">このまま使うか、別の言語を選んでください。設定からいつでも変更できます。</string>
+    <string name="onb_step">ステップ %1$s / %2$s</string>
+    <string name="onb_speech_body">言語を1つだけにすると、最も正確に文字になります。</string>
+    <string name="onb_later">設定からいつでも変更できます。</string>
+    <string name="onb_mic_test">何か話してください。声が届くとバーが動きます。</string>
+    <string name="onb_mic_ok">声が届いています。</string>
+    <string name="onb_you_say">話した言葉</string>
+    <string name="onb_you_get">入力される文</string>
+    <string name="onb_sample">えっと火曜日にあの会ったほうがいいと思うんだけどあごめん水曜日の六時に</string>
+    <string name="onb_sample_light">えっと、水曜日の六時に会ったほうがいいと思うんだけど。</string>
+    <string name="onb_sample_medium">水曜日の六時に会ったほうがいいと思うんだけど。</string>
+    <string name="onb_sample_high">水曜日の六時に会うのがいいと思います。</string>
+    <string name="onb_button_body">どのアプリでも、入力欄をタップすると小さなマイクが表示されます。そのために、Android で2つの許可が必要です。</string>
+    <string name="onb_try_title">試してみましょう</string>
+    <string name="onb_try_body">マイクをタップし、この文を声に出して読んで、もう一度タップしてください。</string>
+    <string name="onb_try_good">これだけです。どのアプリでも同じように使えます。</string>
+    <string name="onb_done_body">次に試したい3つのこと：</string>
+    <string name="onb_done_title">準備ができました</string>
+    <string name="onb_finish">音声入力を始める</string>
 </resources>

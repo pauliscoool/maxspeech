@@ -185,8 +185,6 @@
     <string name="auth_mic_title">Microfono</string>
     <string name="auth_mic_body">L’unica autorizzazione di cui MaxSpeech ha bisogno per dettare nell’app. L’audio non viene mai conservato sui nostri server.</string>
     <string name="auth_continue">Continua</string>
-    <string name="auth_proceed">Avanti</string>
-    <string name="auth_granted">Il microfono è attivo.</string>
     <string name="auth_open_hint">Tocca Continua, poi consenti l’uso del microfono.</string>
     <string name="auth_err_empty">Inserisci email e password.</string>
     <string name="auth_err_sign_in">Accesso non riuscito. Riprova.</string>
@@ -443,4 +441,24 @@
     <string name="logout_title">Uscire da MaxSpeech?</string>
     <string name="remove_title">Rimuovere “%1$s”?</string>
     <string name="cant_undo">L’operazione non può essere annullata.</string>
+    <string name="onb_language_title">È la lingua giusta?</string>
+    <string name="onb_language_body">Tienila o scegline un’altra. Puoi cambiarla quando vuoi nelle Impostazioni.</string>
+    <string name="onb_step">Passaggio %1$s di %2$s</string>
+    <string name="onb_speech_body">Il testo è più preciso con una sola lingua.</string>
+    <string name="onb_later">Puoi cambiarlo quando vuoi nelle Impostazioni.</string>
+    <string name="onb_mic_test">Di’ qualcosa. Le barre si muovono quando MaxSpeech ti sente.</string>
+    <string name="onb_mic_ok">MaxSpeech ti sente.</string>
+    <string name="onb_you_say">Tu dici</string>
+    <string name="onb_you_get">Ottieni</string>
+    <string name="onb_sample">ehm allora penso che dovremmo eh vederci martedì no scusa mercoledì alle sei</string>
+    <string name="onb_sample_light">Allora, penso che dovremmo vederci mercoledì alle sei.</string>
+    <string name="onb_sample_medium">Penso che dovremmo vederci mercoledì alle sei.</string>
+    <string name="onb_sample_high">Propongo di vederci mercoledì alle sei.</string>
+    <string name="onb_button_body">Un piccolo microfono appare quando tocchi un campo di testo in qualsiasi app. Per questo Android ti chiede di consentire due cose.</string>
+    <string name="onb_try_title">Provalo</string>
+    <string name="onb_try_body">Tocca il microfono, leggi questa frase ad alta voce e tocca di nuovo.</string>
+    <string name="onb_try_good">Tutto qui. Funziona così in ogni app.</string>
+    <string name="onb_done_body">Tre cose da provare ora:</string>
+    <string name="onb_done_title">Tutto pronto</string>
+    <string name="onb_finish">Inizia a dettare</string>
 </resources>

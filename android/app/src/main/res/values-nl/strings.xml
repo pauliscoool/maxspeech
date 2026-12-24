@@ -185,8 +185,6 @@
     <string name="auth_mic_title">Microfoon</string>
     <string name="auth_mic_body">De enige machtiging die MaxSpeech nodig heeft om in de app te dicteren. Audio wordt nooit op onze servers bewaard.</string>
     <string name="auth_continue">Doorgaan</string>
-    <string name="auth_proceed">Verder</string>
-    <string name="auth_granted">De microfoon staat aan.</string>
     <string name="auth_open_hint">Tik op Doorgaan en sta de microfoon toe.</string>
     <string name="auth_err_empty">Vul je e-mail en wachtwoord in.</string>
     <string name="auth_err_sign_in">Inloggen is mislukt. Probeer het opnieuw.</string>
@@ -443,4 +441,24 @@
     <string name="logout_title">Uitloggen bij MaxSpeech?</string>
     <string name="remove_title">‘%1$s’ verwijderen?</string>
     <string name="cant_undo">Dit kan niet ongedaan worden gemaakt.</string>
+    <string name="onb_language_title">Is dit jouw taal?</string>
+    <string name="onb_language_body">Houd deze taal of kies een andere. Je kunt dit altijd wijzigen in Instellingen.</string>
+    <string name="onb_step">Stap %1$s van %2$s</string>
+    <string name="onb_speech_body">De tekst is het nauwkeurigst met maar één taal.</string>
+    <string name="onb_later">Je kunt dit altijd wijzigen in Instellingen.</string>
+    <string name="onb_mic_test">Zeg iets. De balkjes bewegen als MaxSpeech je hoort.</string>
+    <string name="onb_mic_ok">MaxSpeech hoort je.</string>
+    <string name="onb_you_say">Jij zegt</string>
+    <string name="onb_you_get">Jij krijgt</string>
+    <string name="onb_sample">uh dus ik denk dat we eh dinsdag nee sorry woensdag om zes uur moeten afspreken</string>
+    <string name="onb_sample_light">Dus ik denk dat we woensdag om zes uur moeten afspreken.</string>
+    <string name="onb_sample_medium">Ik denk dat we woensdag om zes uur moeten afspreken.</string>
+    <string name="onb_sample_high">Ik stel voor dat we woensdag om zes uur afspreken.</string>
+    <string name="onb_button_body">Er verschijnt een kleine microfoon als je in een app op een tekstveld tikt. Daarvoor vraagt Android je twee dingen toe te staan.</string>
+    <string name="onb_try_title">Probeer het</string>
+    <string name="onb_try_body">Tik op de microfoon, lees deze zin hardop voor en tik nog een keer.</string>
+    <string name="onb_try_good">Dat is alles. Zo werkt het in elke app.</string>
+    <string name="onb_done_body">Drie dingen om nu te proberen:</string>
+    <string name="onb_done_title">Je bent klaar</string>
+    <string name="onb_finish">Begin met dicteren</string>
 </resources>

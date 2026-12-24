@@ -185,8 +185,6 @@
     <string name="auth_mic_title">Мікрофон</string>
     <string name="auth_mic_body">Єдиний дозвіл, який потрібен MaxSpeech для диктування в додатку. Аудіо ніколи не зберігається на наших серверах.</string>
     <string name="auth_continue">Продовжити</string>
-    <string name="auth_proceed">Далі</string>
-    <string name="auth_granted">Мікрофон увімкнено.</string>
     <string name="auth_open_hint">Натисніть «Продовжити» і дозвольте доступ до мікрофона.</string>
     <string name="auth_err_empty">Введіть пошту й пароль.</string>
     <string name="auth_err_sign_in">Не вдалося увійти. Спробуйте ще раз.</string>
@@ -443,4 +441,24 @@
     <string name="logout_title">Вийти з MaxSpeech?</string>
     <string name="remove_title">Вилучити «%1$s»?</string>
     <string name="cant_undo">Цю дію не можна скасувати.</string>
+    <string name="onb_language_title">Це ваша мова?</string>
+    <string name="onb_language_body">Залиште її або виберіть іншу. Мову завжди можна змінити в налаштуваннях.</string>
+    <string name="onb_step">Крок %1$s з %2$s</string>
+    <string name="onb_speech_body">Текст найточніший, коли вибрано лише одну мову.</string>
+    <string name="onb_later">Це завжди можна змінити в налаштуваннях.</string>
+    <string name="onb_mic_test">Скажіть щось. Смужки рухаються, коли MaxSpeech вас чує.</string>
+    <string name="onb_mic_ok">MaxSpeech вас чує.</string>
+    <string name="onb_you_say">Ви кажете</string>
+    <string name="onb_you_get">Ви отримуєте</string>
+    <string name="onb_sample">ем ну я думаю нам треба е зустрітися у вівторок ні вибач у середу о шостій</string>
+    <string name="onb_sample_light">Ну, я думаю, нам треба зустрітися в середу о шостій.</string>
+    <string name="onb_sample_medium">Я думаю, нам треба зустрітися в середу о шостій.</string>
+    <string name="onb_sample_high">Пропоную зустрітися в середу о шостій.</string>
+    <string name="onb_button_body">Невеликий мікрофон з’являється, коли ви торкаєтеся текстового поля в будь-якому додатку. Для цього Android попросить дозволити дві речі.</string>
+    <string name="onb_try_title">Спробуйте</string>
+    <string name="onb_try_body">Натисніть на мікрофон, прочитайте це речення вголос і натисніть ще раз.</string>
+    <string name="onb_try_good">Ось і все. Так це працює в кожному додатку.</string>
+    <string name="onb_done_body">Що спробувати далі:</string>
+    <string name="onb_done_title">Усе готово</string>
+    <string name="onb_finish">Почати диктувати</string>
 </resources>

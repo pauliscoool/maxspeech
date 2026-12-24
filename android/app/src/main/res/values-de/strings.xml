@@ -185,8 +185,6 @@
     <string name="auth_mic_title">Mikrofon</string>
     <string name="auth_mic_body">Die einzige Berechtigung, die MaxSpeech zum Diktieren in der App braucht. Audio wird nie auf unseren Servern gespeichert.</string>
     <string name="auth_continue">Weiter</string>
-    <string name="auth_proceed">Fortfahren</string>
-    <string name="auth_granted">Das Mikrofon ist eingeschaltet.</string>
     <string name="auth_open_hint">Tippe auf Weiter und erlaube dann das Mikrofon.</string>
     <string name="auth_err_empty">Gib deine E-Mail und dein Passwort ein.</string>
     <string name="auth_err_sign_in">Anmeldung fehlgeschlagen. Versuch es noch einmal.</string>
@@ -443,4 +441,24 @@
     <string name="logout_title">Von MaxSpeech abmelden?</string>
     <string name="remove_title">„%1$s“ entfernen?</string>
     <string name="cant_undo">Das lässt sich nicht rückgängig machen.</string>
+    <string name="onb_language_title">Ist das deine Sprache?</string>
+    <string name="onb_language_body">Behalte sie oder wähle eine andere. Du kannst sie jederzeit in den Einstellungen ändern.</string>
+    <string name="onb_step">Schritt %1$s von %2$s</string>
+    <string name="onb_speech_body">Mit nur einer Sprache wird der Text am genauesten.</string>
+    <string name="onb_later">Du kannst das jederzeit in den Einstellungen ändern.</string>
+    <string name="onb_mic_test">Sag etwas. Die Balken bewegen sich, wenn MaxSpeech dich hört.</string>
+    <string name="onb_mic_ok">MaxSpeech hört dich.</string>
+    <string name="onb_you_say">Du sagst</string>
+    <string name="onb_you_get">Du bekommst</string>
+    <string name="onb_sample">ähm also ich denke wir sollten uns äh am dienstag nein sorry am mittwoch um sechs treffen</string>
+    <string name="onb_sample_light">Also ich denke, wir sollten uns am Mittwoch um sechs treffen.</string>
+    <string name="onb_sample_medium">Ich denke, wir sollten uns am Mittwoch um sechs treffen.</string>
+    <string name="onb_sample_high">Ich schlage vor, dass wir uns am Mittwoch um sechs treffen.</string>
+    <string name="onb_button_body">Ein kleines Mikrofon erscheint, wenn du in einer App auf ein Textfeld tippst. Dafür musst du in Android zwei Dinge erlauben.</string>
+    <string name="onb_try_title">Probier es aus</string>
+    <string name="onb_try_body">Tippe auf das Mikrofon, lies diesen Satz laut vor und tippe noch einmal.</string>
+    <string name="onb_try_good">Das war’s. So funktioniert es in jeder App.</string>
+    <string name="onb_done_body">Drei Dinge zum Ausprobieren:</string>
+    <string name="onb_done_title">Alles bereit</string>
+    <string name="onb_finish">Jetzt diktieren</string>
 </resources>
