@@ -51,6 +51,9 @@ export default function Onboarding({ signedIn }: { signedIn: boolean }) {
     if (step !== "welcome" && step !== "account" && step !== "try") heading.current?.focus();
   }, [step]);
 
+  // The picked language moves to the top of the list; follow it.
+  useEffect(() => heading.current?.scrollTo(0, 0), [shown]);
+
   function pickLanguage(code: string) {
     languageTouched.current = true;
     void s?.set("ui_language", code);
