@@ -76,6 +76,12 @@ low-key => lowkey
 loki => lowkey
 high key => highkey
 high-key => highkey
+bald knowledge => ball knowledge
+gall knowledge => ball knowledge
+fall knowledge => ball knowledge
+balmolage => ball knowledge
+balmoulage => ball knowledge
+mad riz => mad rizz
 # "no wait" misheard; only the punctuated form, so "no weight limit" is untouched
 no weight. => no wait.
 no weight, => no wait,
