@@ -3,12 +3,15 @@ use std::path::Path;
 use std::time::Duration;
 
 use crate::secrets;
+use crate::stt::pick::{self, HeardWord};
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct TranscriptionResult {
     pub text: String,
     pub speakers: Vec<SpeakerSegment>,
     pub duration_secs: f64,
+    #[serde(skip)]
+    pub words: Vec<HeardWord>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -18,6 +21,8 @@ pub struct SpeakerSegment {
 }
 
 const BATCH_ATTEMPTS: u32 = 2;
+/// Per-language models only improve the text, so a slow one must not hold it up.
+const OWN_MODEL_WAIT: Duration = Duration::from_secs(8);
 
 /// Per-request deadline: a fixed floor plus time to upload the WAV on a slow link.
 pub fn request_timeout(bytes: usize) -> Duration {
@@ -71,6 +76,30 @@ pub async fn transcribe_with_language(
     transcribe_with_language_and_keyterms(file_path, language, &[], &[]).await
 }
 
+/// Transcribe one dictation. Several picked languages are heard by mixed mode and by each
+/// language's own model; [`pick::pick`] decides which text to use.
+pub async fn transcribe_take(
+    wav: &[u8],
+    language: &str,
+    language_hints: &[String],
+    keyterms: &[String],
+) -> Result<TranscriptionResult, Box<dyn std::error::Error + Send + Sync>> {
+    let mixed = transcribe_bytes(wav, "audio/wav", language, language_hints, keyterms);
+    if language != "multi" || language_hints.len() < 2 {
+        return mixed.await;
+    }
+    let own = futures_util::future::join_all(language_hints.iter().take(pick::MAX_MODELS).map(|lang| async move {
+        let call = transcribe_bytes(wav, "audio/wav", lang, &[], keyterms);
+        tokio::time::timeout(OWN_MODEL_WAIT, call).await.ok()?.ok()
+    }));
+    let (mixed, own) = tokio::join!(mixed, own);
+    let mixed = mixed?;
+    let mut own: Vec<Option<TranscriptionResult>> = own;
+    let words: Vec<&[HeardWord]> = own.iter().map(|r| r.as_ref().map_or(&[][..], |r| &r.words)).collect();
+    let chosen = pick::pick(&mixed.words, &words, language_hints);
+    Ok(chosen.and_then(|i| own[i].take()).unwrap_or(mixed))
+}
+
 pub async fn transcribe_with_language_and_keyterms(
     file_path: &str,
     language: &str,
@@ -92,7 +121,16 @@ pub async fn transcribe_with_language_and_keyterms(
         "mp4" | "mkv" | "webm" => "video/mp4",
         _ => "audio/wav",
     };
+    transcribe_bytes(&data, mime, language, language_hints, keyterms).await
+}
 
+async fn transcribe_bytes(
+    data: &[u8],
+    mime: &str,
+    language: &str,
+    language_hints: &[String],
+    keyterms: &[String],
+) -> Result<TranscriptionResult, Box<dyn std::error::Error + Send + Sync>> {
     let lang = if language.trim().is_empty() {
         "en"
     } else {
@@ -119,7 +157,7 @@ pub async fn transcribe_with_language_and_keyterms(
     let mut body: Option<serde_json::Value> = None;
 
     for (i, api_key) in secrets::deepgram_key_candidates().into_iter().enumerate() {
-        let resp = send_with_retry(&client, &url, &api_key, mime, &data).await;
+        let resp = send_with_retry(&client, &url, &api_key, mime, data).await;
 
         match resp {
             Ok(resp) => {
@@ -162,10 +200,18 @@ pub async fn transcribe_with_language_and_keyterms(
 
     // Extract speaker segments if diarization is present
     let mut speakers = Vec::new();
+    let mut heard = Vec::new();
     if let Some(words) = body["results"]["channels"][0]["alternatives"][0]["words"].as_array() {
         let mut current_speaker = String::new();
         let mut current_text = String::new();
         for word in words {
+            heard.push(HeardWord {
+                language: word["language"].as_str().unwrap_or("").to_string(),
+                text: word["word"].as_str().unwrap_or("").to_string(),
+                confidence: word["confidence"].as_f64().unwrap_or(0.0),
+                start: word["start"].as_f64().unwrap_or(0.0),
+                end: word["end"].as_f64().unwrap_or(0.0),
+            });
             let speaker = format!("Speaker {}", word["speaker"].as_i64().unwrap_or(0));
             let w = word["punctuated_word"]
                 .as_str()
@@ -196,6 +242,7 @@ pub async fn transcribe_with_language_and_keyterms(
         text,
         speakers,
         duration_secs,
+        words: heard,
     })
 }
 

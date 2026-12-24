@@ -917,7 +917,8 @@ async fn remake_core(
         let pcm = recording::read_wav_i16(std::path::Path::new(&wav_path)).map_err(|e| e.to_string())?;
         local_stt::transcribe(pcm).await?.trim().to_string()
     } else {
-        stt::batch::transcribe_with_language_and_keyterms(&wav_path, &language, &hints, &keyterms)
+        let wav = std::fs::read(&wav_path).map_err(|_| i18n::t("retry_no_audio"))?;
+        stt::batch::transcribe_take(&wav, &language, &hints, &keyterms)
             .await
             .map_err(|e| {
                 log::warn!("Retranscribe failed: {e}");
@@ -1245,6 +1246,8 @@ fn main() {
             delete_autocorrect_ignore,
         ])
         .setup(|app| {
+            // Versions before 0.5.41 could leave a retry clip here when a retry timed out.
+            let _ = std::fs::remove_file(recording::recordings_dir().join("retry_tmp.wav"));
             let handle = app.handle().clone();
             i18n::apply(&handle);
             pipeline::vocab::purge_learned_junk(&handle.state::<Store>());

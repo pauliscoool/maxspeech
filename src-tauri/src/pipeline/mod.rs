@@ -845,6 +845,21 @@ pub fn start_dictation(app: &tauri::AppHandle) {
             }
         }
 
+        if !local_first && language_for_pipeline == "multi" && !stream_incomplete && !text.is_empty() {
+            // The live text is mixed mode's guess; the picked languages' own models hear it better.
+            let pcm: Vec<i16> = session_pcm_task.lock().map(|g| g.clone()).unwrap_or_default();
+            let retake = recovery::retry_transcribe(&pcm, &language_for_pipeline, &language_hints, &retry_keyterms);
+            match tokio::time::timeout(multi_retake_wait(pcm.len()), retake).await {
+                Ok(Ok(better)) => text = better,
+                Ok(Err(e)) => log::warn!("Per-language pass failed, keeping live text: {e}"),
+                Err(_) => log::warn!("Per-language pass too slow, keeping live text"),
+            }
+            if *app_handle.state::<PipelineState>().discarded_paste.lock().unwrap() == paste_token {
+                clear_session_pcm_if_current(&app_handle, paste_token);
+                return;
+            }
+        }
+
         if !local_first && language_for_pipeline == "multi" && deepgram::off_language(&text, &language_hints) {
             // Multi guessed a language the user never picked: redo it in their main language.
             let primary = language_hints.first().cloned().unwrap_or_else(|| "en".into());
@@ -1145,6 +1160,10 @@ pub fn start_dictation(app: &tauri::AppHandle) {
 }
 
 const PARTIAL_RETRY_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
+/// Several languages picked: longest the paste waits for the per-language models (0.2-0.6 s, 1.5 s for a 30 s take).
+fn multi_retake_wait(samples: usize) -> std::time::Duration {
+    std::time::Duration::from_millis((1_800 + samples as u64 / 16_000 * 40).min(4_000))
+}
 
 /// Backspace-based undo/rewrite is only safe while the cursor is still right after our paste;
 /// after this long the user has likely clicked or typed elsewhere.

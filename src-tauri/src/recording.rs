@@ -1,7 +1,5 @@
 //! Local Remake cache: up to 10 recent dictation WAVs on disk (never a cloud archive).
 
-use std::fs::File;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 pub const MAX_REMAKE_RECORDINGS: usize = 10;
@@ -27,30 +25,31 @@ pub fn write_wav_i16(path: &Path, samples: &[i16], sample_rate: u32) -> std::io:
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let mut f = File::create(path)?;
+    std::fs::write(path, wav_bytes(samples, sample_rate))
+}
+
+/// The same WAV in memory, for uploads that must not leave audio on disk.
+pub fn wav_bytes(samples: &[i16], sample_rate: u32) -> Vec<u8> {
     let data_bytes = samples.len() * 2;
-    let file_size = 36 + data_bytes as u32;
+    let mut out = Vec::with_capacity(44 + data_bytes);
     // RIFF header
-    f.write_all(b"RIFF")?;
-    f.write_all(&file_size.to_le_bytes())?;
-    f.write_all(b"WAVE")?;
+    out.extend_from_slice(b"RIFF");
+    out.extend_from_slice(&(36 + data_bytes as u32).to_le_bytes());
+    out.extend_from_slice(b"WAVE");
     // fmt chunk
-    f.write_all(b"fmt ")?;
-    f.write_all(&16u32.to_le_bytes())?; // PCM chunk size
-    f.write_all(&1u16.to_le_bytes())?; // audio format = PCM
-    f.write_all(&1u16.to_le_bytes())?; // channels
-    f.write_all(&sample_rate.to_le_bytes())?;
-    let byte_rate = sample_rate * 2;
-    f.write_all(&byte_rate.to_le_bytes())?;
-    f.write_all(&2u16.to_le_bytes())?; // block align
-    f.write_all(&16u16.to_le_bytes())?; // bits per sample
+    out.extend_from_slice(b"fmt ");
+    out.extend_from_slice(&16u32.to_le_bytes()); // PCM chunk size
+    out.extend_from_slice(&1u16.to_le_bytes()); // audio format = PCM
+    out.extend_from_slice(&1u16.to_le_bytes()); // channels
+    out.extend_from_slice(&sample_rate.to_le_bytes());
+    out.extend_from_slice(&(sample_rate * 2).to_le_bytes()); // byte rate
+    out.extend_from_slice(&2u16.to_le_bytes()); // block align
+    out.extend_from_slice(&16u16.to_le_bytes()); // bits per sample
     // data chunk
-    f.write_all(b"data")?;
-    f.write_all(&(data_bytes as u32).to_le_bytes())?;
-    for &s in samples {
-        f.write_all(&s.to_le_bytes())?;
-    }
-    Ok(())
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&(data_bytes as u32).to_le_bytes());
+    out.extend(samples.iter().flat_map(|s| s.to_le_bytes()));
+    out
 }
 
 pub fn delete_recording_file(path: &str) {
