@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   AudioLines,
   ChevronLeft,
@@ -16,11 +15,9 @@ import {
   Zap,
 } from "lucide-react";
 import type { PageId } from "../Shell";
-import { scheduleCloudSettingsPush } from "../../lib/cloudSync";
 import { APP_LANGUAGES, t, type TextKey } from "../../lib/i18n";
-import { tierSupportsMultilingual, type PlanStatus } from "../../lib/plan";
-import { defaultHotkey, formatHotkey } from "../../lib/platform";
-import { STT_LANGUAGES, monolingualLanguages, parseSttLanguages, sttLanguageName } from "../../lib/sttLanguages";
+import { formatHotkey } from "../../lib/platform";
+import { STT_LANGUAGES, parseSttLanguages, sttLanguageName } from "../../lib/sttLanguages";
 import type { UpdateInfo } from "../../lib/updater";
 import FastPage from "./settings/FastPage";
 import HotkeyPage from "./settings/HotkeyPage";
@@ -35,23 +32,8 @@ import {
   PrivacyPage,
   SoundPage,
 } from "./settings/pages";
-import { MenuRow, Section, type Settings } from "./settings/parts";
-
-const SAVED_KEYS = [
-  "ui_language",
-  "open_window_on_launch",
-  "show_live_transcript",
-  "ai_enhance",
-  "cleanup_level",
-  "sound_cue",
-  "sound_cue_volume",
-  "sound_cue_follow_system",
-  "trailing_space",
-  "restore_clipboard",
-  "mouse_hotkey",
-  "stt_multilingual",
-  "stt_languages",
-];
+import { MenuRow, Section } from "./settings/parts";
+import { useSettings } from "./settings/useSettings";
 
 type SubPage =
   | "language"
@@ -89,54 +71,13 @@ export default function SettingsPage({ onChanged, onUpdateFound, onNavigate, onE
   onNavigate: (p: PageId) => void;
   onEnterSelectDelete: () => void;
 }) {
-  const [values, setValues] = useState<Record<string, string> | null>(null);
-  const [plan, setPlan] = useState<PlanStatus | null>(null);
-  const [hotkey, setHotkey] = useState(defaultHotkey());
+  const { s, plan, hotkey, setHotkey } = useSettings();
   // `page` stays mounted while its pane slides out; `open` says which way things move.
   const [page, setPage] = useState<SubPage | null>(null);
   const [open, setOpen] = useState(false);
   const closing = useRef<number | undefined>(undefined);
   const menuRef = useRef<HTMLDivElement>(null);
   const backRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    const loadPlan = () => invoke<PlanStatus>("get_plan_status").catch(() => null);
-    void (async () => {
-      const [status, combo, ...saved] = await Promise.all([
-        loadPlan(),
-        invoke<string>("get_hotkey").catch(() => defaultHotkey()),
-        ...SAVED_KEYS.map((key) => invoke<string | null>("get_setting", { key }).catch(() => null)),
-      ]);
-      setPlan(status);
-      setHotkey(combo);
-      const loaded = Object.fromEntries(SAVED_KEYS.map((key, i) => [key, saved[i] ?? ""]));
-      setValues({ ...loaded, ...(await healLanguages(loaded, status)) });
-    })();
-    const onPlan = () => void loadPlan().then((p) => p && setPlan(p));
-    window.addEventListener("maxspeech-plan-changed", onPlan);
-    return () => {
-      window.removeEventListener("maxspeech-plan-changed", onPlan);
-      window.clearTimeout(closing.current);
-    };
-  }, []);
-
-  const set = useCallback(async (key: string, value: string) => {
-    let before = "";
-    setValues((v) => {
-      before = v?.[key] ?? "";
-      return { ...v, [key]: value };
-    });
-    try {
-      await invoke("set_setting", { key, value });
-      scheduleCloudSettingsPush();
-      return true;
-    } catch (e) {
-      console.error("Could not save a setting", key, e);
-      setValues((v) => ({ ...v, [key]: before }));
-      return false;
-    }
-  }, []);
-  const s: Settings = useMemo(() => ({ get: (key) => values?.[key] ?? "", set }), [values, set]);
 
   const back = useCallback(() => {
     setOpen(false);
@@ -165,7 +106,9 @@ export default function SettingsPage({ onChanged, onUpdateFound, onNavigate, onE
     return () => window.removeEventListener("keydown", onKey);
   }, [open, back]);
 
-  if (!values) return null;
+  useEffect(() => () => window.clearTimeout(closing.current), []);
+
+  if (!s) return null;
 
   const row = (id: SubPage, icon: typeof Mic, desc: string) => (
     <MenuRow id={id} icon={icon} title={t(TITLES[id])} desc={desc} onClick={() => show(id)} />
@@ -250,20 +193,4 @@ export default function SettingsPage({ onChanged, onUpdateFound, onNavigate, onE
       ) : null}
     </div>
   );
-}
-
-/** One language unless multilingual is on and the plan has it; English wins so English speech isn't read as another language. */
-async function healLanguages(saved: Record<string, string>, plan: PlanStatus | null): Promise<Record<string, string>> {
-  // Without a plan answer, change nothing: the backend may just not be ready.
-  if (!plan) return {};
-  const healed: Record<string, string> = {};
-  const multi = saved.stt_multilingual === "true";
-  if (multi && !tierSupportsMultilingual(plan.tier)) healed.stt_multilingual = "false";
-  const picked = parseSttLanguages(saved.stt_languages);
-  const one = monolingualLanguages(picked);
-  if ((!multi || healed.stt_multilingual) && one.join() !== picked.join()) healed.stt_languages = JSON.stringify(one);
-  for (const [key, value] of Object.entries(healed)) {
-    await invoke("set_setting", { key, value }).catch((e) => console.error("Could not save a setting", key, e));
-  }
-  return healed;
 }
