@@ -124,30 +124,3 @@ fun StyleGroupsEditor(
         }
     }
 }
-
-@Composable
-fun StyleGroupsSetupPane(
-    messaging: String,
-    email: String,
-    work: String,
-    social: String,
-    onChange: (String, String, String, String) -> Unit,
-    title: String = stringResource(R.string.style_setup_title),
-    body: String = stringResource(R.string.style_setup_body),
-) {
-    val c = LocalMsColors.current
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(title, color = c.text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(8.dp))
-        Text(body, color = c.textDim, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 8.dp))
-        Spacer(Modifier.height(20.dp))
-        StyleGroupsEditor(
-            messaging = messaging,
-            email = email,
-            work = work,
-            social = social,
-            onChange = onChange,
-            compact = true,
-        )
-    }
-}

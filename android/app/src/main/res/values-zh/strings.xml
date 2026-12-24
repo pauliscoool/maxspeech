@@ -185,8 +185,6 @@
     <string name="auth_mic_title">麦克风</string>
     <string name="auth_mic_body">这是在应用内听写所需的唯一权限。音频绝不会存储在我们的服务器上。</string>
     <string name="auth_continue">继续</string>
-    <string name="auth_proceed">下一步</string>
-    <string name="auth_granted">麦克风已开启。</string>
     <string name="auth_open_hint">点按“继续”，然后允许使用麦克风。</string>
     <string name="auth_err_empty">请输入邮箱和密码。</string>
     <string name="auth_err_sign_in">登录失败，请重试。</string>
@@ -443,4 +441,24 @@
     <string name="logout_title">要退出登录 MaxSpeech 吗？</string>
     <string name="remove_title">要移除“%1$s”吗？</string>
     <string name="cant_undo">此操作无法撤销。</string>
+    <string name="onb_language_title">这是您的语言吗？</string>
+    <string name="onb_language_body">可以保留，也可以选择其他语言。随时可在设置中更改。</string>
+    <string name="onb_step">第 %1$s 步，共 %2$s 步</string>
+    <string name="onb_speech_body">只选一种语言时，文字最准确。</string>
+    <string name="onb_later">随时可在设置中更改。</string>
+    <string name="onb_mic_test">说点什么吧。MaxSpeech 听到您的声音时，声波会动起来。</string>
+    <string name="onb_mic_ok">MaxSpeech 听到您的声音了。</string>
+    <string name="onb_you_say">您说的</string>
+    <string name="onb_you_get">得到的文字</string>
+    <string name="onb_sample">嗯那个我觉得我们应该呃星期二见面不对是星期三六点</string>
+    <string name="onb_sample_light">那个，我觉得我们应该星期三六点见面。</string>
+    <string name="onb_sample_medium">我觉得我们应该星期三六点见面。</string>
+    <string name="onb_sample_high">我建议我们星期三六点见面。</string>
+    <string name="onb_button_body">在任何应用中点按文本框时，都会出现一个小麦克风。为此，Android 会请您允许两项权限。</string>
+    <string name="onb_try_title">试一试</string>
+    <string name="onb_try_body">点按麦克风，朗读这句话，然后再点按一次。</string>
+    <string name="onb_try_good">就这么简单，在每个应用里都一样。</string>
+    <string name="onb_done_body">接下来可以试试这三件事：</string>
+    <string name="onb_done_title">一切就绪</string>
+    <string name="onb_finish">开始听写</string>
 </resources>

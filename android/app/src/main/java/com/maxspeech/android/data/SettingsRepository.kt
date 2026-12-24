@@ -54,6 +54,8 @@ data class AppSettings(
     val soundVolume: Float = 0.1f,
     val haptics: Boolean = true,
     val onboarded: Boolean = false,
+    /** Someone logged out here, so this phone already has a language and settings of its own. */
+    val returning: Boolean = false,
     val localMode: Boolean = false,
     val deepgramKey: String = "",
     val toneOverride: String = "default",
@@ -120,6 +122,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setSoundVolume(value: Float) = set(Keys.soundVolume, value.coerceIn(0f, 1f))
     suspend fun setHaptics(on: Boolean) = set(Keys.haptics, on)
     suspend fun setOnboarded(on: Boolean) = set(Keys.onboarded, on)
+    suspend fun setReturning() = set(Keys.returning, true)
     suspend fun setLocalMode(on: Boolean) = set(Keys.local, on)
     suspend fun setDeepgramKey(value: String) = set(Keys.dg, value.trim())
     suspend fun setToneOverride(tone: String) = set(Keys.tone, tone)
@@ -190,6 +193,7 @@ class SettingsRepository(private val context: Context) {
         val soundVolume = floatPreferencesKey("sound_volume")
         val haptics = booleanPreferencesKey("haptics")
         val onboarded = booleanPreferencesKey("onboarded")
+        val returning = booleanPreferencesKey("returning")
         val local = booleanPreferencesKey("local_mode")
         val dg = stringPreferencesKey("deepgram_api_key")
         val tone = stringPreferencesKey("tone_override")
@@ -205,7 +209,7 @@ class SettingsRepository(private val context: Context) {
 
     internal companion object {
         val KEEP_ON_RESET = setOf(
-            "onboarded", "local_mode", "deepgram_api_key", "tone_override", "style_tone_messaging", "style_tone_email",
+            "onboarded", "returning", "local_mode", "deepgram_api_key", "tone_override", "style_tone_messaging", "style_tone_email",
             "style_tone_work", "style_tone_social", "style_groups_configured", "home_style_group",
             "overlay_keyboard_bubble_v1", "history_cleared_at",
         ) + listOf(Opt.SaveHistory, Opt.KeepHistory, Opt.KeepAudio, Opt.SyncHistory, Opt.BlockShots).map { it.key }
@@ -247,6 +251,7 @@ class SettingsRepository(private val context: Context) {
             soundVolume = this[Keys.soundVolume] ?: 0.1f,
             haptics = this[Keys.haptics] ?: true,
             onboarded = this[Keys.onboarded] ?: false,
+            returning = this[Keys.returning] ?: false,
             localMode = this[Keys.local] ?: false,
             deepgramKey = this[Keys.dg].orEmpty(),
             toneOverride = this[Keys.tone] ?: "default",

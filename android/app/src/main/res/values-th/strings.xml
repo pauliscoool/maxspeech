@@ -185,8 +185,6 @@
     <string name="auth_mic_title">ไมโครโฟน</string>
     <string name="auth_mic_body">สิทธิ์เดียวที่ MaxSpeech ต้องใช้เพื่อพิมพ์ด้วยเสียงในแอป เราไม่เก็บเสียงไว้บนเซิร์ฟเวอร์ของเรา</string>
     <string name="auth_continue">ต่อไป</string>
-    <string name="auth_proceed">ดำเนินการต่อ</string>
-    <string name="auth_granted">ไมโครโฟนเปิดอยู่</string>
     <string name="auth_open_hint">แตะต่อไป แล้วอนุญาตไมโครโฟน</string>
     <string name="auth_err_empty">ป้อนอีเมลและรหัสผ่านของคุณ</string>
     <string name="auth_err_sign_in">ลงชื่อเข้าใช้ไม่สำเร็จ โปรดลองอีกครั้ง</string>
@@ -443,4 +441,24 @@
     <string name="logout_title">ออกจากระบบ MaxSpeech ไหม</string>
     <string name="remove_title">ลบ “%1$s” ไหม</string>
     <string name="cant_undo">การดำเนินการนี้ย้อนกลับไม่ได้</string>
+    <string name="onb_language_title">นี่คือภาษาของคุณใช่ไหม</string>
+    <string name="onb_language_body">ใช้ภาษานี้ต่อหรือเลือกภาษาอื่นได้ เปลี่ยนได้ทุกเมื่อในการตั้งค่า</string>
+    <string name="onb_step">ขั้นตอนที่ %1$s จาก %2$s</string>
+    <string name="onb_speech_body">ข้อความจะแม่นยำที่สุดเมื่อเลือกเพียงภาษาเดียว</string>
+    <string name="onb_later">เปลี่ยนได้ทุกเมื่อในการตั้งค่า</string>
+    <string name="onb_mic_test">ลองพูดอะไรสักอย่าง แถบจะขยับเมื่อ MaxSpeech ได้ยินคุณ</string>
+    <string name="onb_mic_ok">MaxSpeech ได้ยินคุณแล้ว</string>
+    <string name="onb_you_say">คุณพูดว่า</string>
+    <string name="onb_you_get">ข้อความที่ได้</string>
+    <string name="onb_sample">เอ่อ คือ ฉันคิดว่าเราน่าจะ อืม เจอกันวันอังคาร ไม่ใช่ ขอโทษ วันพุธตอนหกโมง</string>
+    <string name="onb_sample_light">คือ ฉันคิดว่าเราน่าจะเจอกันวันพุธตอนหกโมง</string>
+    <string name="onb_sample_medium">ฉันคิดว่าเราน่าจะเจอกันวันพุธตอนหกโมง</string>
+    <string name="onb_sample_high">ขอเสนอให้เราเจอกันวันพุธตอนหกโมง</string>
+    <string name="onb_button_body">ไมโครโฟนเล็ก ๆ จะปรากฏเมื่อคุณแตะช่องข้อความในแอปใดก็ได้ โดย Android จะขอให้คุณอนุญาตสองอย่าง</string>
+    <string name="onb_try_title">ลองใช้ดู</string>
+    <string name="onb_try_body">แตะไมโครโฟน อ่านประโยคนี้ออกเสียง แล้วแตะอีกครั้ง</string>
+    <string name="onb_try_good">เท่านี้เอง ใช้แบบนี้ได้ในทุกแอป</string>
+    <string name="onb_done_body">สามอย่างที่น่าลองต่อไป:</string>
+    <string name="onb_done_title">พร้อมแล้ว</string>
+    <string name="onb_finish">เริ่มพิมพ์ด้วยเสียง</string>
 </resources>

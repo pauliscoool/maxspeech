@@ -1,5 +1,8 @@
 package com.maxspeech.android.ui
 
+import com.maxspeech.android.data.FirstRun
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
 import com.maxspeech.android.R
 import com.maxspeech.android.data.AppLocale
 import com.maxspeech.android.data.Opt
@@ -127,11 +130,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val activeDays: StateFlow<List<Long>> = ms.db.historyDao().observeActiveDays()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** What the website said about this person's language. Only asked on a phone that never finished setup. */
+    val webLanguage: StateFlow<FirstRun.Answer?> get() = _webLanguage
+    private val _webLanguage = MutableStateFlow<FirstRun.Answer?>(null)
+
     init {
         viewModelScope.launch {
             runCatching {
                 val started = System.currentTimeMillis()
-                ms.settings.snapshot()
+                val saved = ms.settings.snapshot()
+                if (!saved.onboarded && !saved.returning && AppLocale.picked(ms).isEmpty()) askWebsite()
                 val user = ms.auth.current()
                 if (user?.local == true) ms.auth.signOut()
                 val wait = max(0L, 520L - (System.currentTimeMillis() - started))
@@ -139,6 +147,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             boot.value = true
         }
+    }
+
+    private fun askWebsite() {
+        val request = viewModelScope.async(Dispatchers.IO) { FirstRun.ask() }
+        viewModelScope.launch { _webLanguage.value = withTimeoutOrNull(FirstRun.TIMEOUT_MS.toLong()) { request.await() } }
     }
 
     fun refreshUsage() {
@@ -226,6 +239,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         ms.settings.setLanguages(cur.ifEmpty { SttLanguages.DEFAULT })
     }
+
+    /** First setup: one dictation language, the one the app is shown in. */
+    fun preselectSpeech(code: String) = viewModelScope.launch { ms.settings.setLanguages(listOf(code)) }
 
     fun deleteHistory(id: Long) = viewModelScope.launch {
         ms.db.historyDao().delete(id)
@@ -371,11 +387,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun signOut() = viewModelScope.launch {
         authBusy.value = true
         ms.auth.signOut()
+        ms.settings.setReturning()
         ms.settings.setOnboarded(false)
         authBusy.value = false
     }
 
     fun finishOnboarding() = viewModelScope.launch {
+        // Untouched tones still have to reach the app list, or email would not be formal by default.
+        val s = ms.settings.snapshot()
+        if (!s.styleGroupsConfigured) saveStyleGroups(s.styleToneMessaging, s.styleToneEmail, s.styleToneWork, s.styleToneSocial)
         ms.settings.setOverlayEnabled(true)
         ms.settings.setOnboarded(true)
     }

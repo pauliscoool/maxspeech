@@ -185,8 +185,6 @@
     <string name="auth_mic_title">Mikrofon</string>
     <string name="auth_mic_body">MaxSpeech’in uygulama içinde dikte için ihtiyaç duyduğu tek izin. Ses hiçbir zaman sunucularımızda saklanmaz.</string>
     <string name="auth_continue">Devam</string>
-    <string name="auth_proceed">İlerle</string>
-    <string name="auth_granted">Mikrofon açık.</string>
     <string name="auth_open_hint">Devam’a dokunun, sonra mikrofona izin verin.</string>
     <string name="auth_err_empty">E-postanızı ve şifrenizi girin.</string>
     <string name="auth_err_sign_in">Oturum açılamadı. Tekrar deneyin.</string>
@@ -443,4 +441,24 @@
     <string name="logout_title">MaxSpeech oturumu kapatılsın mı?</string>
     <string name="remove_title">“%1$s” kaldırılsın mı?</string>
     <string name="cant_undo">Bu işlem geri alınamaz.</string>
+    <string name="onb_language_title">Diliniz bu mu?</string>
+    <string name="onb_language_body">Böyle kalsın ya da başka bir dil seçin. Ayarlar’dan istediğiniz zaman değiştirebilirsiniz.</string>
+    <string name="onb_step">Adım %1$s / %2$s</string>
+    <string name="onb_speech_body">Yalnızca bir dil seçildiğinde metin en doğru sonucu verir.</string>
+    <string name="onb_later">Bunu Ayarlar’dan istediğiniz zaman değiştirebilirsiniz.</string>
+    <string name="onb_mic_test">Bir şey söyleyin. MaxSpeech sizi duyduğunda çubuklar hareket eder.</string>
+    <string name="onb_mic_ok">MaxSpeech sizi duyuyor.</string>
+    <string name="onb_you_say">Söylediğiniz</string>
+    <string name="onb_you_get">Yazılan</string>
+    <string name="onb_sample">ııı yani bence şey salı günü yok pardon çarşamba günü altıda buluşmalıyız</string>
+    <string name="onb_sample_light">Yani bence çarşamba günü altıda buluşmalıyız.</string>
+    <string name="onb_sample_medium">Bence çarşamba günü altıda buluşmalıyız.</string>
+    <string name="onb_sample_high">Çarşamba günü altıda buluşmayı öneriyorum.</string>
+    <string name="onb_button_body">Herhangi bir uygulamada metin alanına dokunduğunuzda küçük bir mikrofon görünür. Bunun için Android iki izin vermenizi ister.</string>
+    <string name="onb_try_title">Deneyin</string>
+    <string name="onb_try_body">Mikrofona dokunun, bu cümleyi sesli okuyun ve tekrar dokunun.</string>
+    <string name="onb_try_good">Hepsi bu. Her uygulamada böyle çalışır.</string>
+    <string name="onb_done_body">Sırada deneyebileceğiniz üç şey:</string>
+    <string name="onb_done_title">Hazırsınız</string>
+    <string name="onb_finish">Dikteye başla</string>
 </resources>

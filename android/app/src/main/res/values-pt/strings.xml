@@ -185,8 +185,6 @@
     <string name="auth_mic_title">Microfone</string>
     <string name="auth_mic_body">A única permissão de que o MaxSpeech precisa para ditar dentro do app. O áudio nunca fica guardado nos nossos servidores.</string>
     <string name="auth_continue">Continuar</string>
-    <string name="auth_proceed">Avançar</string>
-    <string name="auth_granted">O microfone está ativado.</string>
     <string name="auth_open_hint">Toque em Continuar e permita o microfone.</string>
     <string name="auth_err_empty">Digite seu e-mail e sua senha.</string>
     <string name="auth_err_sign_in">Não foi possível entrar. Tente de novo.</string>
@@ -443,4 +441,24 @@
     <string name="logout_title">Sair do MaxSpeech?</string>
     <string name="remove_title">Remover “%1$s”?</string>
     <string name="cant_undo">Não é possível desfazer.</string>
+    <string name="onb_language_title">Este é o seu idioma?</string>
+    <string name="onb_language_body">Fique com ele ou escolha outro. Você pode mudar quando quiser nos Ajustes.</string>
+    <string name="onb_step">Etapa %1$s de %2$s</string>
+    <string name="onb_speech_body">O texto fica mais preciso com um só idioma.</string>
+    <string name="onb_later">Você pode mudar isso quando quiser nos Ajustes.</string>
+    <string name="onb_mic_test">Diga algo. As barras se mexem quando o MaxSpeech ouve você.</string>
+    <string name="onb_mic_ok">O MaxSpeech está ouvindo você.</string>
+    <string name="onb_you_say">Você diz</string>
+    <string name="onb_you_get">Você recebe</string>
+    <string name="onb_sample">é então eu acho que a gente devia é se encontrar na terça não desculpa na quarta às seis</string>
+    <string name="onb_sample_light">Então, eu acho que a gente devia se encontrar na quarta às seis.</string>
+    <string name="onb_sample_medium">Eu acho que a gente devia se encontrar na quarta às seis.</string>
+    <string name="onb_sample_high">Sugiro que a gente se encontre na quarta às seis.</string>
+    <string name="onb_button_body">Um pequeno microfone aparece quando você toca em um campo de texto em qualquer app. Para isso, o Android pede que você permita duas coisas.</string>
+    <string name="onb_try_title">Experimente</string>
+    <string name="onb_try_body">Toque no microfone, leia esta frase em voz alta e toque de novo.</string>
+    <string name="onb_try_good">É só isso. Funciona assim em todos os apps.</string>
+    <string name="onb_done_body">Três coisas para testar agora:</string>
+    <string name="onb_done_title">Tudo pronto</string>
+    <string name="onb_finish">Começar a ditar</string>
 </resources>
