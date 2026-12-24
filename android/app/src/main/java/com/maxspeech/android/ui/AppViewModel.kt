@@ -1,5 +1,6 @@
 package com.maxspeech.android.ui
 
+import kotlinx.coroutines.flow.first
 import com.maxspeech.android.data.FirstRun
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
@@ -240,8 +241,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         ms.settings.setLanguages(cur.ifEmpty { SttLanguages.DEFAULT })
     }
 
-    /** First setup: one dictation language, the one the app is shown in. */
-    fun preselectSpeech(code: String) = viewModelScope.launch { ms.settings.setLanguages(listOf(code)) }
+    /** First setup: one dictation language, the one the app is shown in. Returns once [state] has it, so the list opens with it on top. */
+    suspend fun preselectSpeech(code: String) {
+        ms.settings.setLanguages(listOf(code))
+        state.first { it.settings.languages == listOf(code) }
+    }
 
     fun deleteHistory(id: Long) = viewModelScope.launch {
         ms.db.historyDao().delete(id)

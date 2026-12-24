@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -676,13 +678,18 @@ internal fun CleanupLevels(level: String, onPick: (String) -> Unit) = PickRow {
     PickCard(R.string.clean_high, R.string.clean_high_sub, level == "high", Modifier.weight(1f)) { onPick("high") }
 }
 
-/** [PickCard]s next to each other, all as tall as the tallest. */
+/** [PickCard]s next to each other, all as tall as the tallest. Below each other with a large font, or words would break. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PickRow(cards: @Composable RowScope.() -> Unit) = Row(
-    Modifier.height(IntrinsicSize.Min).padding(horizontal = 12.dp, vertical = 6.dp).selectableGroup(),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-    content = cards,
-)
+internal fun PickRow(cards: @Composable RowScope.() -> Unit) {
+    val modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).selectableGroup()
+    val gap = Arrangement.spacedBy(8.dp)
+    if (LocalConfiguration.current.fontScale >= 1.3f) {
+        FlowRow(modifier, verticalArrangement = gap, maxItemsInEachRow = 1) { cards() }
+    } else {
+        Row(modifier.height(IntrinsicSize.Min), horizontalArrangement = gap, content = cards)
+    }
+}
 
 @Composable
 internal fun PickCard(title: Int, desc: Int, on: Boolean, modifier: Modifier, onPick: () -> Unit) {

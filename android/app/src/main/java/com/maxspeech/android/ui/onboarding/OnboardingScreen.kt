@@ -5,8 +5,8 @@ package com.maxspeech.android.ui.onboarding
 import android.app.Activity
 import android.content.res.Resources
 import android.util.Log
-import androidx.activity.compose.BackHandler
 import android.view.autofill.AutofillManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.spring
@@ -53,8 +53,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -128,6 +130,7 @@ import com.maxspeech.android.ui.theme.LocalMsColors
 import com.maxspeech.android.ui.tools.rememberOwnTake
 import java.io.IOException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private enum class AuthMode { SignIn, SignUp, Forgot }
 
@@ -179,9 +182,16 @@ fun OnboardingScreen(
 
     fun after(s: Step) = if (s == Step.Welcome && authed) Step.Speech else Step.entries[s.ordinal + 1]
     fun before(s: Step) = if (s == Step.Speech) Step.Welcome else Step.entries[maxOf(s.ordinal - 1, 0)]
+    val scope = rememberCoroutineScope()
     fun next() {
-        if (step == Step.Welcome && !speechTouched) FirstRun.speechFor(speechTag)?.let(vm::preselectSpeech)
-        step = after(step)
+        val speech = if (step == Step.Welcome && !speechTouched) FirstRun.speechFor(speechTag) else null
+        // Fixed now, so a double tap cannot skip a step.
+        val target = after(step)
+        languageTouched = true
+        scope.launch {
+            speech?.let { vm.preselectSpeech(it) }
+            step = target
+        }
     }
 
     BackHandler(step != first) { step = before(step) }
@@ -193,11 +203,12 @@ fun OnboardingScreen(
         )
         PageSlide(step, Modifier.weight(1f).fillMaxWidth()) { page ->
             when (page) {
-                Step.Welcome -> LanguageStep(shown, ::setLanguage)
+                // Back to the top, where the picked language now is.
+                Step.Welcome -> key(shown) { LanguageStep(shown, ::setLanguage) }
                 Step.Account -> AccountStep(vm, state)
                 Step.Speech -> Column(Modifier.padding(horizontal = 20.dp)) {
                     SpeechLanguageList(state, vm, onPick = { speechTouched = true; vm.toggleLanguage(it) }) {
-                        Title(stringResource(R.string.lang_one), stringResource(R.string.onb_speech_body))
+                        Title(stringResource(R.string.set_speech_languages), stringResource(R.string.onb_speech_body))
                     }
                 }
                 Step.Mic -> MicStep(micOn)
