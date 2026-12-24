@@ -1906,6 +1906,37 @@ aside button:focus {
   cursor: not-allowed;
 }
 
+/* First setup: dots on top, scrolling step, fixed button. */
+.onb-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ms-text) 20%, transparent);
+}
+
+.onb-dot.is-on {
+  background: var(--ms-turquoise);
+}
+
+.onb-back {
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-inline-start: 0;
+}
+
+.onb :is(.lang-opt, .seg-opt, .mic-device-option),
+.onb :is(.settings-group, form, form + p) button:not(.toggle-switch) {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onb .page-enter,
+  .onb .page-enter * {
+    animation: none !important;
+  }
+}
+
 /* Theme cards with a live mini preview of the app in that theme. */
 .theme-card {
   display: flex;
