@@ -52,6 +52,7 @@ class HomeScreenShotTest {
                         HomeScreen(
                             name = "Paul",
                             history = List(8) { i -> HistoryEntity(id = i + 1L, text = "Sample dictation number ${i + 1} with a few words in it.", appName = "Gmail") },
+                            totalWords = 1200, activeDays = emptyList(), onOpenTool = {},
                             wordsUsed = 1200, wordsLimit = 10_000,
                             plan = PlanStatus(PlanTier.Pro, 1200, 0),
                             onOpenPlan = {}, appCount = 3, overlayReady = true, a11yReady = true,
