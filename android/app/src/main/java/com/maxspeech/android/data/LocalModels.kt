@@ -103,11 +103,13 @@ object LocalModels {
                 for (f in ALL.filterNot { complete(app, it) }) {
                     var tries = 0
                     while (true) {
+                        val before = partOf(app, f).length()
                         try {
                             done = downloadFile(app, f, done)
                             break
                         } catch (e: IOException) {
-                            // Only a dropped connection leaves a partial file worth resuming.
+                            // Only a dropped connection leaves a partial file worth resuming. Progress earns fresh tries.
+                            if (partOf(app, f).length() > before) tries = 0
                             if (++tries > 4 || partOf(app, f).length() !in 1 until f.bytes) throw e
                             Log.w("LocalModels", "connection dropped, resuming (try $tries)", e)
                             delay(3_000L * tries)
