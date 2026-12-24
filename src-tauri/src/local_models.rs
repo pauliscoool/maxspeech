@@ -21,28 +21,29 @@ pub struct ModelFile {
 
 /// NVIDIA Parakeet TDT 0.6B v3 (int8, sherpa-onnx): English + 24 European languages.
 /// Whisper small (99 languages) ran at real time on a 4-core laptop; Parakeet is ~5x faster.
+/// Pinned commit, never `main`: the owner replaced the encoder there twice and every download then failed its size check.
 pub const SPEECH: &[ModelFile] = &[
     ModelFile {
         name: "encoder.int8.onnx",
-        url: "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main/encoder.int8.onnx",
+        url: "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/ed5d745623472f97cfc2e6c2916ee248798fc5a8/encoder.int8.onnx",
         bytes: 652_282_294,
         sha256: Some("1afbe69c1ffdabee94755f42e4daf1d93549131a3da11356bda84fcef0f2c479"),
     },
     ModelFile {
         name: "decoder.int8.onnx",
-        url: "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main/decoder.int8.onnx",
+        url: "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/ed5d745623472f97cfc2e6c2916ee248798fc5a8/decoder.int8.onnx",
         bytes: 11_845_274,
         sha256: Some("0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5"),
     },
     ModelFile {
         name: "joiner.int8.onnx",
-        url: "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main/joiner.int8.onnx",
+        url: "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/ed5d745623472f97cfc2e6c2916ee248798fc5a8/joiner.int8.onnx",
         bytes: 6_355_277,
         sha256: Some("cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98"),
     },
     ModelFile {
         name: "tokens.txt",
-        url: "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/main/tokens.txt",
+        url: "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/ed5d745623472f97cfc2e6c2916ee248798fc5a8/tokens.txt",
         bytes: 93_939,
         sha256: None,
     },
@@ -77,6 +78,11 @@ pub fn models_dir() -> PathBuf {
 
 pub fn path_of(file: &ModelFile) -> PathBuf {
     models_dir().join(file.name)
+}
+
+/// Named after the expected checksum, so a half download of another version is never resumed.
+fn part_of(file: &ModelFile) -> PathBuf {
+    models_dir().join(format!("{}.{}.part", file.name, file.sha256.map_or("0", |h| &h[..8])))
 }
 
 fn complete(file: &ModelFile) -> bool {
@@ -174,8 +180,20 @@ pub async fn download(app: &tauri::AppHandle) -> Result<(), String> {
     })
 }
 
+/// Drop half downloads that belong to another version of a file.
+fn remove_stale_parts(dir: &std::path::Path) {
+    let current: Vec<_> = all_files().filter_map(|f| part_of(f).file_name().map(|n| n.to_owned())).collect();
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        if name.to_string_lossy().ends_with(".part") && !current.contains(&name) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
 async fn download_all(app: &tauri::AppHandle) -> Result<(), String> {
     tokio::fs::create_dir_all(models_dir()).await.map_err(|e| e.to_string())?;
+    remove_stale_parts(&models_dir());
     let total: u64 = all_files().map(|f| f.bytes).sum();
     let mut done: u64 = all_files().filter(|f| complete(f)).map(|f| f.bytes).sum();
     let client = reqwest::Client::builder()
@@ -196,7 +214,7 @@ async fn download_file(
     done: &mut u64,
     total: u64,
 ) -> Result<(), String> {
-    let part = models_dir().join(format!("{}.part", file.name));
+    let part = part_of(file);
     // Resume: hash what is already on disk, then ask for the rest.
     let mut hasher = Sha256::new();
     let mut have: u64 = 0;
@@ -215,6 +233,11 @@ async fn download_file(
         let _ = tokio::fs::remove_file(&part).await;
         hasher = Sha256::new();
         have = 0;
+    }
+    if have == file.bytes {
+        // Finished but never renamed: nothing left to ask for (the server answers 416).
+        *done += have;
+        return finish(&part, file, have, hasher).await;
     }
     let mut req = client.get(file.url);
     if have > 0 {
@@ -256,17 +279,22 @@ async fn download_file(
     }
     out.flush().await.map_err(|e| e.to_string())?;
     drop(out);
+    finish(&part, file, have, hasher).await
+}
+
+/// Check size and checksum, then give the file its real name.
+async fn finish(part: &std::path::Path, file: &ModelFile, have: u64, hasher: Sha256) -> Result<(), String> {
     if have != file.bytes {
         return Err(format!("{} is incomplete ({have} of {} bytes). Try again to resume.", file.name, file.bytes));
     }
     if let Some(want) = file.sha256 {
         let got = format!("{:x}", hasher.finalize());
         if got != want {
-            let _ = tokio::fs::remove_file(&part).await;
+            let _ = tokio::fs::remove_file(part).await;
             return Err(format!("{} failed its checksum and was removed. Try again.", file.name));
         }
     }
-    tokio::fs::rename(&part, path_of(file)).await.map_err(|e| e.to_string())
+    tokio::fs::rename(part, path_of(file)).await.map_err(|e| e.to_string())
 }
 
 pub fn delete() -> Result<(), String> {
@@ -296,12 +324,27 @@ mod tests {
                 f.url
             );
             assert!(f.url.ends_with(f.name), "{}", f.url);
+            assert!(!f.url.contains("/resolve/main/"), "pin a commit, not main: {}", f.url);
             assert!(names.insert(f.name), "duplicate {}", f.name);
             assert!(f.bytes > 0);
             if let Some(h) = f.sha256 {
                 assert_eq!(h.len(), 64);
             }
         }
+    }
+
+    #[test]
+    fn only_parts_of_other_versions_are_removed() {
+        let dir = std::env::temp_dir().join(format!("maxspeech-parts-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let current = dir.join(part_of(&SPEECH[0]).file_name().unwrap());
+        for p in [&current, &dir.join("encoder.int8.onnx.part"), &dir.join("tokens.txt")] {
+            std::fs::write(p, "x").unwrap();
+        }
+        remove_stale_parts(&dir);
+        assert!(current.exists() && dir.join("tokens.txt").exists());
+        assert!(!dir.join("encoder.int8.onnx.part").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
