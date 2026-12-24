@@ -133,7 +133,7 @@ function AppInner() {
   if (view === "onboarding") {
     return (
       <ErrorBoundary>
-        <Onboarding />
+        <Onboarding signedIn={!!authUser} />
       </ErrorBoundary>
     );
   }

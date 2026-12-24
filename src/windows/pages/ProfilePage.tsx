@@ -15,6 +15,7 @@ import {
   PROFILE_AVATAR_SAVED_EVENT,
 } from "../../lib/profileIdentity";
 import { t } from "../../lib/i18n";
+import { RETURNING_KEY } from "../../lib/firstRun";
 import { isOwnerAccount } from "../../lib/planAccess";
 
 export default function ProfilePage({
@@ -140,6 +141,8 @@ export default function ProfilePage({
       cancelScheduledAvatarSave();
       await flushScheduledCloudSettingsPush({ toast: false });
       await signOut();
+      // The setup opens again, but this PC already has its language.
+      localStorage.setItem(RETURNING_KEY, "true");
       await invoke("clear_session");
     } catch (e) {
       console.error(e);
