@@ -79,17 +79,17 @@ pub async fn transcribe_with_language(
 /// Transcribe one dictation. Several picked languages are heard by mixed mode and by each
 /// language's own model; [`pick::pick`] decides which text to use.
 pub async fn transcribe_take(
-    file_path: &str,
+    wav: &[u8],
     language: &str,
     language_hints: &[String],
     keyterms: &[String],
 ) -> Result<TranscriptionResult, Box<dyn std::error::Error + Send + Sync>> {
-    let mixed = transcribe_with_language_and_keyterms(file_path, language, language_hints, keyterms);
+    let mixed = transcribe_bytes(wav, "audio/wav", language, language_hints, keyterms);
     if language != "multi" || language_hints.len() < 2 {
         return mixed.await;
     }
     let own = futures_util::future::join_all(language_hints.iter().take(pick::MAX_MODELS).map(|lang| async move {
-        let call = transcribe_with_language_and_keyterms(file_path, lang, &[], keyterms);
+        let call = transcribe_bytes(wav, "audio/wav", lang, &[], keyterms);
         tokio::time::timeout(OWN_MODEL_WAIT, call).await.ok()?.ok()
     }));
     let (mixed, own) = tokio::join!(mixed, own);
@@ -121,7 +121,16 @@ pub async fn transcribe_with_language_and_keyterms(
         "mp4" | "mkv" | "webm" => "video/mp4",
         _ => "audio/wav",
     };
+    transcribe_bytes(&data, mime, language, language_hints, keyterms).await
+}
 
+async fn transcribe_bytes(
+    data: &[u8],
+    mime: &str,
+    language: &str,
+    language_hints: &[String],
+    keyterms: &[String],
+) -> Result<TranscriptionResult, Box<dyn std::error::Error + Send + Sync>> {
     let lang = if language.trim().is_empty() {
         "en"
     } else {
@@ -148,7 +157,7 @@ pub async fn transcribe_with_language_and_keyterms(
     let mut body: Option<serde_json::Value> = None;
 
     for (i, api_key) in secrets::deepgram_key_candidates().into_iter().enumerate() {
-        let resp = send_with_retry(&client, &url, &api_key, mime, &data).await;
+        let resp = send_with_retry(&client, &url, &api_key, mime, data).await;
 
         match resp {
             Ok(resp) => {

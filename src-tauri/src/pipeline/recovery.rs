@@ -68,16 +68,14 @@ pub async fn retry_transcribe(
     language_hints: &[String],
     keyterms: &[String],
 ) -> Result<String, String> {
-    let path = recording::recordings_dir().join("retry_tmp.wav");
-    recording::write_wav_i16(&path, pcm, WAV_SAMPLE_RATE)
-        .map_err(|e| format!("Could not save the recording: {e}"))?;
-    let path_str = path.to_string_lossy().into_owned();
+    // In memory only: callers drop this future on a timeout, which would leave a file behind.
+    let wav = recording::wav_bytes(pcm, WAV_SAMPLE_RATE);
 
     // Outer deadline covers the batch client's own retry: 2 requests plus backoff.
     let attempt_timeout = batch::request_timeout(pcm.len() * 2) * 2 + Duration::from_secs(5);
     let mut last = String::from(NO_SPEECH);
     for attempt in 0..ATTEMPTS {
-        let call = batch::transcribe_take(&path_str, language, language_hints, keyterms);
+        let call = batch::transcribe_take(&wav, language, language_hints, keyterms);
         match tokio::time::timeout(attempt_timeout, call).await {
             Ok(Ok(result)) => {
                 let text = result.text.trim().to_string();
@@ -85,7 +83,6 @@ pub async fn retry_transcribe(
                     last = NO_SPEECH.into();
                     break;
                 }
-                recording::delete_recording_file(&path_str);
                 return Ok(text);
             }
             Ok(Err(e)) => last = crate::i18n::t1("failed_detail", e),
@@ -96,7 +93,6 @@ pub async fn retry_transcribe(
             tokio::time::sleep(RETRY_BACKOFF).await;
         }
     }
-    recording::delete_recording_file(&path_str);
     Err(last)
 }
 
@@ -229,7 +225,7 @@ mod tests {
             .expect("no recordings dir")
             .filter_map(|e| e.ok())
             .map(|e| e.path())
-            .find(|p| p.extension().is_some_and(|x| x == "wav") && !p.ends_with("retry_tmp.wav"))
+            .find(|p| p.extension().is_some_and(|x| x == "wav"))
             .expect("no saved recording to test with");
         let bytes = std::fs::read(&wav).unwrap();
         let pcm: Vec<i16> = bytes[44..]
@@ -254,7 +250,7 @@ mod tests {
             let p = path.to_string_lossy();
             let old = crate::stt::batch::transcribe_with_language_and_keyterms(&p, "multi", &hints, &terms).await.unwrap();
             let t = std::time::Instant::now();
-            let new = crate::stt::batch::transcribe_take(&p, "multi", &hints, &terms).await.unwrap();
+            let new = crate::stt::batch::transcribe_take(&std::fs::read(&path).unwrap(), "multi", &hints, &terms).await.unwrap();
             println!("{} {} ms\n  mixed: {}\n  now:   {}", path.file_name().unwrap().to_string_lossy(), t.elapsed().as_millis(), old.text, new.text);
             assert!(!new.text.is_empty());
         }
