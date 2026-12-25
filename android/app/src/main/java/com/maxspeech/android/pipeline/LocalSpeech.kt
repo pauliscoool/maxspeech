@@ -61,19 +61,33 @@ object LocalSpeech {
         }
         val started = SystemClock.elapsedRealtime()
         val r = engine(ctx)
-        val stream = r.createStream()
         try {
-            stream.acceptWaveform(samples, 16_000)
-            r.decode(stream)
-            val text = r.getResult(stream).text.trim()
+            var text = decode(r, samples)
+            // The model now and then returns nothing at all for clear speech (3% of real pieces),
+            // depending on where the piece starts. Moving the start by 60 ms brings it back.
+            if (text.isEmpty() && hasVoice(samples)) text = decode(r, FloatArray(960) + samples)
             Log.i(TAG, "%.1fs audio in %d ms (%d chars)".format(samples.size / 16_000f, SystemClock.elapsedRealtime() - started, text.length))
             return text
         } finally {
-            stream.release()
             lastUsedAt = SystemClock.elapsedRealtime()
             scheduleIdleRelease()
         }
     }
+
+    private fun decode(r: OfflineRecognizer, samples: FloatArray): String {
+        val stream = r.createStream()
+        try {
+            stream.acceptWaveform(samples, 16_000)
+            r.decode(stream)
+            return r.getResult(stream).text.trim()
+        } finally {
+            stream.release()
+        }
+    }
+
+    /** ~300 ms at leveled speech level, same as desktop `recovery::has_voice`. */
+    internal fun hasVoice(samples: FloatArray): Boolean =
+        samples.toList().chunked(1_600).count { w -> w.sumOf { (it * it).toDouble() } / w.size > 0.0107 * 0.0107 } >= 3
 
     private val idle = android.os.Handler(android.os.Looper.getMainLooper())
 

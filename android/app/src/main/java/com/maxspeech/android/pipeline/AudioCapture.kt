@@ -17,10 +17,9 @@ import kotlinx.coroutines.withContext
 class AudioCapture {
     private var record: AudioRecord? = null
     private var frame: Long = 0
-    private var agcGain = 1f
     @Volatile private var voicedFrames = 0
 
-    /** ~200ms of the take rose above a quiet-speech floor (raw, before AGC). */
+    /** ~150ms of the take came out of the leveler at speech level. */
     val heardVoice: Boolean get() = voicedFrames >= VOICED_FRAMES_MIN
 
     @Volatile private var rawPeak = 0
@@ -37,12 +36,12 @@ class AudioCapture {
 
     /**
      * [onLevel] receives [BAR_COUNT] visual levels (0..1) — desktop-style global
-     * energy + soft AGC + bell swell so phone mics jump as high as desktop.
+     * energy + bell swell. Both callbacks get the leveled voice, so near and far sound the same
+     * to every speech model.
      */
     suspend fun start(onPcm: suspend (ShortArray) -> Unit, onLevel: (FloatArray) -> Unit) {
         withContext(Dispatchers.IO) {
             frame = 0
-            agcGain = 1f
             voicedFrames = 0
             rawPeak = 0
             speechLevel = 0f
@@ -73,6 +72,7 @@ class AudioCapture {
                 }
                 // 50ms frames — snappier bars and less speech lost before STT opens.
                 val buf = ShortArray(SAMPLE_RATE / 20)
+                val leveler = VoiceLeveler()
                 while (isActive && rec.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
                     val n = rec.read(buf, 0, buf.size)
                     if (n > 0) {
@@ -82,8 +82,11 @@ class AudioCapture {
                             val a = abs(s.toInt())
                             if (a > rawPeak) rawPeak = a
                         }
-                        onPcm(slice)
-                        onLevel(visualBars(slice))
+                        val leveled = leveler.process(slice)
+                        // Deepgram reads an empty message as the end of the stream.
+                        if (leveled.isEmpty()) continue
+                        onPcm(leveled)
+                        onLevel(visualBars(leveled))
                     } else if (n < 0 && isActive) {
                         throw IOException("Microphone read failed (error $n).")
                     }
@@ -109,7 +112,7 @@ class AudioCapture {
         record = null
     }
 
-    /** Desktop `compute_bars` + soft AGC. */
+    /** Desktop `compute_bars`. */
     private fun visualBars(samples: ShortArray): FloatArray {
         val count = BAR_COUNT
         val idle = FloatArray(count) { 0.12f }
@@ -127,22 +130,7 @@ class AudioCapture {
         if (rms > VOICE_RMS) voicedFrames++
         speechLevel = maxOf(rms, speechLevel * 0.995f)
         if (isSpeech(rms, speechLevel)) lastSpeechAt = SystemClock.elapsedRealtime()
-        val fromRms = if (rms > 1e-5f) {
-            (AGC_TARGET_RMS / rms).coerceIn(1f, AGC_MAX_GAIN)
-        } else {
-            1f
-        }
-        val fromPeak = if (peak > 1e-5f) {
-            (0.95f / peak).coerceIn(1f, AGC_MAX_GAIN)
-        } else {
-            AGC_MAX_GAIN
-        }
-        val target = minOf(fromRms, fromPeak)
-        agcGain += (target - agcGain) * 0.18f
-
-        val gRms = (rms * agcGain).coerceAtMost(1f)
-        val gPeak = (peak * agcGain).coerceAtMost(1f)
-        val energy = (gRms * 0.65f + gPeak * 0.35f).coerceAtLeast(0f)
+        val energy = rms * 0.65f + peak * 0.35f
         val f = frame++
         if (energy < NOISE_GATE) return idle
 
@@ -178,10 +166,8 @@ class AudioCapture {
         private const val SILENT_PEAK = 16
         private const val NOISE_GATE = 0.012f
         private const val LEVEL_GAIN = 14f
-        private const val AGC_TARGET_RMS = 0.12f
-        private const val AGC_MAX_GAIN = 5.2f
-        /** ≈200/32768 raw RMS: soft speech clears it, a quiet room does not. */
-        private const val VOICE_RMS = 0.006f
+        /** 350/32768, same as desktop `recovery`: leveled speech clears it, a leveled quiet room does not. */
+        private const val VOICE_RMS = 0.0107f
         /** 4 × 50ms frames. */
         // 3 × 50ms frames: a soft one-word "yes" still counts; a desk bump doesn't.
         private const val VOICED_FRAMES_MIN = 3
