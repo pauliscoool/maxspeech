@@ -65,7 +65,7 @@ private const val MIN_PCM_BYTES = 16_000 * 2 / 4
 private const val BATCH_RACE_MS = 900L
 private const val BATCH_RACE_COMPLETE_MS = 0L
 /** Several languages: the live text is mixed mode's guess, so wait for the per-language models (0.2-0.6 s, 1.5 s for a 30 s take). */
-private const val BATCH_RACE_MULTI_MS = 1_800L
+private const val BATCH_RACE_MULTI_MS = 2_500L
 private const val BATCH_RACE_MULTI_MS_PER_SEC = 40L
 private const val BATCH_RACE_MULTI_MAX_MS = 4_000L
 /** "Okay", "Thanks so much" — not worth a round trip. */
@@ -200,6 +200,7 @@ class DictationController(
                     piecesJob = scope.launch(Dispatchers.Default) { decodePiecesWhileListening() }
                 } else {
                     stt.connect(keys, lang, hints, Vocab.mergeKeyterms(dictionary, builtinKeyterms))
+                    if (lang == "multi") stt.prewarmBatch()
                     if (snap.aiEnhance) prewarmAgent(keys, snap, multilingual = lang == "multi")
                 }
                 transcriptJob = scope.launch {

@@ -185,8 +185,6 @@
     <string name="auth_mic_title">Микрофон</string>
     <string name="auth_mic_body">Единственото разрешение, което MaxSpeech иска за диктуване в приложението. Звукът никога не се съхранява на сървърите ни.</string>
     <string name="auth_continue">Продължи</string>
-    <string name="auth_proceed">Напред</string>
-    <string name="auth_granted">Микрофонът е включен.</string>
     <string name="auth_open_hint">Докоснете „Продължи“ и разрешете микрофона.</string>
     <string name="auth_err_empty">Въведете имейл и парола.</string>
     <string name="auth_err_sign_in">Входът не успя. Опитайте пак.</string>
@@ -443,4 +441,24 @@
     <string name="logout_title">Изход от MaxSpeech?</string>
     <string name="remove_title">Да се премахне ли „%1$s“?</string>
     <string name="cant_undo">Това действие не може да бъде отменено.</string>
+    <string name="onb_language_title">Това ли е вашият език?</string>
+    <string name="onb_language_body">Запазете го или изберете друг. Можете да го смените по всяко време в настройките.</string>
+    <string name="onb_step">Стъпка %1$s от %2$s</string>
+    <string name="onb_speech_body">Текстът е най-точен, когато е избран само един език.</string>
+    <string name="onb_later">Можете да промените това по всяко време в настройките.</string>
+    <string name="onb_mic_test">Кажете нещо. Лентите се движат, когато MaxSpeech ви чува.</string>
+    <string name="onb_mic_ok">MaxSpeech ви чува.</string>
+    <string name="onb_you_say">Вие казвате</string>
+    <string name="onb_you_get">Получавате</string>
+    <string name="onb_sample">ъм ами мисля че трябва да ъ се видим във вторник не извинявай в сряда в шест</string>
+    <string name="onb_sample_light">Ами, мисля, че трябва да се видим в сряда в шест.</string>
+    <string name="onb_sample_medium">Мисля, че трябва да се видим в сряда в шест.</string>
+    <string name="onb_sample_high">Предлагам да се видим в сряда в шест.</string>
+    <string name="onb_button_body">Малък микрофон се появява, когато докоснете текстово поле в което и да е приложение. За това Android ще ви помоли да разрешите две неща.</string>
+    <string name="onb_try_title">Опитайте</string>
+    <string name="onb_try_body">Докоснете микрофона, прочетете това изречение на глас и докоснете отново.</string>
+    <string name="onb_try_good">Това е всичко. Така работи във всяко приложение.</string>
+    <string name="onb_done_body">Три неща, които да опитате след това:</string>
+    <string name="onb_done_title">Всичко е готово</string>
+    <string name="onb_finish">Започнете да диктувате</string>
 </resources>

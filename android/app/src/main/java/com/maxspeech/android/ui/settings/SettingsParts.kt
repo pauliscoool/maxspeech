@@ -140,7 +140,6 @@ private fun RowText(title: String, desc: String, modifier: Modifier = Modifier) 
 }
 
 /** Setting with a few values, shown as buttons under its title. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun OptChoice(
     settings: AppSettings,
@@ -150,6 +149,17 @@ internal fun OptChoice(
     values: List<String> = opt.values.asList(),
     label: @Composable (String) -> String,
     onSet: (Opt, String) -> Unit,
+) = ChoiceRow(title, desc, values, settings[opt], label) { onSet(opt, it) }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ChoiceRow(
+    title: String,
+    desc: String,
+    values: List<String>,
+    selected: String,
+    label: @Composable (String) -> String,
+    onPick: (String) -> Unit,
 ) {
     val c = LocalMsColors.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp)) {
@@ -160,14 +170,14 @@ internal fun OptChoice(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             values.forEach { value ->
-                val on = settings[opt] == value
+                val on = selected == value
                 val shape = RoundedCornerShape(50)
                 Box(
                     Modifier
                         .clip(shape)
                         .background(if (on) c.turquoise.copy(alpha = 0.18f) else c.surface2)
                         .border(1.dp, if (on) c.turquoise.copy(alpha = 0.55f) else c.hairline, shape)
-                        .selectable(on, role = Role.RadioButton) { onSet(opt, value) }
+                        .selectable(on, role = Role.RadioButton) { onPick(value) }
                         .heightIn(min = 48.dp)
                         .padding(horizontal = 16.dp),
                     Alignment.Center,

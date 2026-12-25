@@ -185,8 +185,6 @@
     <string name="auth_mic_title">الميكروفون</string>
     <string name="auth_mic_body">الإذن الوحيد الذي يحتاجه MaxSpeech للإملاء داخل التطبيق. لا يُخزَّن الصوت أبدًا على خوادمنا.</string>
     <string name="auth_continue">متابعة</string>
-    <string name="auth_proceed">التالي</string>
-    <string name="auth_granted">الميكروفون مفعّل.</string>
     <string name="auth_open_hint">اضغط على «متابعة» ثم اسمح باستخدام الميكروفون.</string>
     <string name="auth_err_empty">أدخل بريدك الإلكتروني وكلمة المرور.</string>
     <string name="auth_err_sign_in">تعذّر تسجيل الدخول. حاول مرة أخرى.</string>
@@ -443,4 +441,24 @@
     <string name="logout_title">هل تريد تسجيل الخروج من MaxSpeech؟</string>
     <string name="remove_title">هل تريد إزالة «%1$s»؟</string>
     <string name="cant_undo">لا يمكن التراجع عن هذا.</string>
+    <string name="onb_language_title">هل هذه هي لغتك؟</string>
+    <string name="onb_language_body">أبقِها أو اختر لغة أخرى. يمكنك تغييرها في أي وقت من الإعدادات.</string>
+    <string name="onb_step">الخطوة %1$s من %2$s</string>
+    <string name="onb_speech_body">يكون النص أدق عند اختيار لغة واحدة فقط.</string>
+    <string name="onb_later">يمكنك تغيير ذلك في أي وقت من الإعدادات.</string>
+    <string name="onb_mic_test">قل شيئًا. تتحرك الأشرطة عندما يسمعك MaxSpeech.</string>
+    <string name="onb_mic_ok">يسمعك MaxSpeech.</string>
+    <string name="onb_you_say">ما تقوله</string>
+    <string name="onb_you_get">ما تحصل عليه</string>
+    <string name="onb_sample">امم يعني أظن أننا يجب أن آه نلتقي يوم الثلاثاء لا عفوًا الأربعاء في السادسة</string>
+    <string name="onb_sample_light">يعني أظن أننا يجب أن نلتقي يوم الأربعاء في السادسة.</string>
+    <string name="onb_sample_medium">أظن أننا يجب أن نلتقي يوم الأربعاء في السادسة.</string>
+    <string name="onb_sample_high">أقترح أن نلتقي يوم الأربعاء في السادسة.</string>
+    <string name="onb_button_body">يظهر ميكروفون صغير عندما تضغط على حقل نص في أي تطبيق. لذلك يطلب منك Android السماح بأمرين.</string>
+    <string name="onb_try_title">جرّبه الآن</string>
+    <string name="onb_try_body">اضغط على الميكروفون واقرأ هذه الجملة بصوت عالٍ ثم اضغط مرة أخرى.</string>
+    <string name="onb_try_good">هذا كل شيء. يعمل بالطريقة نفسها في كل تطبيق.</string>
+    <string name="onb_done_body">ثلاثة أشياء لتجربتها بعد ذلك:</string>
+    <string name="onb_done_title">كل شيء جاهز</string>
+    <string name="onb_finish">ابدأ الإملاء</string>
 </resources>

@@ -185,8 +185,6 @@
     <string name="auth_mic_title">Микрофон</string>
     <string name="auth_mic_body">Единственное разрешение, которое нужно MaxSpeech для диктовки в приложении. Аудио никогда не хранится на наших серверах.</string>
     <string name="auth_continue">Продолжить</string>
-    <string name="auth_proceed">Далее</string>
-    <string name="auth_granted">Микрофон включён.</string>
     <string name="auth_open_hint">Нажмите «Продолжить» и разрешите доступ к микрофону.</string>
     <string name="auth_err_empty">Введите почту и пароль.</string>
     <string name="auth_err_sign_in">Не удалось войти. Попробуйте ещё раз.</string>
@@ -443,4 +441,24 @@
     <string name="logout_title">Выйти из MaxSpeech?</string>
     <string name="remove_title">Удалить «%1$s»?</string>
     <string name="cant_undo">Это действие нельзя отменить.</string>
+    <string name="onb_language_title">Это ваш язык?</string>
+    <string name="onb_language_body">Оставьте его или выберите другой. Язык всегда можно сменить в настройках.</string>
+    <string name="onb_step">Шаг %1$s из %2$s</string>
+    <string name="onb_speech_body">Текст точнее всего, когда выбран только один язык.</string>
+    <string name="onb_later">Это всегда можно изменить в настройках.</string>
+    <string name="onb_mic_test">Скажите что-нибудь. Полоски двигаются, когда MaxSpeech вас слышит.</string>
+    <string name="onb_mic_ok">MaxSpeech вас слышит.</string>
+    <string name="onb_you_say">Вы говорите</string>
+    <string name="onb_you_get">Вы получаете</string>
+    <string name="onb_sample">эм ну я думаю нам надо э встретиться во вторник нет извини в среду в шесть</string>
+    <string name="onb_sample_light">Ну, я думаю, нам надо встретиться в среду в шесть.</string>
+    <string name="onb_sample_medium">Я думаю, нам надо встретиться в среду в шесть.</string>
+    <string name="onb_sample_high">Предлагаю встретиться в среду в шесть.</string>
+    <string name="onb_button_body">Небольшой микрофон появляется, когда вы касаетесь текстового поля в любом приложении. Для этого Android попросит разрешить две вещи.</string>
+    <string name="onb_try_title">Попробуйте</string>
+    <string name="onb_try_body">Нажмите на микрофон, прочитайте это предложение вслух и нажмите ещё раз.</string>
+    <string name="onb_try_good">Вот и всё. Так это работает в любом приложении.</string>
+    <string name="onb_done_body">Что попробовать дальше:</string>
+    <string name="onb_done_title">Всё готово</string>
+    <string name="onb_finish">Начать диктовать</string>
 </resources>
