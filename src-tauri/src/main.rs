@@ -7,6 +7,7 @@ mod enhancer;
 mod hotkey;
 mod i18n;
 mod inject;
+mod leveler;
 mod local_models;
 mod local_stt;
 #[cfg(target_os = "macos")]

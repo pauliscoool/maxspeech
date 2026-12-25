@@ -6,60 +6,21 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 use tauri::Emitter;
 
+use crate::leveler::Leveler;
+
 const TARGET_RATE: u32 = 16000;
 const BAR_COUNT: usize = 20;
 
 // Visual meter — tuned so quiet PC / USB mics still drive a lively swell
-// (laptop built-ins are louder; metering post-AGC equalizes them).
+// (laptop built-ins are louder; metering the leveled signal equalizes them).
 const NOISE_GATE: f32 = 0.00035;
 const LEVEL_GAIN: f32 = 12.0;
-
-// AGC: lift quiet mics for STT without blasting room noise into speech.
-const AGC_PREAMP: f32 = 1.95;
-const AGC_TARGET_RMS: f32 = 0.14;
-const AGC_MAX_GAIN: f32 = 5.2;
-const AGC_NOISE_FLOOR: f32 = 0.0006;
-const AGC_ATTACK: f32 = 0.32;
-const AGC_RELEASE: f32 = 0.08;
-
-/// Near-field gate: open for normal close-mic speech; stay closed for quieter
-/// room / behind-you talk once a speech peak is established.
-/// Relative open/close are vs an RMS-heavy envelope (not raw plosive peak) so a
-/// loud start cannot mute the rest of a long hold.
-const STT_GATE_FLOOR_OPEN: f32 = 0.0032;
-const STT_GATE_FLOOR_CLOSE: f32 = 0.0015;
-const STT_GATE_REL_OPEN: f32 = 0.12;
-const STT_GATE_REL_CLOSE: f32 = 0.042;
-const STT_GATE_PEAK_ATTACK: f32 = 0.28;
-const STT_GATE_PEAK_DECAY_OPEN: f32 = 0.996;
-const STT_GATE_PEAK_DECAY_CLOSED: f32 = 0.97;
-const STT_GATE_HANGOVER_MS: u32 = 350;
-const STT_GATE_START_PEAK: f32 = 0.012;
-
-struct SttGate {
-    open: bool,
-    peak: f32,
-    hangover_samples: u32,
-    /// This frame is speech now. Unlike `open`, it ignores the hangover.
-    voiced: bool,
-}
-
-impl SttGate {
-    fn new() -> Self {
-        Self {
-            open: false,
-            peak: STT_GATE_START_PEAK,
-            hangover_samples: 0,
-            voiced: false,
-        }
-    }
-}
 
 /// Empty / "default" means follow the OS default input device.
 pub const MIC_DEVICE_DEFAULT: &str = "default";
 
 static FRAME: AtomicU64 = AtomicU64::new(0);
-/// Loudest raw (pre-gate) sample this take, as f32 bits. Near zero = muted/dead mic.
+/// Loudest raw sample this take, as f32 bits. Near zero = muted/dead mic.
 static RAW_PEAK_BITS: AtomicU32 = AtomicU32::new(0);
 /// Bumped on every start/stop so a stale silent-mic check can tell its take is over.
 static TAKE: AtomicU64 = AtomicU64::new(0);
@@ -67,7 +28,7 @@ static TAKE: AtomicU64 = AtomicU64::new(0);
 const SILENT_MIC_PEAK: f32 = 0.0005;
 const SILENT_MIC_CHECK_MS: u64 = 2_500;
 
-/// Ms since `VOICE_EPOCH` (+1, so 0 = never) of the last frame the gate heard as speech.
+/// Ms since `VOICE_EPOCH` (+1, so 0 = never) of the last frame the leveler heard as speech.
 static LAST_VOICE_MS: AtomicU64 = AtomicU64::new(0);
 /// Throttle overlay meter emits (~30 Hz) so WASAPI callbacks don't flood the WebView.
 static LAST_LEVEL_EMIT_MS: AtomicU64 = AtomicU64::new(0);
@@ -105,6 +66,7 @@ pub struct AudioCapture {
     /// Shared PCM buffer so `stop()` can flush a partial trailing chunk.
     pcm_buffer: Option<Arc<Mutex<Vec<i16>>>>,
     pcm_tx: Option<tokio::sync::mpsc::UnboundedSender<Vec<i16>>>,
+    leveler: Option<Arc<Mutex<Leveler>>>,
 }
 
 unsafe impl Send for AudioCapture {}
@@ -117,6 +79,7 @@ impl AudioCapture {
             sample_rate: TARGET_RATE,
             pcm_buffer: None,
             pcm_tx: None,
+            leveler: None,
         }
     }
 
@@ -132,7 +95,15 @@ impl AudioCapture {
         let channels = supported.channels();
         let sample_format = supported.sample_format();
 
-        let config: cpal::StreamConfig = supported.clone().into();
+        #[allow(unused_mut)]
+        let mut config: cpal::StreamConfig = supported.clone().into();
+        #[cfg(windows)]
+        {
+            // The default is the smallest buffer Windows allows: with the on-device model filling
+            // the CPU, whole seconds of a long take were overwritten before they were read.
+            // Audio still arrives every ~10 ms; 2 s only adds room for a late read.
+            config.buffer_size = cpal::BufferSize::Fixed(native_rate * 2);
+        }
         self.sample_rate = native_rate;
         FRAME.store(0, Ordering::Relaxed);
         LAST_VOICE_MS.store(0, Ordering::Relaxed);
@@ -176,13 +147,9 @@ impl AudioCapture {
             native_rate as f64 / TARGET_RATE as f64,
         )));
         let resampler_clone = resampler.clone();
-        let agc_gain = Arc::new(Mutex::new(1.0f32));
-        let agc_gain_clone = agc_gain.clone();
-        // Low starter peak so the *first* utterance opens on the absolute floor
-        // (easy for the user). After they speak, an RMS envelope + hangover
-        // keeps the same talker open through pauses / quieter continuation.
-        let gate = Arc::new(Mutex::new(SttGate::new()));
-        let gate_clone = gate.clone();
+        let leveler = Arc::new(Mutex::new(Leveler::new()));
+        let leveler_clone = leveler.clone();
+        self.leveler = Some(leveler);
         let ratio = native_rate as f64 / TARGET_RATE as f64;
 
         let err_fn = |err| log::error!("Audio stream error: {err}");
@@ -198,8 +165,7 @@ impl AudioCapture {
                             channels,
                             ratio,
                             &resampler_clone,
-                            &agc_gain_clone,
-                            &gate_clone,
+                            &leveler_clone,
                             &buffer_clone,
                             chunk_size,
                             &sender,
@@ -222,8 +188,7 @@ impl AudioCapture {
                             channels,
                             ratio,
                             &resampler_clone,
-                            &agc_gain_clone,
-                            &gate_clone,
+                            &leveler_clone,
                             &buffer_clone,
                             chunk_size,
                             &sender,
@@ -248,8 +213,7 @@ impl AudioCapture {
                             channels,
                             ratio,
                             &resampler_clone,
-                            &agc_gain_clone,
-                            &gate_clone,
+                            &leveler_clone,
                             &buffer_clone,
                             chunk_size,
                             &sender,
@@ -274,8 +238,7 @@ impl AudioCapture {
                             channels,
                             ratio,
                             &resampler_clone,
-                            &agc_gain_clone,
-                            &gate_clone,
+                            &leveler_clone,
                             &buffer_clone,
                             chunk_size,
                             &sender,
@@ -300,10 +263,12 @@ impl AudioCapture {
         self.stream = None;
         TAKE.fetch_add(1, Ordering::SeqCst);
         if let (Some(buf), Some(tx)) = (self.pcm_buffer.take(), self.pcm_tx.take()) {
-            let leftover = {
-                let mut b = buf.lock().unwrap();
-                std::mem::take(&mut *b)
-            };
+            let mut leftover = std::mem::take(&mut *buf.lock().unwrap());
+            if let Some(leveler) = self.leveler.take() {
+                let mut l = leveler.lock().unwrap();
+                leftover.extend(l.flush());
+                log::info!("Voice level: {:.0} dB at the mic, room {:.0} dB", l.speech_db(), l.noise_db());
+            }
             if !leftover.is_empty() {
                 let _ = tx.send(leftover);
             }
@@ -435,8 +400,7 @@ fn process_f32(
     channels: u16,
     ratio: f64,
     resampler: &Arc<Mutex<Resampler>>,
-    agc_gain: &Arc<Mutex<f32>>,
-    gate: &Arc<Mutex<SttGate>>,
+    leveler: &Arc<Mutex<Leveler>>,
     buffer: &Arc<Mutex<Vec<i16>>>,
     chunk_size: usize,
     sender: &tokio::sync::mpsc::UnboundedSender<Vec<i16>>,
@@ -452,117 +416,49 @@ fn process_f32(
         RAW_PEAK_BITS.store(raw_peak.to_bits(), Ordering::Relaxed);
     }
 
-    // Gate quieter room / call voices before AGC so gain can't lift them up.
-    let native_rate = (TARGET_RATE as f64 * ratio).round().max(1.0) as u32;
-    let gated = apply_near_field_gate(&mono, gate, native_rate);
-    let gained = apply_soft_agc(&gated, agc_gain);
+    let resampled: Vec<i16> = if (ratio - 1.0).abs() < 0.001 {
+        mono.iter().map(|&s| (s.clamp(-1.0, 1.0) * 32767.0) as i16).collect()
+    } else {
+        resampler.lock().unwrap().process(&mono)
+    };
+    let (leveled, voiced, in_phrase) = {
+        let mut l = leveler.lock().unwrap();
+        (l.process(&resampled), l.voiced(), l.in_phrase())
+    };
+    if voiced {
+        LAST_VOICE_MS.store(voice_clock_ms(), Ordering::Relaxed);
+    }
 
     let frame = FRAME.fetch_add(1, Ordering::Relaxed);
     if frame == 0 {
+        // cpal tries this too but passes a thread id where Windows wants a handle, so it never took.
+        #[cfg(windows)]
+        unsafe {
+            use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};
+            if let Err(e) = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL) {
+                log::warn!("Mic thread priority: {e}");
+            }
+        }
         log::info!("Start timing: first audio {} ms after start", crate::pipeline::since_start_ms(app));
     }
-    // Meter the AGC'd signal so quiet PC/USB mics animate like loud laptop mics.
     let now_ms = voice_clock_ms();
     let last_emit = LAST_LEVEL_EMIT_MS.load(Ordering::Relaxed);
-    if now_ms.saturating_sub(last_emit) >= LEVEL_EMIT_MIN_MS
+    if !leveled.is_empty()
+        && now_ms.saturating_sub(last_emit) >= LEVEL_EMIT_MIN_MS
         && LAST_LEVEL_EMIT_MS
             .compare_exchange(last_emit, now_ms, Ordering::Relaxed, Ordering::Relaxed)
             .is_ok()
     {
-        let bars = compute_bars(&gained, BAR_COUNT, frame);
-        let _ = app.emit("audio-level", bars);
+        // Flat between phrases: room noise must not look like "hearing you".
+        let heard: Vec<f32> = leveled.iter().map(|&s| if in_phrase { s as f32 / 32768.0 } else { 0.0 }).collect();
+        let _ = app.emit("audio-level", compute_bars(&heard, BAR_COUNT, frame));
     }
 
-    let resampled = if (ratio - 1.0).abs() < 0.001 {
-        gained
-            .iter()
-            .map(|&s| (s.clamp(-1.0, 1.0) * 32767.0) as i16)
-            .collect()
-    } else {
-        resampler.lock().unwrap().process(&gained)
-    };
-
     let mut buf = buffer.lock().unwrap();
-    buf.extend_from_slice(&resampled);
+    buf.extend_from_slice(&leveled);
     while buf.len() >= chunk_size {
         let chunk: Vec<i16> = buf.drain(..chunk_size).collect();
         let _ = sender.send(chunk);
-    }
-}
-
-/// Mute frames that are soft relative to the user's recent speech envelope.
-/// Close talkers stay open through pauses; quieter background (call speakers, room) stays out.
-fn apply_near_field_gate(
-    samples: &[f32],
-    gate: &Arc<Mutex<SttGate>>,
-    sample_rate: u32,
-) -> Vec<f32> {
-    let mut g = gate.lock().unwrap();
-    let out = apply_near_field_gate_inner(samples, &mut g, sample_rate);
-    if g.voiced {
-        LAST_VOICE_MS.store(voice_clock_ms(), Ordering::Relaxed);
-    }
-    out
-}
-
-fn apply_near_field_gate_inner(
-    samples: &[f32],
-    gate: &mut SttGate,
-    sample_rate: u32,
-) -> Vec<f32> {
-    let rms = (samples.iter().map(|s| s * s).sum::<f32>() / samples.len().max(1) as f32).sqrt();
-    let peak = samples
-        .iter()
-        .copied()
-        .map(f32::abs)
-        .fold(0.0f32, f32::max);
-    // Instantaneous decision uses some peak so plosives still open quickly;
-    // the *stored* envelope is RMS-heavy so one loud consonant cannot set an
-    // unreachable reopen bar for the rest of the hold.
-    let level = rms * 0.45 + peak * 0.55;
-    let env = rms * 0.8 + peak * 0.2;
-
-    if env > gate.peak {
-        gate.peak += (env - gate.peak) * STT_GATE_PEAK_ATTACK;
-    } else {
-        let decay = if gate.open {
-            STT_GATE_PEAK_DECAY_OPEN
-        } else {
-            STT_GATE_PEAK_DECAY_CLOSED
-        };
-        gate.peak *= decay;
-        if gate.peak < STT_GATE_START_PEAK {
-            gate.peak = STT_GATE_START_PEAK;
-        }
-    }
-
-    let open_thresh = STT_GATE_FLOOR_OPEN.max(gate.peak * STT_GATE_REL_OPEN);
-    let close_thresh = STT_GATE_FLOOR_CLOSE.max(gate.peak * STT_GATE_REL_CLOSE);
-    let hangover_max = sample_rate.saturating_mul(STT_GATE_HANGOVER_MS) / 1000;
-
-    if gate.open {
-        if level < close_thresh {
-            if gate.hangover_samples > samples.len() as u32 {
-                gate.hangover_samples -= samples.len() as u32;
-            } else {
-                gate.hangover_samples = 0;
-                gate.open = false;
-            }
-        } else {
-            gate.hangover_samples = hangover_max;
-        }
-    } else if level >= open_thresh {
-        gate.open = true;
-        gate.hangover_samples = hangover_max;
-    }
-
-    let pass = gate.open;
-    gate.voiced = pass && level >= close_thresh;
-    if pass {
-        samples.to_vec()
-    } else {
-        // Hard mute for STT — do not leak quiet background as "speech".
-        vec![0.0; samples.len()]
     }
 }
 
@@ -606,47 +502,6 @@ fn to_mono(data: &[f32], channels: u16) -> Vec<f32> {
         .unwrap_or(0);
 
     (0..frames).map(|frame| data[frame * ch + best]).collect()
-}
-
-fn apply_soft_agc(samples: &[f32], gain_state: &Arc<Mutex<f32>>) -> Vec<f32> {
-    // Mild fixed preamp so quiet / distant laptop mics still reach Deepgram.
-    let boosted: Vec<f32> = samples.iter().map(|&s| s * AGC_PREAMP).collect();
-    let rms = (boosted.iter().map(|s| s * s).sum::<f32>() / boosted.len() as f32).sqrt();
-    let peak = boosted
-        .iter()
-        .copied()
-        .map(f32::abs)
-        .fold(0.0f32, f32::max);
-
-    let desired = if rms < AGC_NOISE_FLOOR {
-        1.0
-    } else {
-        let from_rms = (AGC_TARGET_RMS / rms).clamp(1.0, AGC_MAX_GAIN);
-        let peak_cap = if peak > 1e-6 {
-            (0.95 / peak).clamp(1.0, AGC_MAX_GAIN)
-        } else {
-            AGC_MAX_GAIN
-        };
-        from_rms.min(peak_cap)
-    };
-
-    let mut g = gain_state.lock().unwrap();
-    let alpha = if desired > *g { AGC_ATTACK } else { AGC_RELEASE };
-    *g = *g + (desired - *g) * alpha;
-    let gain = *g;
-    drop(g);
-
-    boosted
-        .iter()
-        .map(|&s| {
-            let x = s * gain;
-            if x.abs() <= 0.9 {
-                x
-            } else {
-                x.signum() * (0.9 + 0.1 * ((x.abs() - 0.9) / 0.1).tanh())
-            }
-        })
-        .collect()
 }
 
 const RESAMPLE_ZERO_CROSSINGS: f64 = 14.0;
@@ -749,7 +604,7 @@ fn compute_bars(samples: &[f32], n: usize, frame: u64) -> Vec<f32> {
 
     if energy < NOISE_GATE {
         // Flat idle — do not fabricate a jumping "hearing you" breathe from
-        // silence or a closed near-field gate. Overlay connecting vs live
+        // silence. Overlay connecting vs live
         // depends on real levels from this session.
         return vec![0.08; n];
     }
@@ -874,109 +729,13 @@ fn mic_test_callback(
 }
 
 #[cfg(test)]
-mod gate_tests {
+mod meter_tests {
     use super::*;
 
     fn tone(n: usize, amp: f32) -> Vec<f32> {
         (0..n)
             .map(|i| amp * (i as f32 * 0.31).sin())
             .collect()
-    }
-
-    fn passed(out: &[f32]) -> bool {
-        out.iter().any(|s| s.abs() > 1e-6)
-    }
-
-    #[test]
-    fn voiced_drops_at_once_when_speech_stops_even_inside_the_hangover() {
-        let mut gate = SttGate::new();
-        let speech = tone(160, 0.3);
-        let _ = apply_near_field_gate_inner(&speech, &mut gate, 16000);
-        assert!(gate.voiced, "loud speech frame is voiced");
-        let silence = vec![0.0f32; 160];
-        let out = apply_near_field_gate_inner(&silence, &mut gate, 16000);
-        assert!(gate.open, "hangover keeps the gate open");
-        assert!(!passed(&out) || !gate.voiced);
-        assert!(!gate.voiced, "but the frame is no longer speech");
-    }
-
-    #[test]
-    fn quieter_continuation_stays_open_after_loud_start() {
-        let mut gate = SttGate::new();
-        let loud = tone(160, 0.55);
-        let cont = tone(160, 0.07);
-        for _ in 0..12 {
-            assert!(passed(&apply_near_field_gate_inner(&loud, &mut gate, 16000)));
-        }
-        for i in 0..80 {
-            let out = apply_near_field_gate_inner(&cont, &mut gate, 16000);
-            assert!(
-                passed(&out),
-                "gate muted continued speech at frame {i} (peak={:.3})",
-                gate.peak
-            );
-        }
-    }
-
-    #[test]
-    fn quiet_tail_stays_open_through_hangover() {
-        let mut gate = SttGate::new();
-        let speech = tone(160, 0.22);
-        let quiet = tone(160, 0.004);
-        for _ in 0..20 {
-            assert!(passed(&apply_near_field_gate_inner(&speech, &mut gate, 16000)));
-        }
-        // ~250ms of trailing-off speech — shorter than hangover, must still pass.
-        for i in 0..25 {
-            let out = apply_near_field_gate_inner(&quiet, &mut gate, 16000);
-            assert!(
-                passed(&out),
-                "quiet phrase ending muted at frame {i} (peak={:.3})",
-                gate.peak
-            );
-        }
-    }
-
-    #[test]
-    fn reopens_after_mid_hold_pause() {
-        let mut gate = SttGate::new();
-        let speech = tone(160, 0.22);
-        let silence = vec![0.0f32; 160];
-        for _ in 0..20 {
-            assert!(passed(&apply_near_field_gate_inner(&speech, &mut gate, 16000)));
-        }
-        // Longer than hangover so the gate actually closes.
-        for _ in 0..50 {
-            let _ = apply_near_field_gate_inner(&silence, &mut gate, 16000);
-        }
-        assert!(!gate.open, "expected gate to close after a pause");
-        // Same talker resumes at a bit below the original level.
-        let resume = tone(160, 0.12);
-        let mut reopened = false;
-        for _ in 0..8 {
-            if passed(&apply_near_field_gate_inner(&resume, &mut gate, 16000)) {
-                reopened = true;
-                break;
-            }
-        }
-        assert!(reopened, "gate did not reopen for continued close-mic speech");
-    }
-
-    #[test]
-    fn behind_you_stays_closed_after_speech_peak() {
-        let mut gate = SttGate::new();
-        let close = tone(160, 0.28);
-        let behind = tone(160, 0.006);
-        for _ in 0..15 {
-            assert!(passed(&apply_near_field_gate_inner(&close, &mut gate, 16000)));
-        }
-        for _ in 0..50 {
-            let _ = apply_near_field_gate_inner(&vec![0.0; 160], &mut gate, 16000);
-        }
-        for _ in 0..20 {
-            let out = apply_near_field_gate_inner(&behind, &mut gate, 16000);
-            assert!(!passed(&out), "behind-you talk leaked through after peak");
-        }
     }
 
     #[test]
