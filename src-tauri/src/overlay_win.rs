@@ -1,4 +1,4 @@
-//! Windows-only overlay chrome helpers.
+//! Overlay chrome helpers. Mostly Windows; macOS only needs placing and floating (mac.rs).
 //!
 //! Goal: Wispr-Flow look — only the pill is visible.
 //!
@@ -22,6 +22,22 @@ pub const PILL_W: f64 = 141.0;
 pub const PILL_H: f64 = 34.0;
 /// Toggle-mode pill: same waveform plus ✗ / ✓ buttons on either side.
 pub const PILL_CONTROLS_W: f64 = 184.0;
+
+/// Screen under the mouse (else the main one) and the mouse position in that screen's pixels.
+pub fn cursor_monitor(w: &WebviewWindow) -> (Option<tauri::Monitor>, Option<tauri::PhysicalPosition<f64>>) {
+    let primary = || w.primary_monitor().ok().flatten();
+    let Ok(mouse) = w.cursor_position() else { return (primary(), None) };
+    // macOS gives the mouse in the main screen's pixels, but finds screens by points.
+    let points = |m: Option<&tauri::Monitor>| match m {
+        Some(m) if cfg!(target_os = "macos") => m.scale_factor(),
+        _ => 1.0,
+    };
+    let main = points(primary().as_ref());
+    let (x, y) = (mouse.x / main, mouse.y / main);
+    let monitor = w.monitor_from_point(x, y).ok().flatten().or_else(primary);
+    let scale = points(monitor.as_ref());
+    (monitor, Some(tauri::PhysicalPosition::new(x * scale, y * scale)))
+}
 
 pub fn pill_width(controls: bool) -> f64 {
     if controls {
@@ -258,6 +274,9 @@ pub fn park_idle(w: &WebviewWindow) {
             x: -40_000.0,
             y: -40_000.0,
         }));
+        #[cfg(target_os = "macos")]
+        crate::mac::float_over_everything(w);
+        #[cfg(not(target_os = "macos"))]
         let _ = w.show();
         set_click_through(w, true);
         clear_background(w);
@@ -346,7 +365,7 @@ fn strip_dwm_chrome(w: &WebviewWindow) {
     }
 }
 
-/// Move the overlay with a single `SetWindowPos`.
+/// Move the overlay with a single `SetWindowPos`. `x`, `y` are pixels, on macOS points.
 pub fn move_topmost(w: &WebviewWindow, x: i32, y: i32) {
     #[cfg(windows)]
     {
@@ -366,8 +385,13 @@ pub fn move_topmost(w: &WebviewWindow, x: i32, y: i32) {
             );
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
     {
-        let _ = (w, x, y);
+        let _ = w.set_position(tauri::LogicalPosition::new(x, y));
+        crate::mac::float_over_everything(w);
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
     }
 }

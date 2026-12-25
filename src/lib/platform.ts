@@ -12,6 +12,8 @@ export function detectOs(): OsKind {
   return "unknown";
 }
 
+export const isMac = detectOs() === "macos";
+
 export function defaultHotkey(): string {
   return detectOs() === "windows" ? "ctrl+super" : "ctrl+shift+space";
 }

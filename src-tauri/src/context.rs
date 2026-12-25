@@ -4,14 +4,17 @@ pub struct ForegroundApp {
     pub title: String,
 }
 
-/// Raw foreground window handle (0 when unknown / not Windows).
+/// Handle of the window in front (on macOS the app's process id). 0 when unknown.
 #[cfg(windows)]
 pub fn foreground_hwnd() -> isize {
     use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
     unsafe { GetForegroundWindow().0 as isize }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub use crate::mac::{frontmost_app as get_foreground_app, frontmost_pid as foreground_hwnd};
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn foreground_hwnd() -> isize {
     0
 }
@@ -55,42 +58,6 @@ pub fn get_foreground_app() -> Option<ForegroundApp> {
 
         Some(ForegroundApp { exe, title })
     }
-}
-
-#[cfg(target_os = "macos")]
-pub fn get_foreground_app() -> Option<ForegroundApp> {
-    use std::process::Command;
-
-    let name = Command::new("osascript")
-        .args([
-            "-e",
-            "tell application \"System Events\" to get name of first application process whose frontmost is true",
-        ])
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        .filter(|s| !s.is_empty())?;
-
-    let title = Command::new("osascript")
-        .args([
-            "-e",
-            "tell application \"System Events\" to get title of first window of (first application process whose frontmost is true)",
-        ])
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        .unwrap_or_default();
-
-    // Normalize to something like "Safari.app" for friendly naming.
-    let exe = if name.to_lowercase().ends_with(".app") {
-        name.to_lowercase()
-    } else {
-        format!("{}.app", name.to_lowercase())
-    };
-
-    Some(ForegroundApp { exe, title })
 }
 
 #[cfg(target_os = "linux")]

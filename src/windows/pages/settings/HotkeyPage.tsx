@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { scheduleCloudSettingsPush } from "../../../lib/cloudSync";
 import { t } from "../../../lib/i18n";
-import { detectOs, formatHotkey } from "../../../lib/platform";
+import { detectOs, formatHotkey, isMac } from "../../../lib/platform";
 import { Note, Row, Section, type Settings } from "./parts";
 
 const ALL_PRESET_KEYS = [
@@ -20,7 +20,8 @@ const ALL_PRESET_KEYS = [
 const PRESET_KEYS =
   detectOs() === "windows"
     ? ALL_PRESET_KEYS
-    : ALL_PRESET_KEYS.filter((k) => k !== "ctrl+super");
+    : // Ctrl+Space switches the keyboard language on a Mac.
+      ALL_PRESET_KEYS.filter((k) => k !== "ctrl+super" && !(isMac && k === "ctrl+space"));
 
 export default function HotkeyPage({ s, hotkey, setHotkey, onChanged }: {
   /** Without it the mouse button section is left out (first setup). */
@@ -92,6 +93,7 @@ export default function HotkeyPage({ s, hotkey, setHotkey, onChanged }: {
 
   return (
     <>
+      {isMac ? <TypingPermission /> : null}
       <Section>
         <Row
           title={t("hotkey_shortcut")}
@@ -139,7 +141,7 @@ export default function HotkeyPage({ s, hotkey, setHotkey, onChanged }: {
         </div>
       </Section>
 
-      {s ? <Section title={t("hotkey_mouse")}>
+      {s && !isMac ? <Section title={t("hotkey_mouse")}>
         <div className="p-3 grid grid-cols-4 gap-2">
           {[
             ["", t("off")],
@@ -164,6 +166,33 @@ export default function HotkeyPage({ s, hotkey, setHotkey, onChanged }: {
         </div>
       </Section> : null}
     </>
+  );
+}
+
+/** macOS pastes into other apps only after the user allowed it once. Gone when that is done. */
+function TypingPermission() {
+  const [allowed, setAllowed] = useState(true);
+
+  useEffect(() => {
+    const look = () => void invoke<boolean>("typing_allowed", { ask: false }).then(setAllowed).catch(() => {});
+    look();
+    const timer = window.setInterval(look, 1500);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  if (allowed) return null;
+  return (
+    <Section>
+      <Row title={t("mac_typing")} desc={t("mac_typing_sub")}>
+        <button
+          type="button"
+          className="btn-primary min-h-[44px] px-4 text-sm shrink-0"
+          onClick={() => void invoke("typing_allowed", { ask: true }).catch(() => {})}
+        >
+          {t("mac_allow")}
+        </button>
+      </Row>
+    </Section>
   );
 }
 

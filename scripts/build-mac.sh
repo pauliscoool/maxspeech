@@ -1,60 +1,29 @@
 #!/usr/bin/env bash
-# Build MaxSpeech .dmg on macOS and copy it into website/downloads/.
+# Builds one MaxSpeech installer for every Mac (Apple Silicon and Intel). Run on a Mac.
+# Output in src-tauri/target/mac/: the .dmg people download, and the .app.tar.gz the in-app
+# updater installs (sign that one on the PC that has the update key, see docs/MACOS.md).
 set -euo pipefail
-
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$ROOT"
-
-export CARGO_TERM_COLOR=always
+cd "$(dirname "$0")/.."
 
 VER="$(node -p "require('./src-tauri/tauri.conf.json').version")"
-ARCH="$(uname -m)"
-case "$ARCH" in
-  arm64|aarch64) ARCH_LABEL="aarch64" ;;
-  x86_64) ARCH_LABEL="x64" ;;
-  *) ARCH_LABEL="$ARCH" ;;
-esac
+TARGET=universal-apple-darwin
+BUNDLE="src-tauri/target/$TARGET/release/bundle"
+OUT=src-tauri/target/mac
 
-echo "Building MaxSpeech $VER .dmg (arch=$ARCH_LABEL)..."
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+SHERPA_ONNX_LIB_DIR="$(./scripts/mac-speech-lib.sh)"
+export SHERPA_ONNX_LIB_DIR
 
-# Bundles often succeed even when updater signing fails (missing TAURI_SIGNING_PRIVATE_KEY).
-set +e
-npm run tauri -- build --target "${ARCH_LABEL}-apple-darwin"
-TAURI_EXIT=$?
-set -e
+echo "Building MaxSpeech $VER for all Macs..."
+rm -rf "$BUNDLE" "$OUT"
+npx tauri build --ci --target "$TARGET"
 
-# Prefer cross-target output, then default release bundle.
-CANDIDATES=(
-  "$ROOT/src-tauri/target/${ARCH_LABEL}-apple-darwin/release/bundle/dmg/"*.dmg
-  "$ROOT/src-tauri/target/release/bundle/dmg/"*.dmg
-)
+APP="$BUNDLE/macos/MaxSpeech.app"
+codesign --verify --deep --strict "$APP"
+lipo "$APP/Contents/MacOS/maxspeech" -verify_arch arm64 x86_64
 
-DMG_SRC=""
-for pattern in "${CANDIDATES[@]}"; do
-  for f in $pattern; do
-    if [[ -f "$f" ]]; then
-      DMG_SRC="$f"
-      break 2
-    fi
-  done
-done
-
-if [[ -z "$DMG_SRC" ]]; then
-  echo "error: .dmg not found under src-tauri/target/.../bundle/dmg/ (tauri exit=$TAURI_EXIT)" >&2
-  exit 1
-fi
-
-DEST_NAME="MaxSpeech_${VER}_${ARCH_LABEL}.dmg"
-WEB_DL="$ROOT/website/downloads/$DEST_NAME"
-mkdir -p "$(dirname "$WEB_DL")"
-cp -f "$DMG_SRC" "$WEB_DL"
-
-echo ""
-echo "DMG ready:"
-echo "  $DMG_SRC"
-echo "  $WEB_DL"
-echo ""
-echo "Next: update website/mac.html links to /downloads/$DEST_NAME and deploy website/."
-if [[ "$TAURI_EXIT" -ne 0 ]]; then
-  echo "Note: tauri exited $TAURI_EXIT (often updater signing). DMG above is still usable." >&2
-fi
+mkdir -p "$OUT"
+cp "$BUNDLE/dmg/"*.dmg "$OUT/MaxSpeech_${VER}_mac.dmg"
+# Without this, tar adds "._" files that break the app's signature.
+COPYFILE_DISABLE=1 tar -czf "$OUT/MaxSpeech_${VER}_mac.app.tar.gz" -C "$BUNDLE/macos" MaxSpeech.app
+(cd "$OUT" && shasum -a 256 MaxSpeech_*)

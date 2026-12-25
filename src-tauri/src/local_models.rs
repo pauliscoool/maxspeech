@@ -50,12 +50,16 @@ pub const SPEECH: &[ModelFile] = &[
 ];
 
 /// sherpa-onnx runtime DLLs (v2.0.3, MT, matches the `sherpa-onnx` crate), unpacked on first use.
+#[cfg(windows)]
 pub const ENGINE: &[ModelFile] = &[ModelFile {
     name: "sherpa-onnx-v2.0.3-win-x64-shared-MT-Release-lib.tar.bz2",
     url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-v2.0.3-win-x64-shared-MT-Release-lib.tar.bz2",
     bytes: 8_551_938,
     sha256: Some("61a0b0371b54554c65068f994c83de482e78928fa9d0b7dfb7c35a451595e7fb"),
 }];
+/// Built into the app elsewhere.
+#[cfg(not(windows))]
+pub const ENGINE: &[ModelFile] = &[];
 
 /// Languages Parakeet v3 transcribes; anything else stays on the cloud.
 pub const LANGUAGES: &[&str] = &[
@@ -100,7 +104,7 @@ pub fn engine_dir() -> PathBuf {
 /// Unpack the runtime DLLs next to the models (Windows' own tar.exe reads .tar.bz2).
 pub fn ensure_engine() -> Result<PathBuf, String> {
     let dir = engine_dir();
-    if dir.join("sherpa-onnx-c-api.dll").exists() && dir.join("onnxruntime.dll").exists() {
+    if ENGINE.is_empty() || (dir.join("sherpa-onnx-c-api.dll").exists() && dir.join("onnxruntime.dll").exists()) {
         return Ok(dir);
     }
     if !ENGINE.iter().all(complete) {

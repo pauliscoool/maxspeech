@@ -3307,6 +3307,8 @@ html[data-window="autocorrect-chip"] #root {
 html, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-select: text; }
 .sidebar-drag { height: 14px; flex-shrink: 0; }
+/* Room for the red, yellow and green buttons. */
+[data-os="macos"] .sidebar-drag { height: 34px; }
 
 /* Activity toolbar: sliding search + hover-expanding Select button */
 .act-search {

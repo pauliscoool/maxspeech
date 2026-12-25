@@ -474,5 +474,8 @@
   "style_setup_title": "Wie soll MaxSpeech klingen?",
   "style_setup_body": "Wähle einen Ton für jeden Ort, an dem du schreibst. Du kannst ihn jederzeit ändern.",
   "home_tip_2": "Diktiere eine Liste und sie erscheint mit nummerierten Zeilen.",
-  "home_tip_3": "Füge Namen zu deinem Wörterbuch hinzu."
+  "home_tip_3": "Füge Namen zu deinem Wörterbuch hinzu.",
+  "mac_typing": "Erlaube MaxSpeech, in deine Apps einzufügen",
+  "mac_typing_sub": "Öffne in den Systemeinstellungen „Datenschutz & Sicherheit“, dann „Bedienungshilfen“, und schalte MaxSpeech ein. Ist es schon an, schalte es aus und wieder ein.",
+  "mac_allow": "Erlauben"
 }

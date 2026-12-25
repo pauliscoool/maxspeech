@@ -474,5 +474,8 @@
   "style_setup_title": "Quel ton pour MaxSpeech ?",
   "style_setup_body": "Choisissez une voix pour chaque endroit où vous écrivez. Vous pouvez la changer à tout moment.",
   "home_tip_2": "Dictez une liste : elle s’écrit en lignes numérotées.",
-  "home_tip_3": "Ajoutez des noms à votre dictionnaire."
+  "home_tip_3": "Ajoutez des noms à votre dictionnaire.",
+  "mac_typing": "Autorisez MaxSpeech à coller dans vos apps",
+  "mac_typing_sub": "Dans Réglages Système, ouvrez Confidentialité et sécurité, puis Accessibilité, et activez MaxSpeech. S’il est déjà activé, désactivez-le puis réactivez-le.",
+  "mac_allow": "Autoriser"
 }

@@ -72,7 +72,7 @@ jobs:
           - platform: windows-latest
             args: ""
           - platform: macos-latest
-            args: "--target aarch64-apple-darwin"
+            args: "--target universal-apple-darwin"
           - platform: ubuntu-22.04
             args: ""
 
@@ -111,7 +111,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin' || '' }}
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
       - uses: swatinem/rust-cache@v2
         with:
@@ -119,6 +119,10 @@ jobs:
 
       - name: Install frontend deps
         run: npm ci
+
+      - name: Fetch the on-device speech engine
+        if: runner.os == 'macOS'
+        run: echo "SHERPA_ONNX_LIB_DIR=$(./scripts/mac-speech-lib.sh)" >> "$GITHUB_ENV"
 
       - name: Build and publish
         uses: tauri-apps/tauri-action@v0
@@ -133,7 +137,7 @@ jobs:
             Cross-platform release for MaxSpeech.
 
             - **Windows:** NSIS setup.exe / MSI
-            - **macOS:** DMG (Apple Silicon). Grant Microphone + Accessibility when prompted.
+            - **macOS:** DMG (Apple Silicon and Intel). Grant Microphone + Accessibility when prompted.
             - **Linux:** AppImage / .deb. X11 recommended for global paste/hotkeys; Wayland has limits.
 
             See [docs/SMOKE_CHECKLIST.md](docs/SMOKE_CHECKLIST.md) for a quick verify pass.

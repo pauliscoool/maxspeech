@@ -1,3 +1,4 @@
+import { isMac } from "./platform";
 import { invoke } from "@tauri-apps/api/core";
 import { supabase } from "./supabase";
 import { showAccountSavedToast } from "./toast";
@@ -198,10 +199,13 @@ async function readLocalSettings(): Promise<CloudSettings> {
       // ignore missing
     }
   }
-  try {
-    out.hotkey = await invoke<string>("get_hotkey");
-  } catch {
-    /* ignore */
+  // Ctrl+Win doesn't exist on a Mac, so the Mac keeps its own shortcut out of the account.
+  if (!isMac) {
+    try {
+      out.hotkey = await invoke<string>("get_hotkey");
+    } catch {
+      /* ignore */
+    }
   }
   try {
     out.hotkey_mode = await invoke<string>("get_hotkey_mode");
@@ -227,7 +231,7 @@ async function applyLocalSettings(settings: CloudSettings): Promise<void> {
       /* ignore */
     }
   }
-  if (settings.hotkey) {
+  if (settings.hotkey && !isMac) {
     try {
       await invoke("set_hotkey", { shortcut: settings.hotkey });
     } catch {

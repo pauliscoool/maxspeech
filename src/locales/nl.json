@@ -474,5 +474,8 @@
   "style_setup_title": "Hoe moet MaxSpeech klinken?",
   "style_setup_body": "Kies een stem voor elke plek waar je typt. Je kunt dit altijd aanpassen.",
   "home_tip_2": "Dicteer een lijst en je krijgt genummerde regels.",
-  "home_tip_3": "Voeg namen toe aan je woordenboek."
+  "home_tip_3": "Voeg namen toe aan je woordenboek.",
+  "mac_typing": "Laat MaxSpeech in je apps plakken",
+  "mac_typing_sub": "Open in Systeeminstellingen ‘Privacy en beveiliging’, dan ‘Toegankelijkheid’, en zet MaxSpeech aan. Staat het al aan, zet het dan uit en weer aan.",
+  "mac_allow": "Toestaan"
 }

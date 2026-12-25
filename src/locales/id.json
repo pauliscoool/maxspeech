@@ -474,5 +474,8 @@
   "style_setup_title": "Bagaimana seharusnya gaya MaxSpeech?",
   "style_setup_body": "Pilih gaya untuk tiap tempat Anda mengetik. Anda bisa mengubahnya kapan saja.",
   "home_tip_2": "Diktekan daftar dan hasilnya ditulis dengan baris bernomor.",
-  "home_tip_3": "Tambahkan nama ke kamus Anda."
+  "home_tip_3": "Tambahkan nama ke kamus Anda.",
+  "mac_typing": "Izinkan MaxSpeech menempel di aplikasi Anda",
+  "mac_typing_sub": "Di Pengaturan Sistem, buka Privasi & Keamanan, lalu Aksesibilitas, dan aktifkan MaxSpeech. Jika sudah aktif, matikan lalu aktifkan lagi.",
+  "mac_allow": "Izinkan"
 }

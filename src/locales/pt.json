@@ -474,5 +474,8 @@
   "style_setup_title": "Como o MaxSpeech deve soar?",
   "style_setup_body": "Escolha uma voz para cada lugar em que você escreve. Você pode mudar quando quiser.",
   "home_tip_2": "Dite uma lista e ela é escrita em linhas numeradas.",
-  "home_tip_3": "Adicione nomes ao seu dicionário."
+  "home_tip_3": "Adicione nomes ao seu dicionário.",
+  "mac_typing": "Permita que o MaxSpeech cole nos seus apps",
+  "mac_typing_sub": "Nos Ajustes do Sistema, abra Privacidade e Segurança, depois Acessibilidade, e ative o MaxSpeech. Se já estiver ativado, desative e ative de novo.",
+  "mac_allow": "Permitir"
 }

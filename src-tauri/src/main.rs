@@ -9,6 +9,8 @@ mod i18n;
 mod inject;
 mod local_models;
 mod local_stt;
+#[cfg(target_os = "macos")]
+mod mac;
 mod overlay_win;
 mod pipeline;
 mod plan;
@@ -51,11 +53,14 @@ pub(crate) fn show_native_error(title: &str, message: &str) {
             );
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
     {
-        eprintln!("{title}: {message}");
-        let _ = (title, message);
+        // The texts go in as arguments, so nothing in them can run as script.
+        let script = "on run argv\ndisplay alert (item 1 of argv) message (item 2 of argv) as critical\nend run";
+        let _ = std::process::Command::new("/usr/bin/osascript").args(["-e", script, title, message]).status();
     }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    eprintln!("{title}: {message}");
 }
 
 fn logs_dir() -> std::path::PathBuf {
@@ -465,6 +470,18 @@ async fn test_microphone(app: tauri::AppHandle) -> Result<audio::MicTestResult, 
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Can dictations be pasted into other apps? Only macOS asks the user first.
+#[tauri::command]
+fn typing_allowed(ask: bool) -> bool {
+    #[cfg(target_os = "macos")]
+    return mac::typing_allowed(ask);
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = ask;
+        true
+    }
 }
 
 #[tauri::command]
@@ -1192,6 +1209,7 @@ fn main() {
             get_microphone,
             set_microphone,
             test_microphone,
+            typing_allowed,
             complete_onboarding,
             get_history,
             history_for_upload,
@@ -1297,14 +1315,7 @@ fn main() {
                 .on_menu_event({
                     let handle = handle.clone();
                     move |app, event| match event.id().as_ref() {
-                        "show" => {
-                            let store = handle.state::<Store>();
-                            if !store.is_onboarded() {
-                                open_window(app, "onboarding", &i18n::t("win_welcome"), 560, 520);
-                            } else {
-                                open_window(app, "settings", "MaxSpeech", 935, 612);
-                            }
-                        }
+                        "show" => open_main_window(app),
                         "copy_last" => {
                             // Recovery when a paste missed its field: newest finished dictation.
                             let last = handle
@@ -1326,23 +1337,14 @@ fn main() {
                         _ => {}
                     }
                 })
-                .on_tray_icon_event({
-                    let handle = handle.clone();
-                    move |tray, event| {
-                        if let TrayIconEvent::Click {
-                            button: MouseButton::Left,
-                            button_state: MouseButtonState::Up,
-                            ..
-                        } = event
-                        {
-                            let app = tray.app_handle();
-                            let store = handle.state::<Store>();
-                            if !store.is_onboarded() {
-                                open_window(app, "onboarding", &i18n::t("win_welcome"), 560, 520);
-                            } else {
-                                open_window(app, "settings", "MaxSpeech", 935, 612);
-                            }
-                        }
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        open_main_window(tray.app_handle());
                     }
                 })
                 .build(app)
@@ -1354,6 +1356,9 @@ fn main() {
             }
 
             ensure_default_autostart(&handle);
+            update_dock_icon(&handle);
+            #[cfg(target_os = "macos")]
+            mac::refresh_shortcut_keys();
 
             let store = handle.state::<Store>();
             let from_autostart = std::env::args().any(|a| a == "--autostart");
@@ -1423,11 +1428,13 @@ fn main() {
                         }
                         api.prevent_close();
                         let _ = window.hide();
+                        update_dock_icon(window.app_handle());
                         append_session_log("Onboarding window hidden (app stays in tray)");
                     }
                     "settings" => {
                         api.prevent_close();
                         let _ = window.hide();
+                        update_dock_icon(window.app_handle());
                         append_session_log("Main window hidden (app stays in tray)");
                     }
                     label => {
@@ -1466,11 +1473,44 @@ fn main() {
                 append_session_log(&format!("Exit requested (code={code:?})"));
             }
         }
+        // Clicking the app in the Dock or Finder while it runs.
+        #[cfg(target_os = "macos")]
+        tauri::RunEvent::Reopen { has_visible_windows, .. } => {
+            log::info!("Reopened (visible windows: {has_visible_windows})");
+            open_main_window(_app);
+        }
         tauri::RunEvent::Exit => {
             append_session_log("App exited cleanly");
         }
         _ => {}
     });
+}
+
+/// Opens the app, or the first setup when it isn't finished.
+fn open_main_window(app: &tauri::AppHandle) {
+    if app.state::<Store>().is_onboarded() {
+        open_window(app, "settings", "MaxSpeech", 935, 612);
+    } else {
+        open_window(app, "onboarding", &i18n::t("win_welcome"), 560, 520);
+    }
+}
+
+/// macOS: in the Dock only while a window is open. An app in the Dock can't show the pill over
+/// another app's full screen.
+fn update_dock_icon(app: &tauri::AppHandle) {
+    #[cfg(target_os = "macos")]
+    {
+        let open = ["settings", "onboarding"]
+            .iter()
+            .filter_map(|label| app.get_webview_window(label))
+            .any(|w| w.is_visible().unwrap_or(false));
+        let policy = if open { tauri::ActivationPolicy::Regular } else { tauri::ActivationPolicy::Accessory };
+        if let Err(e) = app.set_activation_policy(policy) {
+            log::warn!("Could not change the Dock icon: {e}");
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
 }
 
 fn tray_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
@@ -1484,6 +1524,7 @@ fn open_window(app: &tauri::AppHandle, label: &str, title: &str, width: u32, hei
             let _ = w.set_background_color(Some(tauri::window::Color(0, 0, 0, 255)));
         }
         let _ = w.show();
+        update_dock_icon(app);
         let _ = w.set_focus();
         return;
     }
@@ -1494,11 +1535,12 @@ fn open_window(app: &tauri::AppHandle, label: &str, title: &str, width: u32, hei
     if label != "overlay" {
         builder = builder.background_color(tauri::window::Color(0, 0, 0, 255));
     }
-    // The main window draws its own title bar (src/components/TitleBar.tsx).
     if label == "settings" {
-        builder = builder.decorations(false);
+        builder = own_title_bar(builder);
     }
-    if let Err(e) = builder.build() {
+    let built = builder.build();
+    update_dock_icon(app);
+    if let Err(e) = built {
         let msg = format!(
             "Could not open the {label} window:\n{e}\n\n\
              Logs: {}\n\n\
@@ -1512,14 +1554,24 @@ fn open_window(app: &tauri::AppHandle, label: &str, title: &str, width: u32, hei
     }
 }
 
+/// The main window draws its own title bar (src/components/TitleBar.tsx). On macOS the system's
+/// three buttons stay, on top of it.
+fn own_title_bar<'a>(
+    builder: WebviewWindowBuilder<'a, tauri::Wry, tauri::AppHandle>,
+) -> WebviewWindowBuilder<'a, tauri::Wry, tauri::AppHandle> {
+    #[cfg(target_os = "macos")]
+    return builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+    #[cfg(not(target_os = "macos"))]
+    builder.decorations(false)
+}
+
 fn warm_settings_window(app: &tauri::AppHandle) {
     if app.get_webview_window("settings").is_some() {
         return;
     }
-    let built = WebviewWindowBuilder::new(app, "settings", WebviewUrl::default())
+    let built = own_title_bar(WebviewWindowBuilder::new(app, "settings", WebviewUrl::default()))
         .title("MaxSpeech")
         .inner_size(935.0, 612.0)
-        .decorations(false)
         .center()
         .visible(false)
         .background_color(tauri::window::Color(0, 0, 0, 255))
@@ -1547,6 +1599,13 @@ pub(crate) fn ensure_overlay_window(app: &tauri::AppHandle) {
         .visible(false)
         .shadow(false)
         .background_color(tauri::window::Color(18, 18, 18, 0));
+    // Like WS_EX_NOACTIVATE: the pill never takes the keyboard, and its buttons work on the first
+    // click. macOS also pauses pages it thinks are hidden, and the idle pill is parked off-screen.
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .focusable(false)
+        .accept_first_mouse(true)
+        .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
     match builder.build() {
         Ok(w) => {
             overlay_win::park_idle(&w);

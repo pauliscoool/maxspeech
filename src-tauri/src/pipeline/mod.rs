@@ -138,12 +138,19 @@ fn hide_overlay_if_current(app: &tauri::AppHandle, paste_token: u64) {
 /// primary). Recomputed every hotkey — a OnceLock left Ctrl+Win stuck on the
 /// first screen forever, and `current_monitor()` is wrong while parked off-screen.
 fn overlay_listening_slot(w: &tauri::WebviewWindow, pill_w: f64) -> (i32, i32) {
-    let monitor = w
-        .cursor_position()
-        .ok()
-        .and_then(|p| w.monitor_from_point(p.x, p.y).ok().flatten())
-        .or_else(|| w.primary_monitor().ok().flatten())
-        .or_else(|| w.current_monitor().ok().flatten());
+    let monitor = crate::overlay_win::cursor_monitor(w).0.or_else(|| w.current_monitor().ok().flatten());
+
+    // In points, above the Dock.
+    #[cfg(target_os = "macos")]
+    if let Some(monitor) = &monitor {
+        let area = monitor.work_area();
+        let at = area.position.to_logical::<f64>(monitor.scale_factor());
+        let size = area.size.to_logical::<f64>(monitor.scale_factor());
+        return (
+            (at.x + (size.width - pill_w) / 2.0).round() as i32,
+            (at.y + size.height - crate::overlay_win::PILL_H - 16.0).round() as i32,
+        );
+    }
 
     if let Some(monitor) = monitor {
         let scale = monitor.scale_factor();
@@ -166,6 +173,9 @@ fn show_overlay_fast_inner(app: &tauri::AppHandle, controls: bool) {
     // mic + Deepgram *before* this so a cold overlay cannot steal the first seconds.
     let cold = app.get_webview_window("overlay").is_none();
     crate::ensure_overlay_window(app);
+    // The keyboard may have been switched since the last dictation.
+    #[cfg(target_os = "macos")]
+    crate::mac::refresh_shortcut_keys();
     if let Some(w) = app.get_webview_window("overlay") {
         let (x, y) = overlay_listening_slot(&w, crate::overlay_win::pill_width(controls));
         // Clip while still parked, then one SetWindowPos — never reveal a
@@ -1078,7 +1088,11 @@ pub fn start_dictation(app: &tauri::AppHandle) {
                     let _ = inject::copy_text(&quick);
                     let _ = app_handle.emit(
                         "dictation-error",
-                        "Couldn't paste — text copied, press Ctrl+V",
+                        if cfg!(target_os = "macos") {
+                            "Couldn't paste — text copied, press ⌘V"
+                        } else {
+                            "Couldn't paste — text copied, press Ctrl+V"
+                        },
                     );
                     emit_state_if_current(&app_handle, paste_token, "error");
                     false

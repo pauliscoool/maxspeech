@@ -41,6 +41,9 @@ jobs:
       - run: npm run build
       - working-directory: src-tauri
         run: cargo check
+        env:
+          # Checking only needs the folder to exist; scripts/build-mac.sh fetches the real one.
+          SHERPA_ONNX_LIB_DIR: ${{ github.workspace }}/src-tauri
 
   linux:
     runs-on: ubuntu-latest

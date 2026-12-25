@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { t } from "../lib/i18n";
+import { isMac } from "../lib/platform";
 
 type Win = ReturnType<typeof getCurrentWindow>;
 
@@ -12,7 +13,7 @@ function currentWindow(): Win | null {
   }
 }
 
-/** Custom window chrome: the native title bar is off, so this draws the drag strip and the window buttons. */
+/** Custom window chrome: this draws the drag strip and the window buttons (macOS keeps its own three). */
 export function TitleBar() {
   const [win] = useState(currentWindow);
   const [maximized, setMaximized] = useState(false);
@@ -56,28 +57,30 @@ export function TitleBar() {
   return (
     <header className={`titlebar${focused ? "" : " is-blurred"}${maximized ? " is-max" : ""}${busy ? " is-busy" : ""}`}>
       <div className="titlebar-drag" data-tauri-drag-region />
-      <div className="titlebar-controls">
-        <CtlButton label={t("win_minimize")} kind="min" onClick={() => void win.minimize()}>
-          <svg viewBox="0 0 10 10" aria-hidden>
-            <path className="ctl-min-line" d="M1.5 5.5h7" />
-          </svg>
-        </CtlButton>
-        <CtlButton
-          label={t(maximized ? "win_restore" : "win_maximize")}
-          kind="max"
-          onClick={() => void win.toggleMaximize()}
-        >
-          <svg viewBox="0 0 10 10" aria-hidden className={maximized ? "ctl-restored" : ""}>
-            <rect className="ctl-max-box" x="1.6" y="1.6" width="6.8" height="6.8" rx="1.4" />
-            <path className="ctl-max-back" d="M3.6 1.6h3.2a1.6 1.6 0 0 1 1.6 1.6v3.2" />
-          </svg>
-        </CtlButton>
-        <CtlButton label={t("close")} kind="close" onClick={() => void win.close()}>
-          <svg viewBox="0 0 10 10" aria-hidden>
-            <path className="ctl-x" d="M2 2l6 6M8 2L2 8" />
-          </svg>
-        </CtlButton>
-      </div>
+      {isMac ? null : (
+        <div className="titlebar-controls">
+          <CtlButton label={t("win_minimize")} kind="min" onClick={() => void win.minimize()}>
+            <svg viewBox="0 0 10 10" aria-hidden>
+              <path className="ctl-min-line" d="M1.5 5.5h7" />
+            </svg>
+          </CtlButton>
+          <CtlButton
+            label={t(maximized ? "win_restore" : "win_maximize")}
+            kind="max"
+            onClick={() => void win.toggleMaximize()}
+          >
+            <svg viewBox="0 0 10 10" aria-hidden className={maximized ? "ctl-restored" : ""}>
+              <rect className="ctl-max-box" x="1.6" y="1.6" width="6.8" height="6.8" rx="1.4" />
+              <path className="ctl-max-back" d="M3.6 1.6h3.2a1.6 1.6 0 0 1 1.6 1.6v3.2" />
+            </svg>
+          </CtlButton>
+          <CtlButton label={t("close")} kind="close" onClick={() => void win.close()}>
+            <svg viewBox="0 0 10 10" aria-hidden>
+              <path className="ctl-x" d="M2 2l6 6M8 2L2 8" />
+            </svg>
+          </CtlButton>
+        </div>
+      )}
     </header>
   );
 }
