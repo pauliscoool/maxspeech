@@ -1,6 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
 import { supabase } from "./supabase";
-import type { PlanTier } from "./plan";
 import { showAccountSavedToast } from "./toast";
 import { isOwnerAccount } from "./planAccess";
 
@@ -16,8 +15,6 @@ export const SYNC_SETTING_KEYS = [
   "ui_theme",
   "launch_at_startup",
   "open_window_on_launch",
-  "plan_tier",
-  "plan_updated_at",
   "usage_bonus",
   "usage_bonus_week",
   "stt_multilingual",
@@ -220,12 +217,7 @@ async function applyLocalSettings(settings: CloudSettings): Promise<void> {
     const v = settings[key];
     if (v == null) continue;
     try {
-      if (key === "plan_updated_at") {
-        continue;
-      }
-      if (key === "plan_tier") {
-        await invoke("sync_plan_tier", { tier: v });
-      } else if (key === "mic_device") {
+      if (key === "mic_device") {
         // Validate / fuzzy-match against currently attached devices.
         await invoke("set_microphone", { device: v });
       } else {
@@ -268,15 +260,6 @@ export async function pushCloudSettings(): Promise<boolean> {
   if (!uid) return false;
 
   const local = await readLocalSettings();
-  const tier = (local.plan_tier || "free") as PlanTier;
-
-  await supabase
-    .from("profiles")
-    .update({
-      plan_tier: tier,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", uid);
 
   // Merge so a hotkey/theme push cannot wipe a stored avatar.
   const { data: existing } = await supabase
@@ -371,7 +354,7 @@ export async function pullCloudSettings(): Promise<CloudSettings | null> {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("plan_tier, updated_at")
+    .select("plan_tier")
     .eq("id", uid)
     .maybeSingle();
 
@@ -390,19 +373,14 @@ export async function pullCloudSettings(): Promise<CloudSettings | null> {
     ...((data?.settings as CloudSettings) || {}),
   };
 
-  let localTier = "";
-  let localAt = "";
-  try {
-    localTier = (await invoke<string>("get_setting", { key: "plan_tier" })) || "";
-    localAt = (await invoke<string>("get_setting", { key: "plan_updated_at" })) || "";
-  } catch {
-    /* ignore */
+  // Only the account says which plan this is (payments change it there); this app never writes its own copy back.
+  if (profile?.plan_tier) {
+    try {
+      await invoke("sync_plan_tier", { tier: profile.plan_tier });
+    } catch (e) {
+      console.warn("sync_plan_tier:", e);
+    }
   }
-
-  const cloudTier = String(profile?.plan_tier || settings.plan_tier || "").toLowerCase();
-  const cloudAt = String(profile?.updated_at || "");
-  const chosen = pickPersistedPlan(localTier, localAt, cloudTier, cloudAt);
-  if (chosen) settings.plan_tier = chosen;
 
   if (Object.keys(settings).length > 0) {
     const appliedAdmin = await applyAdminWordsUsed(settings);
@@ -425,9 +403,6 @@ export async function pullCloudSettings(): Promise<CloudSettings | null> {
     window.dispatchEvent(new Event("maxspeech-profile-changed"));
     window.dispatchEvent(new Event("maxspeech-plan-changed"));
   }
-  if (chosen && localTier && chosen === localTier && localTier !== cloudTier) {
-    void pushCloudSettings();
-  }
   return settings;
 }
 
@@ -444,34 +419,6 @@ async function applyAdminWordsUsed(settings: CloudSettings): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-function parseStamp(value: string): number {
-  const n = Date.parse(value);
-  return Number.isFinite(n) ? n : 0;
-}
-
-/** Keep the plan the user actually picked. Newer stamp wins; never let a stale
- *  cloud "free" wipe a local paid/owner selection that has no stamp yet. */
-function pickPersistedPlan(
-  localTier: string,
-  localAt: string,
-  cloudTier: string,
-  cloudAt: string,
-): string {
-  const local = localTier.trim().toLowerCase();
-  const cloud = cloudTier.trim().toLowerCase();
-  if (!local && !cloud) return "";
-  if (!cloud) return local;
-  if (!local) return cloud;
-  const lt = parseStamp(localAt);
-  const ct = parseStamp(cloudAt);
-  if (lt && ct) return lt >= ct ? local : cloud;
-  if (lt && !ct) return local;
-  if (!lt && ct) return cloud;
-  if (local !== "free" && cloud === "free") return local;
-  if (cloud !== "free" && local === "free") return cloud;
-  return local || cloud;
 }
 
 /** Signed-in user id when history may sync: Max plan, or the owner (Max by email, like the rest of the app). */

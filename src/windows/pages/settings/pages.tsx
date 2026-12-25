@@ -159,30 +159,44 @@ export function GeneralPage({ s }: { s: Settings }) {
 
 const CLEANUP_LEVELS = ["light", "medium", "high"] as const;
 
-export function DictationPage({ s, plan }: { s: Settings; plan: PlanStatus | null }) {
+export function cleanupLevel(s: Settings) {
+  return CLEANUP_LEVELS.find((l) => l === s.get("cleanup_level")) ?? "medium";
+}
+
+function CleanupLevel({ s }: { s: Settings }) {
+  const level = cleanupLevel(s);
+  return (
+    <div className="settings-row settings-row-stack">
+      <Segments
+        label={t("clean_title")}
+        options={CLEANUP_LEVELS.map((value) => ({ value, label: t(`clean_${value}`) }))}
+        value={level}
+        onPick={(value) => void s.set("cleanup_level", value)}
+      />
+      <div className="settings-row-desc text-center">{t(`clean_${level}_sub`)}</div>
+    </div>
+  );
+}
+
+export function CleanupSection({ s }: { s: Settings }) {
   const cleanup = isOn(s, "ai_enhance", true);
-  const level = CLEANUP_LEVELS.find((l) => l === s.get("cleanup_level")) ?? "medium";
+  return (
+    <Section>
+      <SettingsToggle
+        title={t("clean_title")}
+        desc={t(cleanup ? "clean_sub" : "clean_off")}
+        checked={cleanup}
+        onChange={() => void s.set("ai_enhance", String(!cleanup))}
+      />
+      {cleanup ? <CleanupLevel s={s} /> : null}
+    </Section>
+  );
+}
+
+export function DictationPage({ s, plan }: { s: Settings; plan: PlanStatus | null }) {
   return (
     <>
-      <Section>
-        <SettingsToggle
-          title={t("clean_title")}
-          desc={t(cleanup ? "clean_sub" : "clean_off")}
-          checked={cleanup}
-          onChange={() => void s.set("ai_enhance", String(!cleanup))}
-        />
-        {cleanup ? (
-          <div className="settings-row settings-row-stack">
-            <Segments
-              label={t("clean_title")}
-              options={CLEANUP_LEVELS.map((value) => ({ value, label: t(`clean_${value}`) }))}
-              value={level}
-              onPick={(value) => void s.set("cleanup_level", value)}
-            />
-            <div className="settings-row-desc text-center">{t(`clean_${level}_sub`)}</div>
-          </div>
-        ) : null}
-      </Section>
+      <CleanupSection s={s} />
       <Section title={t("dict_recording")}>
         <SavedToggle s={s} name="show_live_transcript" fallback title={t("dict_live")} desc={t("dict_live_sub")} />
         <Row title={t("dict_limit")} desc={t("dict_limit_sub", maxTakeMinutes(plan?.tier))}>

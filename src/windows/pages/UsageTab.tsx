@@ -12,7 +12,7 @@ import {
   type PlanStatus,
   type PlanTier,
 } from "../../lib/plan";
-import { canSelectTierWithoutPayment, isOwnerAccount } from "../../lib/planAccess";
+import { isOwnerAccount } from "../../lib/planAccess";
 import PlanColumns from "../../components/PlanColumns";
 import { updateCloudPlan, type AuthUser } from "../../lib/auth";
 import {
@@ -76,7 +76,7 @@ export default function UsageTab({
   }, [owner, authUser?.email, plan?.tier, plan?.bonus_words]);
 
   async function selectTier(tier: PlanTier) {
-    if (busy || plan?.tier === tier || !canSelectTierWithoutPayment(authUser?.email, tier)) return;
+    if (busy || plan?.tier === tier || !isOwnerAccount(authUser?.email)) return;
     setBusy(true);
     setMsg("");
     try {
@@ -296,7 +296,7 @@ export default function UsageTab({
             onSelect={(tier) => void selectTier(tier)}
             actionFor={(tier) => {
               const active = plan?.tier === tier;
-              const locked = !active && !canSelectTierWithoutPayment(authUser?.email, tier);
+              const locked = !active && !isOwnerAccount(authUser?.email);
               return {
                 label: t(active ? "plan_current_long" : locked ? "plan_locked" : "select"),
                 disabled: busy || active || locked,

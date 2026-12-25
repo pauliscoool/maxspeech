@@ -23,7 +23,8 @@ const PRESET_KEYS =
     : ALL_PRESET_KEYS.filter((k) => k !== "ctrl+super");
 
 export default function HotkeyPage({ s, hotkey, setHotkey, onChanged }: {
-  s: Settings;
+  /** Without it the mouse button section is left out (first setup). */
+  s?: Settings;
   hotkey: string;
   setHotkey: (combo: string) => void;
   onChanged: () => void;
@@ -138,7 +139,7 @@ export default function HotkeyPage({ s, hotkey, setHotkey, onChanged }: {
         </div>
       </Section>
 
-      <Section title={t("hotkey_mouse")}>
+      {s ? <Section title={t("hotkey_mouse")}>
         <div className="p-3 grid grid-cols-4 gap-2">
           {[
             ["", t("off")],
@@ -161,7 +162,7 @@ export default function HotkeyPage({ s, hotkey, setHotkey, onChanged }: {
             </button>
           ))}
         </div>
-      </Section>
+      </Section> : null}
     </>
   );
 }
