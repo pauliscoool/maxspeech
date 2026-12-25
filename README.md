@@ -9,7 +9,7 @@ Download the latest build from **[Releases](https://github.com/pauliscoool/maxsp
 | Platform | Artifact |
 |----------|----------|
 | Windows | `MaxSpeech_*_x64-setup.exe` (NSIS) or `.msi` |
-| macOS | `.dmg` (Apple Silicon). Grant Microphone + Accessibility when prompted. |
+| macOS | `.dmg` (Apple Silicon and Intel), see [docs/MACOS.md](docs/MACOS.md). |
 | Linux | `.AppImage` or `.deb` |
 
 After install, create an account / sign in. Accounts and settings sync to the dedicated **MaxSpeech** Supabase project. Dictation history on the Home page stays on this device unless you’re on the Max plan.
@@ -18,7 +18,7 @@ After install, create an account / sign in. Accounts and settings sync to the de
 
 ## Platform notes
 
-- **macOS:** Unsigned builds may need right-click → Open. Accessibility is required to paste into other apps. See [docs/SMOKE_CHECKLIST.md](docs/SMOKE_CHECKLIST.md).
+- **macOS:** The first start needs System Settings > Privacy & Security > Open Anyway. Accessibility is required to paste into other apps. See [docs/SMOKE_CHECKLIST.md](docs/SMOKE_CHECKLIST.md).
 - **Linux:** See [docs/LINUX.md](docs/LINUX.md) for build deps. X11 is recommended for global paste/hotkeys; Wayland has limits.
 - **Windows:** See [STORE.md](STORE.md) for SmartScreen / Store packaging notes.
 
@@ -44,7 +44,7 @@ npm run tauri dev
 npm run tauri build
 ```
 
-On a Mac, prefer `./scripts/build-mac.sh` to also copy the `.dmg` into `website/downloads/`.
+On a Mac, prefer `./scripts/build-mac.sh` (one installer for Apple Silicon and Intel, see docs/MACOS.md).
 
 CI runs on Windows, macOS, and Ubuntu (compile + frontend). Tagged releases package all three platforms.
 

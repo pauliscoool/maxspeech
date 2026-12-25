@@ -474,5 +474,8 @@
   "style_setup_title": "MaxSpeech nên viết theo giọng nào?",
   "style_setup_body": "Chọn giọng văn cho từng nơi bạn gõ. Bạn có thể đổi bất cứ lúc nào.",
   "home_tip_2": "Đọc một danh sách và nó sẽ được viết thành các dòng đánh số.",
-  "home_tip_3": "Thêm tên riêng vào Từ điển của bạn."
+  "home_tip_3": "Thêm tên riêng vào Từ điển của bạn.",
+  "mac_typing": "Cho phép MaxSpeech dán vào các ứng dụng của bạn",
+  "mac_typing_sub": "Trong Cài đặt hệ thống, mở Quyền riêng tư & Bảo mật, rồi Trợ năng, và bật MaxSpeech. Nếu đã bật sẵn, hãy tắt đi rồi bật lại.",
+  "mac_allow": "Cho phép"
 }

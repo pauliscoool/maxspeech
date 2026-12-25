@@ -474,5 +474,8 @@
   "style_setup_title": "MaxSpeech의 말투를 골라 주세요",
   "style_setup_body": "입력하는 곳마다 말투를 고를 수 있습니다. 언제든지 바꿀 수 있습니다.",
   "home_tip_2": "목록을 말하면 번호가 매겨진 줄로 입력됩니다.",
-  "home_tip_3": "사전에 이름을 추가하세요."
+  "home_tip_3": "사전에 이름을 추가하세요.",
+  "mac_typing": "MaxSpeech가 앱에 붙여넣도록 허용",
+  "mac_typing_sub": "시스템 설정에서 개인정보 보호 및 보안, 손쉬운 사용을 차례로 열고 MaxSpeech를 켜세요. 이미 켜져 있다면 껐다가 다시 켜세요.",
+  "mac_allow": "허용"
 }

@@ -2,6 +2,7 @@ import { Fragment, createElement, useSyncExternalStore, type ReactNode } from "r
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import en from "../locales/en.json";
+import { detectOs } from "./platform";
 
 /**
  * The app's own language (menus, buttons, messages). Rust reads the same src/locales files
@@ -35,8 +36,26 @@ export const APP_LANGUAGES: [code: string, name: string][] = [
 
 const files = import.meta.glob<Record<TextKey, string>>(["../locales/*.json", "!../locales/en.json"], { import: "default" });
 
+/** The texts are written for Windows. Same list as `for_mac` in src-tauri/src/i18n.rs. */
+const MAC_WORDS: [from: string, to: string][] = [
+  ["Ctrl+V", "⌘V"],
+  ["Windows", "macOS"],
+  ["PC", "Mac"],
+  [" pc", " Mac"],
+  ["ПК", "Mac"],
+  ["พีซี", " Mac "],
+  ["the tray", "the menu bar"],
+];
+
+function forThisOs(file: Record<TextKey, string>): Record<TextKey, string> {
+  // Not `isMac`: platform.ts imports this file, so its constants may not exist yet.
+  if (detectOs() !== "macos") return file;
+  const swap = (text: string) => MAC_WORDS.reduce((s, [from, to]) => s.split(from).join(to), text);
+  return Object.fromEntries(Object.entries(file).map(([k, v]) => [k, swap(v)])) as Record<TextKey, string>;
+}
+
 let lang = "en";
-let texts: Record<TextKey, string> = en;
+let texts = forThisOs(en);
 const watchers = new Set<() => void>();
 
 function supported(tag: string): string {
@@ -50,7 +69,7 @@ export async function loadLanguage(): Promise<void> {
   const code = await invoke<string>("get_app_language").catch(() => "");
   const next = supported(code || navigator.language);
   try {
-    texts = next === "en" ? en : await files[`../locales/${next}.json`]();
+    texts = forThisOs(next === "en" ? en : await files[`../locales/${next}.json`]());
     lang = next;
   } catch (e) {
     console.error("Could not load the language file", next, e);

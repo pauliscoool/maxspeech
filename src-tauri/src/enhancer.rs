@@ -98,14 +98,14 @@ fn stored_formality(app: &AppHandle) -> String {
 }
 
 #[cfg(windows)]
-fn foreground_hwnd() -> isize {
-    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
-    unsafe { GetForegroundWindow().0 as isize }
+fn own_window(w: &tauri::WebviewWindow) -> isize {
+    w.hwnd().map_or(0, |h| h.0 as isize)
 }
 
+/// Windows are told apart by app there.
 #[cfg(not(windows))]
-fn foreground_hwnd() -> isize {
-    0
+fn own_window(_w: &tauri::WebviewWindow) -> isize {
+    std::process::id() as isize
 }
 
 /// Top-left of the text caret in screen pixels, when the app exposes one.
@@ -172,7 +172,10 @@ pub(crate) fn make_no_activate(w: &tauri::WebviewWindow) {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub(crate) use crate::mac::float_over_everything as make_no_activate;
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub(crate) fn make_no_activate(_w: &tauri::WebviewWindow) {}
 
 /// Blur whatever is behind the widget; the CSS tint keeps it readable when
@@ -200,17 +203,17 @@ fn apply_glass(app: &AppHandle, w: &tauri::WebviewWindow) {
 fn apply_glass(_app: &AppHandle, _w: &tauri::WebviewWindow) {}
 
 /// Place the widget above the caret (or mouse pointer), clamped to its monitor.
-fn position_widget(app: &AppHandle, w: &tauri::WebviewWindow, target: isize) {
-    let (ax, ay) = caret_anchor(target).unwrap_or_else(|| {
-        app.cursor_position()
-            .map(|p| (p.x as i32, p.y as i32))
-            .unwrap_or((400, 400))
-    });
-    let monitor = w
-        .monitor_from_point(ax as f64, ay as f64)
-        .ok()
-        .flatten()
-        .or_else(|| w.primary_monitor().ok().flatten());
+fn position_widget(w: &tauri::WebviewWindow, target: isize) {
+    let (monitor, (ax, ay)) = match caret_anchor(target) {
+        Some((x, y)) => {
+            let under = w.monitor_from_point(x as f64, y as f64).ok().flatten();
+            (under.or_else(|| w.primary_monitor().ok().flatten()), (x, y))
+        }
+        None => {
+            let (monitor, mouse) = crate::overlay_win::cursor_monitor(w);
+            (monitor, mouse.map_or((400, 400), |p| (p.x as i32, p.y as i32)))
+        }
+    };
     let scale = monitor.as_ref().map(|m| m.scale_factor()).unwrap_or(1.0);
     let width = (WIDGET_W * scale).round() as i32;
     let height = (WIDGET_H * scale).round() as i32;
@@ -228,6 +231,12 @@ fn position_widget(app: &AppHandle, w: &tauri::WebviewWindow, target: isize) {
         y = y.clamp(mp.y, (mp.y + ms.height as i32 - height).max(mp.y));
     }
 
+    // macOS converts pixels with the scale of the screen the window is on now, not the new one.
+    if cfg!(target_os = "macos") {
+        let _ = w.set_size(tauri::LogicalSize::new(WIDGET_W, WIDGET_H));
+        let _ = w.set_position(tauri::LogicalPosition::new(x as f64 / scale, y as f64 / scale));
+        return;
+    }
     let _ = w.set_size(PhysicalSize::new(width as u32, height as u32));
     let _ = w.set_position(PhysicalPosition::new(x, y));
 }
@@ -235,7 +244,7 @@ fn position_widget(app: &AppHandle, w: &tauri::WebviewWindow, target: isize) {
 fn show_widget(app: &AppHandle, target: isize) {
     if let Some(w) = app.get_webview_window(LABEL) {
         apply_glass(app, &w);
-        position_widget(app, &w, target);
+        position_widget(&w, target);
         let _ = w.show();
         let _ = w.set_always_on_top(true);
         let _ = app.emit_to(LABEL, "enhancer:open", ());
@@ -261,7 +270,7 @@ fn show_widget(app: &AppHandle, target: isize) {
         Ok(w) => {
             make_no_activate(&w);
             apply_glass(app, &w);
-            position_widget(app, &w, target);
+            position_widget(&w, target);
             let _ = w.show();
         }
         Err(e) => log::error!("Could not create enhancer window: {e}"),
@@ -276,10 +285,10 @@ pub fn trigger(app: &AppHandle) {
         if !signed_in {
             return;
         }
-        let target = foreground_hwnd();
+        let target = crate::context::foreground_hwnd();
         // Pressing the hotkey while the widget itself is focused must not copy from it.
         if let Some(w) = app.get_webview_window(LABEL) {
-            if w.hwnd().map(|h| h.0 as isize).ok() == Some(target) && target != 0 {
+            if target != 0 && own_window(&w) == target {
                 return;
             }
         }

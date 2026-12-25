@@ -2,6 +2,7 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { followLanguage, loadLanguage } from "./lib/i18n";
+import { detectOs } from "./lib/platform";
 import "./index.css";
 
 // Mark window role before first paint so CSS can keep overlay clear
@@ -14,6 +15,7 @@ try {
   label = "shell";
 }
 document.documentElement.setAttribute("data-window", label);
+document.documentElement.setAttribute("data-os", detectOs());
 
 const root = document.getElementById("root")!;
 const language = loadLanguage();

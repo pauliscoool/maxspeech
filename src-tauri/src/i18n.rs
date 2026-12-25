@@ -22,9 +22,20 @@ const LANGUAGES: &[(&str, &str)] = languages!(
 
 static TEXTS: LazyLock<RwLock<Texts>> = LazyLock::new(|| RwLock::new(parse("en")));
 
+/// The texts are written for Windows. Same list as `MAC_WORDS` in src/lib/i18n.ts.
+fn for_mac(text: String) -> String {
+    [("Ctrl+V", "⌘V"), ("Windows", "macOS"), ("PC", "Mac"), (" pc", " Mac"), ("ПК", "Mac"), ("พีซี", " Mac "), ("the tray", "the menu bar")]
+        .iter()
+        .fold(text, |t, (from, to)| t.replace(from, to))
+}
+
 fn parse(code: &str) -> Texts {
     let json = LANGUAGES.iter().find(|(c, _)| *c == code).unwrap_or(&LANGUAGES[0]).1;
-    serde_json::from_str(json).expect("src/locales is checked by the test below")
+    let texts: Texts = serde_json::from_str(json).expect("src/locales is checked by the test below");
+    if cfg!(target_os = "macos") {
+        return texts.into_iter().map(|(k, v)| (k, for_mac(v))).collect();
+    }
+    texts
 }
 
 /// Windows' display language, e.g. "de-DE". Empty when unknown.
@@ -45,9 +56,10 @@ fn system_language() -> String {
     }
 }
 
-/// shortcut: macOS apps get no LANG, so notifications there stay English until a language is picked;
-/// read AppleLanguages when the Mac app ships again. The UI itself follows the webview's language.
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+use crate::mac::system_language;
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn system_language() -> String {
     std::env::var("LANG").unwrap_or_default().replace('_', "-")
 }
@@ -113,6 +125,7 @@ mod tests {
 
         // The picker offers exactly these languages.
         let ui = include_str!("../../src/lib/i18n.ts");
+        let ui = ui.split_once("APP_LANGUAGES").unwrap().1.split_once("];").unwrap().0;
         let listed: Vec<&str> =
             ui.lines().filter_map(|l| l.strip_prefix("  [\"")).filter_map(|l| l.split('"').next()).collect();
         assert_eq!(listed, LANGUAGES.iter().map(|(c, _)| *c).collect::<Vec<_>>());

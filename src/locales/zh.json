@@ -474,5 +474,8 @@
   "style_setup_title": "MaxSpeech 应该是什么风格？",
   "style_setup_body": "为每个输入场景选择一种风格，随时可以更改。",
   "home_tip_2": "说出一个列表，会自动写成带编号的行。",
-  "home_tip_3": "把人名添加到词典。"
+  "home_tip_3": "把人名添加到词典。",
+  "mac_typing": "允许 MaxSpeech 粘贴到您的应用",
+  "mac_typing_sub": "在“系统设置”中打开“隐私与安全性”，再打开“辅助功能”，然后开启 MaxSpeech。如果已经开启，请关闭后重新开启。",
+  "mac_allow": "允许"
 }

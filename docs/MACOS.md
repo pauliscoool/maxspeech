@@ -1,41 +1,48 @@
-# macOS notes
+# MaxSpeech on a Mac
 
-## Download
+One installer works on every Mac from macOS 11 (Apple Silicon and Intel).
 
-Apple Silicon installer: [maxspeech.vercel.app/mac](https://maxspeech.vercel.app/mac)  
-(`website/downloads/MaxSpeech_*_aarch64.dmg`)
+## Build it without owning a Mac
 
-## Permissions
+GitHub Actions is locked for billing, so the build runs on [Codemagic](https://codemagic.io), which lends a
+Mac for 250 free minutes a month on a personal account.
 
-MaxSpeech needs:
+1. Sign up at codemagic.io with GitHub and add the `maxspeech` repo (once).
+2. Start a build: workflow **MaxSpeech for Mac**, and the branch to build. `codemagic.yaml` holds the recipe. No secrets needed.
+3. Download `MaxSpeech_<version>_mac.dmg` and `MaxSpeech_<version>_mac.app.tar.gz`. Look at `screen.png` and
+   `session.log` too: the build installs the app, starts it and checks that it stays up.
 
-1. **Microphone** — speech capture (`NSMicrophoneUsageDescription` in `src-tauri/Info.plist`)
-2. **Accessibility** — inject dictated text into other apps (enigo / paste)
-3. **Automation (System Events)** — optional; used to detect the frontmost app for history labels
+On a real Mac: `npm ci && ./scripts/build-mac.sh`. The files land in `src-tauri/target/mac/`.
 
-Grant these under **System Settings → Privacy & Security**.
+## Publish it
 
-## Build (local Mac)
+The website must answer `/api/update?for=mac` first (maxspeech-site, `app/main.py`).
 
-```bash
-npm ci
-./scripts/build-mac.sh
-```
+1. Go through the macOS part of [SMOKE_CHECKLIST.md](SMOKE_CHECKLIST.md) on a real Mac.
+2. Sign the updater archive on the PC that has the update key. Never put that key on Codemagic:
+   `npx tauri signer sign -f src-tauri/keys/maxspeech.key -p "" <the .app.tar.gz>`
+3. Upload with the site's `scripts/upload_release.py <version> mac=<dmg> mac-app=<tar.gz> mac-app-sig=<tar.gz.sig>`, in one command.
+4. Change the site's `/mac` page, which says "Not on Mac yet".
 
-Or:
+## First start
 
-```bash
-npm run tauri build
-```
+The app is not signed with a paid Apple Developer ID, so macOS blocks the first start: open it once, then
+**System Settings > Privacy & Security > Open Anyway**.
 
-Produces a `.dmg` under `src-tauri/target/**/release/bundle/dmg/`. The helper script copies it to `website/downloads/MaxSpeech_<version>_aarch64.dmg`.
+| Permission | Why | When |
+|---|---|---|
+| Microphone | Hearing the dictation | macOS asks at the first recording |
+| Accessibility | Pasting into other apps, and reading the window title for the app's tone | First setup and Settings > Shortcut show a button until it is on |
 
-Entitlements for mic / Apple Events: `src-tauri/Entitlements.plist`.
+Without the paid ID, macOS sees every update as a different app and forgets Accessibility: turn MaxSpeech off
+and on again there. An Apple Developer ID ($99 a year) removes both annoyances: set `signingIdentity`
+in `tauri.conf.json` and add notarization to the build.
 
-## Signing / notarization
+## What differs from Windows
 
-Release CI and local scripts produce **unsigned** Apple Silicon binaries unless you add Apple signing secrets. First launch may need right-click → **Open**. Developer ID signing and notarization are not automated in this repo yet (follow-up).
+- Shortcut: **Ctrl + Shift + Space**. Shortcuts of only modifier keys (Ctrl + Win) and mouse buttons are Windows-only, and the shortcut isn't synced with the account.
+- No typing autocorrect: it listens to the Windows keyboard.
+- The app is in the Dock only while a window is open; otherwise it is in the menu bar. That lets the pill appear over full-screen apps.
+- The on-device speech engine is built in; on Windows it is downloaded with the model.
 
-## Default hotkey
-
-**Ctrl + Shift + Space** (hold to dictate). Modifier-only combos like Ctrl+Win are Windows-only.
+The Mac system calls are in `src-tauri/src/mac.rs`, the settings in `src-tauri/tauri.macos.conf.json`.

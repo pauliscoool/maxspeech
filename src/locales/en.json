@@ -474,5 +474,8 @@
   "style_setup_title": "How should MaxSpeech sound?",
   "style_setup_body": "Pick a voice for each place you type in. You can change it anytime.",
   "home_tip_2": "Dictate a list and it types numbered lines.",
-  "home_tip_3": "Add names to your Dictionary."
+  "home_tip_3": "Add names to your Dictionary.",
+  "mac_typing": "Let MaxSpeech paste into your apps",
+  "mac_typing_sub": "In System Settings, open Privacy & Security, then Accessibility, and turn on MaxSpeech. If it is already on, turn it off and on again.",
+  "mac_allow": "Allow"
 }

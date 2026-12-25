@@ -474,5 +474,8 @@
   "style_setup_title": "Che tono deve avere MaxSpeech?",
   "style_setup_body": "Scegli una voce per ogni posto in cui scrivi. Puoi cambiarla quando vuoi.",
   "home_tip_2": "Detta un elenco e verrà scritto con righe numerate.",
-  "home_tip_3": "Aggiungi nomi al dizionario."
+  "home_tip_3": "Aggiungi nomi al dizionario.",
+  "mac_typing": "Permetti a MaxSpeech di incollare nelle tue app",
+  "mac_typing_sub": "In Impostazioni di Sistema apri Privacy e sicurezza, poi Accessibilità, e attiva MaxSpeech. Se è già attivo, disattivalo e riattivalo.",
+  "mac_allow": "Consenti"
 }

@@ -11,6 +11,7 @@ import {
   LogicalSize,
   LogicalPosition,
 } from "@tauri-apps/api/window";
+import { isMac } from "../lib/platform";
 
 type DictationState = "idle" | "listening" | "processing" | "done" | "error" | "limit";
 
@@ -560,7 +561,9 @@ async function setClickThrough(enabled: boolean) {
 async function resolveTargetMonitor() {
   try {
     const cursor = await cursorPosition();
-    const underCursor = await monitorFromPoint(cursor.x, cursor.y);
+    // macOS gives the mouse in the main screen's pixels, but finds screens by points.
+    const scale = isMac ? ((await primaryMonitor())?.scaleFactor ?? 1) : 1;
+    const underCursor = await monitorFromPoint(cursor.x / scale, cursor.y / scale);
     if (underCursor) return underCursor;
   } catch {
     /* fall through */
@@ -574,10 +577,12 @@ async function positionBottomCenter(w: number, h: number) {
     const monitor = await resolveTargetMonitor();
     if (!monitor) return;
     const scale = monitor.scaleFactor;
-    const screenW = monitor.size.width / scale;
-    const screenH = monitor.size.height / scale;
-    const originX = monitor.position.x / scale;
-    const originY = monitor.position.y / scale;
+    // On a Mac stay above the Dock, like overlay_listening_slot in Rust.
+    const { size, position } = isMac ? monitor.workArea : monitor;
+    const screenW = size.width / scale;
+    const screenH = size.height / scale;
+    const originX = position.x / scale;
+    const originY = position.y / scale;
     // Await chrome clear before paint — fire-and-forget left WebView2 white up.
     await clearOverlayChrome();
     await Promise.all([
@@ -585,7 +590,7 @@ async function positionBottomCenter(w: number, h: number) {
       win.setPosition(
         new LogicalPosition(
           originX + (screenW - w) / 2,
-          originY + screenH - h - 48,
+          originY + screenH - h - (isMac ? 16 : 48),
         ),
       ),
       win.setAlwaysOnTop(true),

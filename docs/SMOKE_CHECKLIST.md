@@ -16,11 +16,17 @@ Use after installing a CI or release build. Default hotkey on Mac/Linux is **Ctr
 
 ## macOS
 
-- [ ] Grant **Microphone** when prompted (System Settings → Privacy & Security)
-- [ ] Grant **Accessibility** so paste/typing into other apps works
-- [ ] Frontmost app name shows in history (may need Automation for System Events)
-- [ ] Paste uses Cmd+V path (text lands in TextEdit / Notes)
-- [ ] DMG opens and app runs (unsigned builds may need right-click → Open)
+- [ ] The .dmg opens, and the app starts after **Open Anyway** (System Settings > Privacy & Security)
+- [ ] First setup asks for the microphone, and shows the paste permission until it is on
+- [ ] The pill appears bottom center above the Dock, see-through around it, on a second screen and over a full-screen app
+- [ ] Text lands in TextEdit, Notes and a browser, also with a Russian keyboard active
+- [ ] In toggle mode the ✗ and ✓ on the pill work, and the text goes to the app that was in front
+- [ ] Ctrl+Shift+E enhances selected text
+- [ ] History shows the right app name (Mail, not "MaxSpeech")
+- [ ] The window has the red, yellow and green buttons, not covering the logo; closing it keeps the menu bar icon and removes the Dock icon
+- [ ] Clicking the app in Finder or the menu bar opens the window again; Cmd+Q quits
+- [ ] Maximus Fast Speech downloads and works with Wi-Fi off
+- [ ] Settings > Check for updates says it is up to date
 
 ## Linux
 
@@ -34,4 +40,4 @@ Use after installing a CI or release build. Default hotkey on Mac/Linux is **Ctr
 
 - Modifier-only hotkeys (Ctrl+Win) are Windows-only.
 - Wayland often blocks global key injection without compositor portals.
-- macOS notarization/signing is not automated yet; Gatekeeper may warn on unsigned builds.
+- macOS has no Apple Developer ID yet, so it blocks the first start (see MACOS.md).

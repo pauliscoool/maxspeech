@@ -37,7 +37,7 @@ import { isOwnerAccount } from "../lib/planAccess";
 import type { AuthUser } from "../lib/auth";
 import { syncAllLocalHistoryIfMax } from "../lib/cloudSync";
 import { t, type TextKey } from "../lib/i18n";
-import { formatHotkey as formatHotkeyOs } from "../lib/platform";
+import { formatHotkey as formatHotkeyOs, isMac } from "../lib/platform";
 import {
   PROFILE_CHANGED_EVENT,
   formatFullName,
@@ -60,7 +60,7 @@ export type PageId =
   | "profile"
   | "usage";
 
-const NAV: { id: PageId; label: TextKey; icon: (active: boolean) => ReactNode }[] = [
+const ALL_PAGES: { id: PageId; label: TextKey; icon: (active: boolean) => ReactNode }[] = [
   { id: "home", label: "tab_home", icon: (a) => <IconHome active={a} /> },
   { id: "insights", label: "tool_insights", icon: (a) => <IconChart active={a} /> },
   { id: "dictionary", label: "style_dictionary", icon: (a) => <IconBook active={a} /> },
@@ -71,6 +71,8 @@ const NAV: { id: PageId; label: TextKey; icon: (active: boolean) => ReactNode }[
   { id: "scratchpad", label: "tool_scratchpad", icon: (a) => <IconPen active={a} /> },
   { id: "transcriber", label: "nav_transcriber", icon: (a) => <IconWave active={a} /> },
 ];
+// Typing autocorrect listens to the Windows keyboard; there is no Mac version yet.
+const NAV = ALL_PAGES.filter((p) => p.id !== "autocorrect" || !isMac);
 
 export default function Shell({ authUser }: { authUser: AuthUser | null }) {
   const [page, setPage] = useState<PageId>("home");

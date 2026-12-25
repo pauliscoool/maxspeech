@@ -151,16 +151,7 @@ where
         .into());
     }
 
-    let mod_key = paste_modifier();
-    let mut enigo = Enigo::new(&Settings::default()).map_err(|e| format!("{e}"))?;
-    enigo
-        .key(mod_key, Direction::Press)
-        .map_err(|e| format!("{e}"))?;
-    enigo
-        .key(Key::Unicode('v'), Direction::Click)
-        .map_err(|e| format!("{e}"))?;
-    // Always release even if Click failed mid-way.
-    let _ = enigo.key(mod_key, Direction::Release);
+    press_ctrl_combo('v')?;
 
     // Restore is opt-in: slow apps (Electron, browsers, chat clients) can read the
     // clipboard asynchronously after Ctrl+V, and an early restore made them paste the
@@ -211,7 +202,7 @@ fn ensure_clipboard_text(text: &str) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn wait_for_modifiers_up(timeout: Duration) {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     {
         let deadline = Instant::now() + timeout;
         while Instant::now() < deadline {
@@ -227,6 +218,7 @@ fn wait_for_modifiers_up(timeout: Duration) {
         log::warn!("Modifiers still down after {:?}; injecting anyway", timeout);
         // A held Win turns our Ctrl+V into Win+Ctrl+V (Windows 11 sound-output panel) or
         // Win+V (clipboard history). Lift it for the OS; the real key-up later is harmless.
+        #[cfg(windows)]
         if unsafe { GetAsyncKeyState(VK_LWIN.0 as i32) < 0 || GetAsyncKeyState(VK_RWIN.0 as i32) < 0 } {
             if let Ok(mut enigo) = Enigo::new(&Settings::default()) {
                 let _ = enigo.key(Key::Meta, Direction::Release);
@@ -234,13 +226,16 @@ fn wait_for_modifiers_up(timeout: Duration) {
             }
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         // No reliable cross-desktop modifier poll; brief delay after hotkey release.
         let _ = timeout;
         thread::sleep(Duration::from_millis(80));
     }
 }
+
+#[cfg(target_os = "macos")]
+use crate::mac::modifier_down as any_modifier_down;
 
 #[cfg(windows)]
 fn any_modifier_down() -> bool {
@@ -259,7 +254,14 @@ fn press_ctrl_combo(letter: char) -> Result<(), Box<dyn std::error::Error>> {
     enigo
         .key(mod_key, Direction::Press)
         .map_err(|e| format!("{e}"))?;
+    #[cfg(target_os = "macos")]
+    let click = match crate::mac::shortcut_key(letter) {
+        Some(key) => enigo.raw(key, Direction::Click),
+        None => Err(enigo::InputError::Mapping(format!("no key types {letter}"))),
+    };
+    #[cfg(not(target_os = "macos"))]
     let click = enigo.key(Key::Unicode(letter), Direction::Click);
+    // Always release even if Click failed mid-way.
     let _ = enigo.key(mod_key, Direction::Release);
     click.map_err(|e| format!("{e}"))?;
     Ok(())
@@ -338,7 +340,15 @@ pub fn focus_window(hwnd: isize) {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+pub fn focus_window(pid: isize) {
+    if pid != 0 && crate::mac::frontmost_pid() != pid {
+        crate::mac::activate(pid);
+        thread::sleep(Duration::from_millis(80));
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn focus_window(_hwnd: isize) {}
 
 pub fn undo_insertion(insertion: &LastInsertion) -> Result<(), Box<dyn std::error::Error>> {

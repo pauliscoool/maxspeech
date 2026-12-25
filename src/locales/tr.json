@@ -474,5 +474,8 @@
   "style_setup_title": "MaxSpeech nasıl konuşsun?",
   "style_setup_body": "Yazdığınız her yer için bir ses seçin. İstediğiniz zaman değiştirebilirsiniz.",
   "home_tip_2": "Bir liste dikte edin, numaralı satırlar yazılsın.",
-  "home_tip_3": "Sözlüğünüze isimler ekleyin."
+  "home_tip_3": "Sözlüğünüze isimler ekleyin.",
+  "mac_typing": "MaxSpeech’in uygulamalarınıza yapıştırmasına izin verin",
+  "mac_typing_sub": "Sistem Ayarları’nda Gizlilik ve Güvenlik’i, ardından Erişilebilirlik’i açın ve MaxSpeech’i etkinleştirin. Zaten açıksa kapatıp yeniden açın.",
+  "mac_allow": "İzin ver"
 }

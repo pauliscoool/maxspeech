@@ -1,0 +1,28 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "windows": [
+      {
+        "label": "settings",
+        "title": "MaxSpeech",
+        "width": 935,
+        "height": 612,
+        "resizable": true,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "visible": false,
+        "center": true,
+        "backgroundColor": [0, 0, 0, 255]
+      }
+    ]
+  },
+  "bundle": {
+    "targets": ["app", "dmg"],
+    "createUpdaterArtifacts": false
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://maxspeech.maximus-dev.com/api/update?for=mac"]
+    }
+  }
+}

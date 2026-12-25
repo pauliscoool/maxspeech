@@ -4825,11 +4825,12 @@ dependencies = [
 
 [[package]]
 name = "maxspeech"
-version = "0.5.41-beta"
+version = "0.5.42-beta"
 dependencies = [
  "arboard",
  "base64 0.22.1",
  "chrono",
+ "core-foundation 0.10.1",
  "cpal",
  "dirs 6.0.0",
  "enigo",
@@ -4838,6 +4839,9 @@ dependencies = [
  "harper-core",
  "keyring",
  "log",
+ "objc2 0.6.4",
+ "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
  "reqwest 0.12.28",
  "rusqlite",
  "serde",
@@ -5365,6 +5369,7 @@ checksum = "d49e936b501e5c5bf01fda3a9452ff86dc3ea98ad5f283e1455153142d97518c"
 dependencies = [
  "bitflags 2.13.1",
  "block2 0.6.2",
+ "libc",
  "objc2 0.6.4",
  "objc2-core-foundation",
  "objc2-core-graphics",

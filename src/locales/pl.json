@@ -474,5 +474,8 @@
   "style_setup_title": "Jak ma brzmieć MaxSpeech?",
   "style_setup_body": "Wybierz styl dla każdego miejsca, w którym piszesz. Możesz go zmienić w każdej chwili.",
   "home_tip_2": "Podyktuj listę, a zapisze się w numerowanych wierszach.",
-  "home_tip_3": "Dodaj imiona i nazwy do słownika."
+  "home_tip_3": "Dodaj imiona i nazwy do słownika.",
+  "mac_typing": "Pozwól MaxSpeech wklejać tekst w aplikacjach",
+  "mac_typing_sub": "W Ustawieniach systemowych otwórz „Prywatność i ochrona”, potem „Dostępność”, i włącz MaxSpeech. Jeśli jest już włączony, wyłącz go i włącz ponownie.",
+  "mac_allow": "Pozwól"
 }
