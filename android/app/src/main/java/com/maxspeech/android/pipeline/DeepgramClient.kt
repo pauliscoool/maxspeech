@@ -20,6 +20,8 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -125,6 +127,7 @@ class DeepgramClient {
         keyterms: List<String>,
     ): String = coroutineScope {
         if (language != "multi" || hints.size < 2) return@coroutineScope batchTake(pcm, keys, language, hints, keyterms).text
+        val startedAt = SystemClock.elapsedRealtime()
         val own = hints.take(TakePicker.MAX_MODELS).map { lang ->
             async {
                 // Short budget: these only improve the text, so a slow one must not hold it up.
@@ -132,7 +135,19 @@ class DeepgramClient {
             }
         }
         val mixed = batchTake(pcm, keys, language, hints, keyterms)
-        TakePicker.pick(mixed, own.awaitAll().toMap(), hints).text
+        val heard = own.awaitAll().toMap()
+        val best = TakePicker.pick(mixed, heard, hints)
+        val used = heard.entries.firstOrNull { it.value === best }?.key ?: "mixed"
+        android.util.Log.i("MaxSpeechStt", "per-language pass: $used in ${SystemClock.elapsedRealtime() - startedAt}ms")
+        best.text
+    }
+
+    /** Opens the connection the whole-clip requests share, so they don't pay for it after release. */
+    fun prewarmBatch() {
+        http.newCall(Request.Builder().url("https://api.deepgram.com/").head().build()).enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) = Unit
+            override fun onResponse(call: Call, response: Response) = response.close()
+        })
     }
 
     private suspend fun batchTake(
