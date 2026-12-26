@@ -33,6 +33,12 @@ const ABOVE_NOISE_DB: f32 = 7.0;
 /// A voice this close to the noise is easily missed, so the step back between phrases shrinks.
 const NOISY_DB: f32 = 10.0;
 const FAINTEST_VOICE_DB: f32 = -65.0;
+/// Below one 16-bit step: a driver still waking up or a noise gate, not the sound of the room.
+const DIGITAL_SILENCE_DB: f32 = -90.0;
+/// A take can open mid-word, before its room was heard; a far first word then passes for room
+/// noise. So the last take's room counts for the first 0.5 s, or this guess if there was none.
+const ROOM_GUESS_DB: f32 = -52.0;
+const ROOM_KNOWN_FRAMES: usize = 50;
 /// Someone else across the room while the user talks close to the mic.
 const OTHER_VOICE_DB: f32 = 30.0;
 /// 350 ms: covers the gaps inside a phrase and its trailing-off end.
@@ -41,8 +47,11 @@ const HANG_FRAMES: u32 = 35;
 pub struct Leveler {
     speech_db: f32,
     noise_db: f32,
+    last_room_db: f32,
     power: f32,
     recent: VecDeque<f32>,
+    /// The last frame had sound in it, however quiet.
+    live: bool,
     hang: u32,
     voiced: bool,
     heard: bool,
@@ -55,14 +64,26 @@ impl Leveler {
         Self {
             speech_db: START_DB,
             noise_db: 0.0,
+            last_room_db: ROOM_GUESS_DB,
             power: 0.0,
             recent: VecDeque::with_capacity(FLOOR_FRAMES + 1),
+            live: false,
             hang: 0,
             voiced: false,
             heard: false,
             gain_db: TARGET_DB - START_DB + PAUSE_DB,
             pending: Vec::with_capacity(FRAME * 2),
         }
+    }
+
+    /// `room_db`: what [`Self::room_db`] said after the last take.
+    pub fn in_room(room_db: Option<f32>) -> Self {
+        Self { last_room_db: room_db.unwrap_or(ROOM_GUESS_DB), ..Self::new() }
+    }
+
+    /// The room's noise, once enough of this take was heard to know it.
+    pub fn room_db(&self) -> Option<f32> {
+        (self.recent.len() >= ROOM_KNOWN_FRAMES).then_some(self.noise_db)
     }
 
     /// Level 16 kHz audio. Up to 10 ms is held back until the next call or `flush`.
@@ -107,13 +128,18 @@ impl Leveler {
         self.power = if self.recent.is_empty() { power } else { self.power + (power - self.power) * SMOOTH };
         let (db, smooth_db) = (to_db(power), to_db(self.power));
 
-        self.recent.push_back(smooth_db);
-        if self.recent.len() > FLOOR_FRAMES {
-            self.recent.pop_front();
+        // The first frame after silence is still partly silent.
+        let was_live = std::mem::replace(&mut self.live, db > DIGITAL_SILENCE_DB);
+        if self.live && was_live {
+            self.recent.push_back(smooth_db);
+            if self.recent.len() > FLOOR_FRAMES {
+                self.recent.pop_front();
+            }
+            self.noise_db = self.recent.iter().copied().fold(f32::INFINITY, f32::min);
         }
-        self.noise_db = self.recent.iter().copied().fold(f32::INFINITY, f32::min);
+        let room = if self.recent.len() < ROOM_KNOWN_FRAMES { self.noise_db.min(self.last_room_db) } else { self.noise_db };
 
-        self.voiced = smooth_db > (self.noise_db + ABOVE_NOISE_DB).max(FAINTEST_VOICE_DB)
+        self.voiced = smooth_db > (room + ABOVE_NOISE_DB).max(FAINTEST_VOICE_DB)
             && db > self.speech_db - OTHER_VOICE_DB;
         if self.voiced {
             self.hang = HANG_FRAMES;
@@ -219,6 +245,30 @@ mod tests {
     fn far_first_word_is_loud_enough_to_count_as_voice() {
         let word = Leveler::new().process(&speech(0.5, -50.0, -75.0));
         assert!(crate::pipeline::recovery::has_voice(&word), "{:.1} dB", rms_db(&word));
+    }
+
+    /// The mic is live from the first frame now, so a take can open in the middle of a word.
+    #[test]
+    fn a_far_word_that_opens_the_take_counts_when_the_room_is_known() {
+        let mut before = Leveler::new();
+        before.process(&speech(1.0, NOTHING, -68.0));
+        // One 350 ms syllable with no dip in it to learn the room from.
+        let word: Vec<i16> = speech(0.12, -46.0, -68.0).repeat(3);
+        assert!(crate::pipeline::recovery::has_voice(&Leveler::in_room(before.room_db()).process(&word)));
+        assert!(!crate::pipeline::recovery::has_voice(&Leveler::new().process(&word)));
+    }
+
+    /// Intel laptop mics send zeros for 500 ms after they open; that is not a -100 dB room.
+    #[test]
+    fn a_mic_that_wakes_up_silent_does_not_turn_the_room_into_voice() {
+        for noise in [-65.0, -56.0, -48.0] {
+            let mut take = vec![0i16; 8_000 + 37];
+            take.extend(speech(3.0, NOTHING, noise));
+            let mut l = Leveler::new();
+            let out = l.process(&take);
+            assert!(!crate::pipeline::recovery::has_voice(&out), "room {noise} came out at {:.1} dB", rms_db(&out));
+            assert!((l.noise_db() - noise).abs() < 8.0, "room {noise} measured as {:.0}", l.noise_db());
+        }
     }
 
     #[test]
