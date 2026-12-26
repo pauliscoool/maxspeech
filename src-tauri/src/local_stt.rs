@@ -29,7 +29,7 @@ const SAMPLE_RATE: usize = 16_000;
 const PIECE_MIN: usize = 8 * SAMPLE_RATE;
 const PIECE_MAX: usize = 14 * SAMPLE_RATE;
 const QUIET_WINDOW: usize = SAMPLE_RATE / 10;
-/// Sooner than that, a real pause (the near-field gate zeroes the mic between phrases) from
+/// Sooner than that, a real pause (the leveler keeps the room quiet between phrases) from
 /// 4 s in ends a piece, so release only waits for the words since the last pause.
 const PAUSE_PIECE_MIN: usize = 4 * SAMPLE_RATE;
 const PAUSE: usize = SAMPLE_RATE * 3 / 10;
@@ -164,6 +164,19 @@ fn decode(r: &OfflineRecognizer, samples: &[f32]) -> String {
     stream.get_result().map(|res| res.text.trim().to_string()).unwrap_or_default()
 }
 
+/// The model now and then returns nothing at all for clear speech (3% of real pieces, whole
+/// sentences lost), depending on where the piece starts. Moving the start by 60 ms brings it back.
+fn decode_piece(r: &OfflineRecognizer, samples: &[f32]) -> String {
+    let text = decode(r, samples);
+    if !text.is_empty() {
+        return text;
+    }
+    let shifted: Vec<f32> = std::iter::repeat_n(0.0, SAMPLE_RATE * 6 / 100).chain(samples.iter().copied()).collect();
+    let text = decode(r, &shifted);
+    log::info!("Local speech: empty piece, second try gave {} chars", text.len());
+    text
+}
+
 fn with_engine<T>(f: impl FnOnce(&OfflineRecognizer) -> T) -> Result<T, String> {
     let mut slot = ENGINE.lock().map_err(|_| "speech engine lock poisoned".to_string())?;
     if slot.is_none() {
@@ -210,7 +223,7 @@ pub fn unload() {
 pub fn transcribe_blocking(pcm: &[i16]) -> Result<String, String> {
     let samples: Vec<f32> = pcm.iter().map(|&s| s as f32 / 32768.0).collect();
     let started = Instant::now();
-    let text = with_engine(|r| decode(r, &samples))?;
+    let text = with_engine(|r| decode_piece(r, &samples))?;
     log::info!(
         "Local speech: {:.1}s audio in {} ms ({} chars)",
         pcm.len() as f64 / 16_000.0,
@@ -351,25 +364,30 @@ mod tests {
         let r = create_from(&models, &engine).expect("load");
         let common = crate::pipeline::vocab::common_words();
         let f = |p: &[i16]| p.iter().map(|&s| s as f32 / 32768.0).collect::<Vec<f32>>();
-        let piece = |p: &[i16]| if crate::pipeline::recovery::has_voice(p) { decode(&r, &f(p)) } else { String::new() };
         for path in std::env::var("MAXSPEECH_TEST_WAVS").unwrap().split(';') {
             let wav = std::fs::read(path).unwrap();
             let data = wav.windows(4).position(|w| w == b"data").unwrap() + 8;
-            let pcm: Vec<i16> = wav[data..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+            let raw: Vec<i16> = wav[data..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+            let mut leveler = crate::leveler::Leveler::new();
+            let mut pcm = leveler.process(&raw);
+            pcm.extend(leveler.flush());
+            let piece = |a: usize, b: usize| {
+                if crate::pipeline::recovery::has_voice(&pcm[a..b]) { decode_piece(&r, &f(&raw[a..b])) } else { String::new() }
+            };
             let (mut from, mut end, mut cuts, mut text) = (0, 0, 0, String::new());
             // Same growth pattern as live audio: next_cut sees the buffer 20 ms at a time.
             while end < pcm.len() {
                 end = (end + SAMPLE_RATE / 50).min(pcm.len());
                 if let Some(cut) = next_cut(&pcm[..end], from) {
-                    join_piece(&mut text, &piece(&pcm[from..cut]), &common);
+                    join_piece(&mut text, &piece(from, cut), &common);
                     (from, cuts) = (cut, cuts + 1);
                 }
             }
             let t = Instant::now();
-            join_piece(&mut text, &piece(&pcm[from..]), &common);
+            join_piece(&mut text, &piece(from, pcm.len()), &common);
             let tail_ms = t.elapsed().as_millis();
             let t = Instant::now();
-            let whole = decode(&r, &f(&pcm));
+            let whole = decode(&r, &f(&raw));
             println!(
                 "{path}: {:.1}s, {cuts} cuts, tail {:.1}s decoded in {tail_ms} ms (whole take {} ms)\n  pieces: {text}\n  whole:  {whole}\n  pasted: {}",
                 pcm.len() as f64 / 16_000.0,

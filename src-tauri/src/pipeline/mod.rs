@@ -241,6 +241,7 @@ fn spawn_mic_start(
     app: &tauri::AppHandle,
     session_id: u64,
     tee_tx: mpsc::UnboundedSender<Vec<i16>>,
+    raw_pcm: Arc<Mutex<Vec<i16>>>,
     mic_pref: Option<String>,
 ) {
     let app_mic = app.clone();
@@ -253,7 +254,7 @@ fn spawn_mic_start(
             }
             let result = {
                 let mut capture = state.audio_capture.lock().unwrap();
-                capture.start(tee_tx, app_mic.clone(), mic_pref.as_deref())
+                capture.start(tee_tx, raw_pcm, app_mic.clone(), mic_pref.as_deref())
             };
             match result {
                 Err(e) => {
@@ -526,6 +527,8 @@ pub fn start_dictation(app: &tauri::AppHandle) {
     let stream_complete = Arc::new(std::sync::atomic::AtomicBool::new(true));
     let session_pcm: Arc<Mutex<Vec<i16>>> = Arc::new(Mutex::new(Vec::new()));
     *state.session_pcm.lock().unwrap() = Some(session_pcm.clone());
+    // The same take before leveling, sample for sample: what the on-device model hears.
+    let raw_pcm: Arc<Mutex<Vec<i16>>> = Arc::new(Mutex::new(Vec::new()));
 
     let (tee_tx, mut tee_rx) = mpsc::unbounded_channel::<Vec<i16>>();
     let (audio_tx, audio_rx) = mpsc::unbounded_channel::<Vec<i16>>();
@@ -556,6 +559,7 @@ pub fn start_dictation(app: &tauri::AppHandle) {
         // No cloud stream: pieces are decoded on-device while the user talks, so release
         // only waits for the last few seconds. Any failure re-decodes the whole take after.
         let pcm_src = session_pcm.clone();
+        let raw_src = raw_pcm.clone();
         let complete = stream_complete.clone();
         let mut audio_rx = audio_rx;
         let mut stop_rx = stop_rx;
@@ -577,7 +581,8 @@ pub fn start_dictation(app: &tauri::AppHandle) {
                     crate::local_stt::next_cut(&buf, done).map(|cut| (cut, buf[done..cut].to_vec()))
                 });
                 if let Some((cut, piece)) = piece {
-                    match decode_local_piece(piece).await {
+                    let raw = raw_src.lock().map(|b| b[done..cut].to_vec()).unwrap_or_default();
+                    match decode_local_piece(&piece, raw).await {
                         Some(t) => crate::local_stt::join_piece(&mut text, &t, &common),
                         None => failed = true,
                     }
@@ -587,7 +592,8 @@ pub fn start_dictation(app: &tauri::AppHandle) {
             // Let the mic's last queued chunks land in the recording before it is read.
             tokio::time::sleep(Duration::from_millis(60)).await;
             let tail = pcm_src.lock().map(|b| b.get(done..).unwrap_or_default().to_vec()).unwrap_or_default();
-            let tail_text = if failed { None } else { decode_local_piece(tail).await };
+            let raw_tail = raw_src.lock().map(|b| b.get(done..).unwrap_or_default().to_vec()).unwrap_or_default();
+            let tail_text = if failed { None } else { decode_local_piece(&tail, raw_tail).await };
             match tail_text {
                 Some(t) => crate::local_stt::join_piece(&mut text, &t, &common),
                 None => complete.store(false, std::sync::atomic::Ordering::SeqCst),
@@ -620,7 +626,7 @@ pub fn start_dictation(app: &tauri::AppHandle) {
         .try_state::<Store>()
         .and_then(|store| store.get_setting("mic_device").ok().flatten())
         .filter(|s| !s.trim().is_empty());
-    spawn_mic_start(app, session_id, tee_tx, mic_pref);
+    spawn_mic_start(app, session_id, tee_tx, raw_pcm.clone(), mic_pref);
 
     // Cue after mic is spawned so a Bluetooth profile switch cannot precede WASAPI.
     play_sound_cue(app, crate::sound::CueKind::Start);
@@ -783,8 +789,10 @@ pub fn start_dictation(app: &tauri::AppHandle) {
             if !local_first {
                 log::warn!("Live transcript empty or incomplete — retrying from recording");
             }
+            let raw = raw_pcm.lock().map(|g| g.clone()).unwrap_or_default();
             let retry = recovery::transcribe_cloud_or_local(
                 &pcm,
+                raw,
                 &language_for_pipeline,
                 &language_hints,
                 &retry_keyterms,
@@ -1441,14 +1449,15 @@ fn invalidate_session(state: &PipelineState) {
 /// When Deepgram finalizes a *prefix* of the current interim (common ~3s
 /// windows), keep the leftover tail so a dropped follow-up message cannot
 /// wipe the rest of the utterance.
-/// Decode one piece on-device; None if the model failed.
-async fn decode_local_piece(pcm: Vec<i16>) -> Option<String> {
+/// Decode one piece on-device; None if the model failed. `leveled` tells whether anyone spoke,
+/// `raw` is the same stretch as the mic heard it.
+async fn decode_local_piece(leveled: &[i16], raw: Vec<i16>) -> Option<String> {
     // Parakeet invents words ("Yeah.") from a click or silence, and a silent tail still costs
     // seconds to decode: only pieces with voice in them go to the model.
-    if !recovery::has_voice(&pcm) {
+    if !recovery::has_voice(leveled) {
         return Some(String::new());
     }
-    match crate::local_stt::transcribe(pcm).await {
+    match crate::local_stt::transcribe(raw).await {
         Ok(text) => Some(text),
         Err(e) => {
             log::warn!("Local speech piece failed: {e}");
