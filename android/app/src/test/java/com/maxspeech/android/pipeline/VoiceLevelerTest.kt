@@ -54,6 +54,28 @@ class VoiceLevelerTest {
         }
     }
 
+    private fun heard(pcm: ShortArray) = pcm.toList().chunked(1_600).count { w -> rmsDb(w.toShortArray()) > -39.4 } >= 3
+
+    /** A take can open in the middle of a word. */
+    @Test fun aFarWordThatOpensTheTakeCountsWhenTheRoomIsKnown() {
+        val before = VoiceLeveler().also { it.process(speech(1.0, -100f, -68f)) }
+        // One 350 ms syllable with no dip in it to learn the room from.
+        val syllable = speech(0.12, -46f, -68f)
+        val word = syllable + syllable + syllable
+        assertTrue(heard(VoiceLeveler(before.roomDb).process(word)))
+        assertTrue(!heard(VoiceLeveler().process(word)))
+    }
+
+    /** Some mics send zeros for 500 ms after they open; that is not a -100 dB room. */
+    @Test fun aMicThatWakesUpSilentDoesNotTurnTheRoomIntoVoice() {
+        for (noise in listOf(-65f, -56f, -48f)) {
+            val l = VoiceLeveler()
+            val out = l.process(ShortArray(8_037) + speech(3.0, -100f, noise))
+            assertTrue("room $noise came out as voice", !heard(out))
+            assertTrue("room $noise measured as ${l.roomDb}", abs(l.roomDb!! - noise) < 8)
+        }
+    }
+
     @Test fun chunkSizesDoNotChangeTheResult() {
         val x = speech(1.0, -30f, -70f)
         val l = VoiceLeveler()

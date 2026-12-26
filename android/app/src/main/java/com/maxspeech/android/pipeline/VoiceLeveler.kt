@@ -13,16 +13,24 @@ import kotlin.math.tanh
  * Tracks the room's noise floor and the voice's level, and holds the voice at [TARGET_DB].
  * Nothing is ever muted: between phrases the gain only steps back, so soft words survive.
  * Same rules as desktop `leveler.rs`: change both.
+ *
+ * [lastRoomDb]: what [roomDb] said after the last take, null if there was none.
  */
-class VoiceLeveler {
+class VoiceLeveler(private val lastRoomDb: Float? = null) {
     private var speechDb = START_DB
     private var power = 0f
     private val recent = FloatArray(FLOOR_FRAMES)
     private var frames = 0
+    private var noiseDb = Float.MAX_VALUE
+    /** The last frame had sound in it, however quiet. */
+    private var live = false
     private var hang = 0
     private var heard = false
     private var gainDb = TARGET_DB - START_DB + PAUSE_DB
     private var pending = ShortArray(0)
+
+    /** The room's noise, once enough of this take was heard to know it. */
+    val roomDb: Float? get() = noiseDb.takeIf { frames >= ROOM_KNOWN_FRAMES }
 
     /** Level 16 kHz audio. Up to 10 ms is held back until the next call. */
     fun process(input: ShortArray): ShortArray {
@@ -44,11 +52,17 @@ class VoiceLeveler {
         val db = toDb(now)
         val smoothDb = toDb(power)
 
-        recent[frames++ % FLOOR_FRAMES] = smoothDb
-        var noiseDb = Float.MAX_VALUE
-        for (i in 0 until minOf(frames, FLOOR_FRAMES)) noiseDb = minOf(noiseDb, recent[i])
+        // The first frame after silence is still partly silent.
+        val wasLive = live
+        live = db > DIGITAL_SILENCE_DB
+        if (live && wasLive) {
+            recent[frames++ % FLOOR_FRAMES] = smoothDb
+            noiseDb = Float.MAX_VALUE
+            for (i in 0 until minOf(frames, FLOOR_FRAMES)) noiseDb = minOf(noiseDb, recent[i])
+        }
+        val room = if (frames < ROOM_KNOWN_FRAMES) minOf(noiseDb, lastRoomDb ?: ROOM_GUESS_DB) else noiseDb
 
-        val voiced = smoothDb > maxOf(noiseDb + ABOVE_NOISE_DB, FAINTEST_VOICE_DB) && db > speechDb - OTHER_VOICE_DB
+        val voiced = smoothDb > maxOf(room + ABOVE_NOISE_DB, FAINTEST_VOICE_DB) && db > speechDb - OTHER_VOICE_DB
         if (voiced) {
             hang = HANG_FRAMES
             heard = true
@@ -111,6 +125,14 @@ class VoiceLeveler {
         /** A voice this close to the noise is easily missed, so the step back between phrases shrinks. */
         const val NOISY_DB = 10f
         const val FAINTEST_VOICE_DB = -65f
+        /** Below one 16-bit step: a driver still waking up or a noise gate, not the sound of the room. */
+        const val DIGITAL_SILENCE_DB = -90f
+        /**
+         * A take can open mid-word, before its room was heard; a far first word then passes for room
+         * noise. So the last take's room counts for the first 0.5 s, or this guess if there was none.
+         */
+        const val ROOM_GUESS_DB = -52f
+        const val ROOM_KNOWN_FRAMES = 50
         /** Someone else across the room while the user talks close to the mic. */
         const val OTHER_VOICE_DB = 30f
         /** 350 ms: covers the gaps inside a phrase and its trailing-off end. */
