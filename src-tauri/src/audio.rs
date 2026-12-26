@@ -1,14 +1,16 @@
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{Device, SampleFormat, SupportedStreamConfig};
 use serde::Serialize;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tauri::Emitter;
 
 use crate::leveler::Leveler;
 
 const TARGET_RATE: u32 = 16000;
+/// 50 ms at 16 kHz: a snappy start and end.
+const CHUNK: usize = TARGET_RATE as usize / 20;
 const BAR_COUNT: usize = 20;
 
 // Visual meter — tuned so quiet PC / USB mics still drive a lively swell
@@ -27,6 +29,17 @@ static TAKE: AtomicU64 = AtomicU64::new(0);
 /// About -66 dBFS: a muted or disconnected input; any real room noise is far louder.
 const SILENT_MIC_PEAK: f32 = 0.0005;
 const SILENT_MIC_CHECK_MS: u64 = 2_500;
+
+/// Under a third of a 16-bit step: the driver is sending zeros, not sound.
+const DIGITAL_SILENCE: f32 = 1e-5;
+/// Some laptop mics (Intel SST) swallow the first 500 ms each time they are opened, so the first
+/// words of every take were lost. Such a mic stays open between takes, stopped: it records
+/// nothing, and the next take hears sound within ~20 ms.
+const SLOW_WAKE_MS: usize = 100;
+/// Headsets in call mode run below this, and holding one open could keep music in call quality.
+const KEEP_OPEN_MIN_RATE: u32 = 44_100;
+/// A kept mic that says nothing for this long is gone (unplugged, PC slept): open it afresh.
+const REUSE_WAIT: Duration = Duration::from_millis(300);
 
 /// Ms since `VOICE_EPOCH` (+1, so 0 = never) of the last frame the leveler heard as speech.
 static LAST_VOICE_MS: AtomicU64 = AtomicU64::new(0);
@@ -60,13 +73,34 @@ pub struct MicTestResult {
     pub message: String,
 }
 
+/// What one dictation collects. The mic stream can outlive it.
+struct Take {
+    resampler: Option<Resampler>,
+    /// The take before leveling, sample for sample.
+    raw: Arc<Mutex<Vec<i16>>>,
+    leveler: Leveler,
+    pending: Vec<i16>,
+    sender: tokio::sync::mpsc::UnboundedSender<Vec<i16>>,
+    app: tauri::AppHandle,
+    /// Zeros the driver sent before the first real sound, in mic samples.
+    silent: usize,
+    live: bool,
+}
+
+struct Mic {
+    stream: cpal::Stream,
+    label: String,
+    rate: u32,
+    /// The dictation being recorded; audio that arrives without one is dropped.
+    take: Arc<Mutex<Option<Take>>>,
+    failed: Arc<AtomicBool>,
+    slow_wake: bool,
+}
+
 pub struct AudioCapture {
-    stream: Option<cpal::Stream>,
-    pub sample_rate: u32,
-    /// Shared PCM buffer so `stop()` can flush a partial trailing chunk.
-    pcm_buffer: Option<Arc<Mutex<Vec<i16>>>>,
-    pcm_tx: Option<tokio::sync::mpsc::UnboundedSender<Vec<i16>>>,
-    leveler: Option<Arc<Mutex<Leveler>>>,
+    mic: Option<Mic>,
+    /// The room's noise in the last take, so the next one can open mid-word.
+    room_db: Option<f32>,
 }
 
 unsafe impl Send for AudioCapture {}
@@ -74,13 +108,7 @@ unsafe impl Sync for AudioCapture {}
 
 impl AudioCapture {
     pub fn new() -> Self {
-        Self {
-            stream: None,
-            sample_rate: TARGET_RATE,
-            pcm_buffer: None,
-            pcm_tx: None,
-            leveler: None,
-        }
+        Self { mic: None, room_db: None }
     }
 
     pub fn start(
@@ -91,21 +119,6 @@ impl AudioCapture {
         preferred_device: Option<&str>,
     ) -> Result<(), Box<dyn std::error::Error>> {
         let (device, label) = resolve_input_device(preferred_device)?;
-        let supported = pick_input_config(&device)?;
-        let native_rate = supported.sample_rate().0;
-        let channels = supported.channels();
-        let sample_format = supported.sample_format();
-
-        #[allow(unused_mut)]
-        let mut config: cpal::StreamConfig = supported.clone().into();
-        #[cfg(windows)]
-        {
-            // The default is the smallest buffer Windows allows: with the on-device model filling
-            // the CPU, whole seconds of a long take were overwritten before they were read.
-            // Audio still arrives every ~10 ms; 2 s only adds room for a late read.
-            config.buffer_size = cpal::BufferSize::Fixed(native_rate * 2);
-        }
-        self.sample_rate = native_rate;
         FRAME.store(0, Ordering::Relaxed);
         LAST_VOICE_MS.store(0, Ordering::Relaxed);
         RAW_PEAK_BITS.store(0, Ordering::Relaxed);
@@ -114,7 +127,7 @@ impl AudioCapture {
             // Wrong or muted mic used to end as a silent "nothing happened"; say why instead.
             let app = app.clone();
             std::thread::spawn(move || {
-                std::thread::sleep(std::time::Duration::from_millis(SILENT_MIC_CHECK_MS));
+                std::thread::sleep(Duration::from_millis(SILENT_MIC_CHECK_MS));
                 if TAKE.load(Ordering::SeqCst) != take {
                     return;
                 }
@@ -130,155 +143,114 @@ impl AudioCapture {
             });
         }
 
-        log::info!(
-            "Audio: {:?} @ {}Hz {}ch {:?} (preferred={:?})",
-            label,
-            native_rate,
-            channels,
-            sample_format,
-            preferred_device
-        );
-
-        let chunk_size = (TARGET_RATE as usize) / 20; // 50ms at 16kHz — snappier start/end
-        let buffer: Arc<Mutex<Vec<i16>>> = Arc::new(Mutex::new(Vec::with_capacity(chunk_size)));
-        let buffer_clone = buffer.clone();
-        self.pcm_buffer = Some(buffer);
-        self.pcm_tx = Some(sender.clone());
-        let resampler = Arc::new(Mutex::new(Resampler::new(
-            native_rate as f64 / TARGET_RATE as f64,
-        )));
-        let resampler_clone = resampler.clone();
-        let leveler = Arc::new(Mutex::new(Leveler::new()));
-        let leveler_clone = leveler.clone();
-        self.leveler = Some(leveler);
-        let ratio = native_rate as f64 / TARGET_RATE as f64;
-
-        let err_fn = |err| log::error!("Audio stream error: {err}");
-
-        let stream = match sample_format {
-            SampleFormat::F32 => {
-                let app2 = app.clone();
-                device.build_input_stream(
-                    &config,
-                    move |data: &[f32], _: &cpal::InputCallbackInfo| {
-                        process_f32(
-                            data,
-                            channels,
-                            ratio,
-                            &resampler_clone,
-                            &raw,
-                            &leveler_clone,
-                            &buffer_clone,
-                            chunk_size,
-                            &sender,
-                            &app2,
-                        );
-                    },
-                    err_fn,
-                    None,
-                )?
+        let room_db = self.room_db;
+        let new_take = |rate: u32| {
+            let ratio = rate as f64 / TARGET_RATE as f64;
+            Take {
+                resampler: ((ratio - 1.0).abs() >= 0.001).then(|| Resampler::new(ratio)),
+                raw: raw.clone(),
+                leveler: Leveler::in_room(room_db),
+                pending: Vec::with_capacity(CHUNK),
+                sender: sender.clone(),
+                app: app.clone(),
+                silent: 0,
+                live: false,
             }
-            SampleFormat::I16 => {
-                let app2 = app.clone();
-                device.build_input_stream(
-                    &config,
-                    move |data: &[i16], _: &cpal::InputCallbackInfo| {
-                        let f32_data: Vec<f32> =
-                            data.iter().map(|&s| s as f32 / 32768.0).collect();
-                        process_f32(
-                            &f32_data,
-                            channels,
-                            ratio,
-                            &resampler_clone,
-                            &raw,
-                            &leveler_clone,
-                            &buffer_clone,
-                            chunk_size,
-                            &sender,
-                            &app2,
-                        );
-                    },
-                    err_fn,
-                    None,
-                )?
-            }
-            SampleFormat::U16 => {
-                let app2 = app.clone();
-                device.build_input_stream(
-                    &config,
-                    move |data: &[u16], _: &cpal::InputCallbackInfo| {
-                        let f32_data: Vec<f32> = data
-                            .iter()
-                            .map(|&s| (s as f32 / 32768.0) - 1.0)
-                            .collect();
-                        process_f32(
-                            &f32_data,
-                            channels,
-                            ratio,
-                            &resampler_clone,
-                            &raw,
-                            &leveler_clone,
-                            &buffer_clone,
-                            chunk_size,
-                            &sender,
-                            &app2,
-                        );
-                    },
-                    err_fn,
-                    None,
-                )?
-            }
-            SampleFormat::I32 => {
-                let app2 = app.clone();
-                device.build_input_stream(
-                    &config,
-                    move |data: &[i32], _: &cpal::InputCallbackInfo| {
-                        let f32_data: Vec<f32> = data
-                            .iter()
-                            .map(|&s| s as f32 / 2147483648.0)
-                            .collect();
-                        process_f32(
-                            &f32_data,
-                            channels,
-                            ratio,
-                            &resampler_clone,
-                            &raw,
-                            &leveler_clone,
-                            &buffer_clone,
-                            chunk_size,
-                            &sender,
-                            &app2,
-                        );
-                    },
-                    err_fn,
-                    None,
-                )?
-            }
-            other => return Err(format!("Unsupported sample format: {other:?}").into()),
         };
 
+        if let Some(mic) = self.mic.take().filter(|m| m.label == label && !m.failed.load(Ordering::SeqCst)) {
+            *mic.take.lock().unwrap() = Some(new_take(mic.rate));
+            let playing = mic.stream.play().is_ok();
+            let asked = Instant::now();
+            while playing && FRAME.load(Ordering::Relaxed) == 0 && !mic.failed.load(Ordering::SeqCst) && asked.elapsed() < REUSE_WAIT {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            if FRAME.load(Ordering::Relaxed) > 0 {
+                log::info!("Audio: {label:?} @ {}Hz, still open from the last take", mic.rate);
+                self.mic = Some(mic);
+                return Ok(());
+            }
+            log::warn!("Audio: {label:?} no longer answers, opening it again");
+        }
+
+        let supported = pick_input_config(&device)?;
+        let rate = supported.sample_rate().0;
+        let channels = supported.channels();
+        let sample_format = supported.sample_format();
+        #[allow(unused_mut)]
+        let mut config: cpal::StreamConfig = supported.into();
+        #[cfg(windows)]
+        {
+            // The default is the smallest buffer Windows allows: with the on-device model filling
+            // the CPU, whole seconds of a long take were overwritten before they were read.
+            // Audio still arrives every ~10 ms; 2 s only adds room for a late read.
+            config.buffer_size = cpal::BufferSize::Fixed(rate * 2);
+        }
+        log::info!("Audio: {label:?} @ {rate}Hz {channels}ch {sample_format:?} (preferred={preferred_device:?})");
+
+        let slot = Arc::new(Mutex::new(Some(new_take(rate))));
+        let failed = Arc::new(AtomicBool::new(false));
+        let stream = match sample_format {
+            SampleFormat::F32 => open_stream(&device, &config, &slot, &failed, |s: f32| s),
+            SampleFormat::I16 => open_stream(&device, &config, &slot, &failed, |s: i16| s as f32 / 32768.0),
+            SampleFormat::U16 => open_stream(&device, &config, &slot, &failed, |s: u16| s as f32 / 32768.0 - 1.0),
+            SampleFormat::I32 => open_stream(&device, &config, &slot, &failed, |s: i32| s as f32 / 2147483648.0),
+            other => return Err(format!("Unsupported sample format: {other:?}").into()),
+        }?;
         stream.play()?;
-        self.stream = Some(stream);
+        self.mic = Some(Mic { stream, label, rate, take: slot, failed, slow_wake: false });
         Ok(())
     }
 
     pub fn stop(&mut self) {
-        // Stop the callback first, then flush any leftover < chunk_size samples
-        // so the last ~50ms of speech still reaches Deepgram.
-        self.stream = None;
+        let Some(mut mic) = self.mic.take() else { return };
+        let silent = mic.take.lock().unwrap().as_ref().map(|t| if t.live { t.silent } else { 0 });
+        let Some(silent) = silent else {
+            // Already stopped, waiting for the next take.
+            self.mic = Some(mic);
+            return;
+        };
         TAKE.fetch_add(1, Ordering::SeqCst);
-        if let (Some(buf), Some(tx)) = (self.pcm_buffer.take(), self.pcm_tx.take()) {
-            let mut leftover = std::mem::take(&mut *buf.lock().unwrap());
-            if let Some(leveler) = self.leveler.take() {
-                let mut l = leveler.lock().unwrap();
-                leftover.extend(l.flush());
-                log::info!("Voice level: {:.0} dB at the mic, room {:.0} dB", l.speech_db(), l.noise_db());
-            }
-            if !leftover.is_empty() {
-                let _ = tx.send(leftover);
-            }
+        // Stop the callback first, then flush any leftover < CHUNK samples
+        // so the last ~50ms of speech still reaches Deepgram.
+        let slot = mic.take.clone();
+        mic.slow_wake |= cfg!(windows) && mic.rate >= KEEP_OPEN_MIN_RATE && silent * 1000 >= SLOW_WAKE_MS * mic.rate as usize;
+        if mic.slow_wake && !mic.failed.load(Ordering::SeqCst) && mic.stream.pause().is_ok() {
+            self.mic = Some(mic);
+        } else {
+            drop(mic);
+        }
+        let Some(mut take) = slot.lock().unwrap().take() else { return };
+        take.pending.extend(take.leveler.flush());
+        self.room_db = take.leveler.room_db().or(self.room_db);
+        log::info!("Voice level: {:.0} dB at the mic, room {:.0} dB", take.leveler.speech_db(), take.leveler.noise_db());
+        if !take.pending.is_empty() {
+            let _ = take.sender.send(take.pending);
         }
     }
+}
+
+fn open_stream<T: cpal::SizedSample + 'static>(
+    device: &Device,
+    config: &cpal::StreamConfig,
+    slot: &Arc<Mutex<Option<Take>>>,
+    failed: &Arc<AtomicBool>,
+    to_f32: fn(T) -> f32,
+) -> Result<cpal::Stream, cpal::BuildStreamError> {
+    let (channels, slot, failed) = (config.channels, slot.clone(), failed.clone());
+    device.build_input_stream(
+        config,
+        move |data: &[T], _: &cpal::InputCallbackInfo| {
+            if let Some(take) = slot.lock().unwrap().as_mut() {
+                take.hear(&data.iter().map(|&s| to_f32(s)).collect::<Vec<f32>>(), channels);
+            }
+        },
+        move |err| {
+            log::error!("Audio stream error: {err}");
+            failed.store(true, Ordering::SeqCst);
+        },
+        None,
+    )
 }
 
 pub fn list_microphones() -> Result<Vec<MicDeviceInfo>, Box<dyn std::error::Error>> {
@@ -400,72 +372,67 @@ fn pick_input_config(device: &Device) -> Result<SupportedStreamConfig, Box<dyn s
     Ok(range.with_max_sample_rate())
 }
 
-fn process_f32(
-    data: &[f32],
-    channels: u16,
-    ratio: f64,
-    resampler: &Arc<Mutex<Resampler>>,
-    raw: &Arc<Mutex<Vec<i16>>>,
-    leveler: &Arc<Mutex<Leveler>>,
-    buffer: &Arc<Mutex<Vec<i16>>>,
-    chunk_size: usize,
-    sender: &tokio::sync::mpsc::UnboundedSender<Vec<i16>>,
-    app: &tauri::AppHandle,
-) {
-    let mono = to_mono(data, channels);
-
-    if mono.is_empty() {
-        return;
-    }
-    let raw_peak = mono.iter().fold(0.0f32, |m, s| m.max(s.abs()));
-    if raw_peak > f32::from_bits(RAW_PEAK_BITS.load(Ordering::Relaxed)) {
-        RAW_PEAK_BITS.store(raw_peak.to_bits(), Ordering::Relaxed);
-    }
-
-    let resampled: Vec<i16> = if (ratio - 1.0).abs() < 0.001 {
-        mono.iter().map(|&s| (s.clamp(-1.0, 1.0) * 32767.0) as i16).collect()
-    } else {
-        resampler.lock().unwrap().process(&mono)
-    };
-    raw.lock().unwrap().extend_from_slice(&resampled);
-    let (leveled, voiced, in_phrase) = {
-        let mut l = leveler.lock().unwrap();
-        (l.process(&resampled), l.voiced(), l.in_phrase())
-    };
-    if voiced {
-        LAST_VOICE_MS.store(voice_clock_ms(), Ordering::Relaxed);
-    }
-
-    let frame = FRAME.fetch_add(1, Ordering::Relaxed);
-    if frame == 0 {
-        // cpal tries this too but passes a thread id where Windows wants a handle, so it never took.
-        #[cfg(windows)]
-        unsafe {
-            use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};
-            if let Err(e) = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL) {
-                log::warn!("Mic thread priority: {e}");
+impl Take {
+    fn hear(&mut self, data: &[f32], channels: u16) {
+        let mono = to_mono(data, channels);
+        if mono.is_empty() {
+            return;
+        }
+        let raw_peak = mono.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        if raw_peak > f32::from_bits(RAW_PEAK_BITS.load(Ordering::Relaxed)) {
+            RAW_PEAK_BITS.store(raw_peak.to_bits(), Ordering::Relaxed);
+        }
+        if !self.live {
+            let sound = mono.iter().position(|s| s.abs() > DIGITAL_SILENCE);
+            self.silent += sound.unwrap_or(mono.len());
+            if sound.is_some() {
+                self.live = true;
+                log::info!("Start timing: first sound {} ms after start", crate::pipeline::since_start_ms(&self.app));
             }
         }
-        log::info!("Start timing: first audio {} ms after start", crate::pipeline::since_start_ms(app));
-    }
-    let now_ms = voice_clock_ms();
-    let last_emit = LAST_LEVEL_EMIT_MS.load(Ordering::Relaxed);
-    if !leveled.is_empty()
-        && now_ms.saturating_sub(last_emit) >= LEVEL_EMIT_MIN_MS
-        && LAST_LEVEL_EMIT_MS
-            .compare_exchange(last_emit, now_ms, Ordering::Relaxed, Ordering::Relaxed)
-            .is_ok()
-    {
-        // Flat between phrases: room noise must not look like "hearing you".
-        let heard: Vec<f32> = leveled.iter().map(|&s| if in_phrase { s as f32 / 32768.0 } else { 0.0 }).collect();
-        let _ = app.emit("audio-level", compute_bars(&heard, BAR_COUNT, frame));
-    }
 
-    let mut buf = buffer.lock().unwrap();
-    buf.extend_from_slice(&leveled);
-    while buf.len() >= chunk_size {
-        let chunk: Vec<i16> = buf.drain(..chunk_size).collect();
-        let _ = sender.send(chunk);
+        let resampled: Vec<i16> = match &mut self.resampler {
+            Some(r) => r.process(&mono),
+            None => mono.iter().map(|&s| (s.clamp(-1.0, 1.0) * 32767.0) as i16).collect(),
+        };
+        self.raw.lock().unwrap().extend_from_slice(&resampled);
+        let leveled = self.leveler.process(&resampled);
+        if self.leveler.voiced() {
+            LAST_VOICE_MS.store(voice_clock_ms(), Ordering::Relaxed);
+        }
+
+        let frame = FRAME.fetch_add(1, Ordering::Relaxed);
+        if frame == 0 {
+            // cpal tries this too but passes a thread id where Windows wants a handle, so it never took.
+            #[cfg(windows)]
+            unsafe {
+                use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_TIME_CRITICAL};
+                if let Err(e) = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL) {
+                    log::warn!("Mic thread priority: {e}");
+                }
+            }
+            log::info!("Start timing: first audio {} ms after start", crate::pipeline::since_start_ms(&self.app));
+        }
+        let now_ms = voice_clock_ms();
+        let last_emit = LAST_LEVEL_EMIT_MS.load(Ordering::Relaxed);
+        // The pill says "listening" on the first of these: not while the mic is still waking up.
+        if self.live
+            && !leveled.is_empty()
+            && now_ms.saturating_sub(last_emit) >= LEVEL_EMIT_MIN_MS
+            && LAST_LEVEL_EMIT_MS
+                .compare_exchange(last_emit, now_ms, Ordering::Relaxed, Ordering::Relaxed)
+                .is_ok()
+        {
+            // Flat between phrases: room noise must not look like "hearing you".
+            let in_phrase = self.leveler.in_phrase();
+            let heard: Vec<f32> = leveled.iter().map(|&s| if in_phrase { s as f32 / 32768.0 } else { 0.0 }).collect();
+            let _ = self.app.emit("audio-level", compute_bars(&heard, BAR_COUNT, frame));
+        }
+
+        self.pending.extend_from_slice(&leveled);
+        while self.pending.len() >= CHUNK {
+            let _ = self.sender.send(self.pending.drain(..CHUNK).collect());
+        }
     }
 }
 
