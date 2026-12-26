@@ -17,6 +17,8 @@ import kotlinx.coroutines.withContext
 class AudioCapture {
     private var record: AudioRecord? = null
     private var frame: Long = 0
+    /** The room's noise in the last take, so the next one can open mid-word. */
+    private var roomDb: Float? = null
     @Volatile private var voicedFrames = 0
 
     /** ~150ms of the take came out of the leveler at speech level. */
@@ -66,6 +68,7 @@ class AudioCapture {
                 bufferSize * 2,
             )
             record = rec
+            val leveler = VoiceLeveler(roomDb)
             try {
                 if (rec.state != AudioRecord.STATE_INITIALIZED) {
                     throw IOException("Android could not initialize microphone recording.")
@@ -76,7 +79,6 @@ class AudioCapture {
                 }
                 // 50ms frames — snappier bars and less speech lost before STT opens.
                 val buf = ShortArray(SAMPLE_RATE / 20)
-                val leveler = VoiceLeveler()
                 while (isActive && rec.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
                     val n = rec.read(buf, 0, buf.size)
                     if (n > 0) {
@@ -100,6 +102,7 @@ class AudioCapture {
                     throw IOException("Microphone capture stopped unexpectedly.")
                 }
             } finally {
+                roomDb = leveler.roomDb ?: roomDb
                 runCatching {
                     rec.stop()
                     rec.release()
