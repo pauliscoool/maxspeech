@@ -25,6 +25,15 @@ class VoiceLevelerTest {
         return 10 * log10(e.coerceAtLeast(1e-10))
     }
 
+    /** The on-device model gets the untouched mic at positions found in the leveled audio. */
+    @Test fun outputLinesUpWithTheMicSampleForSample() {
+        val mic = ShortArray(16_000).also { m -> listOf(777, 5_000, 15_999).forEach { m[it] = 300 } }
+        val l = VoiceLeveler()
+        val out = mic.toList().chunked(441).flatMap { l.process(it.toShortArray()).toList() }
+        assertTrue("${out.size}", mic.size - out.size in 0 until 160)
+        assertTrue(out.indices.filter { out[it] != 0.toShort() } == out.indices.filter { mic[it] != 0.toShort() })
+    }
+
     @Test fun nearAndFarVoicesComeOutEquallyLoud() {
         val levels = listOf(-10f, -25f, -40f, -50f).map { rmsDb(VoiceLeveler().process(speech(3.0, it, -75f)), 16_000) }
         assertTrue("$levels", levels.max() - levels.min() < 3)

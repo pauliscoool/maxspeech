@@ -36,10 +36,14 @@ class AudioCapture {
 
     /**
      * [onLevel] receives [BAR_COUNT] visual levels (0..1) — desktop-style global
-     * energy + bell swell. Both callbacks get the leveled voice, so near and far sound the same
-     * to every speech model.
+     * energy + bell swell. Both callbacks get the leveled voice, so near and far look and sound the
+     * same. [onRaw] gets the same samples first, untouched, for the on-device model.
      */
-    suspend fun start(onPcm: suspend (ShortArray) -> Unit, onLevel: (FloatArray) -> Unit) {
+    suspend fun start(
+        onPcm: suspend (ShortArray) -> Unit,
+        onLevel: (FloatArray) -> Unit,
+        onRaw: (ShortArray) -> Unit = {},
+    ) {
         withContext(Dispatchers.IO) {
             frame = 0
             voicedFrames = 0
@@ -82,6 +86,7 @@ class AudioCapture {
                             val a = abs(s.toInt())
                             if (a > rawPeak) rawPeak = a
                         }
+                        onRaw(slice)
                         val leveled = leveler.process(slice)
                         // Deepgram reads an empty message as the end of the stream.
                         if (leveled.isEmpty()) continue

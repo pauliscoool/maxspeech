@@ -116,6 +116,8 @@ class DictationController(
     private val phraseFixes by lazy { Vocab.loadPhraseFixes(context.assets) }
     private val pcmLock = Any()
     private val pcmCapture = java.io.ByteArrayOutputStream()
+    /** The same take before leveling, sample for sample: what the on-device model hears. */
+    private val rawCapture = java.io.ByteArrayOutputStream()
     /** Local takes: pieces decoded while recording (up to sample [localDone]); see [LocalPieces]. */
     private var piecesJob: Job? = null
     @Volatile private var localDone = 0
@@ -166,7 +168,10 @@ class DictationController(
         audio.stop()
         finals.clear()
         lastInterim.clear()
-        synchronized(pcmLock) { pcmCapture.reset() }
+        synchronized(pcmLock) {
+            pcmCapture.reset()
+            rawCapture.reset()
+        }
         piecesJob?.cancel()
         localDone = 0
         piecesFailed = false
@@ -218,9 +223,10 @@ class DictationController(
                 pcmJob = launch {
                     try {
                         audio.start(
+                            onRaw = { record(rawCapture, it) },
                             onPcm = {
                                 // Keep a local recovery copy before attempting the live socket.
-                                recordPcm(it)
+                                record(pcmCapture, it)
                                 if (!sessionLocal) stt.sendPcm(it)
                             },
                             onLevel = { bands ->
@@ -674,7 +680,8 @@ class DictationController(
             } ?: continue
             val cut = LocalPieces.nextCut(pcm, localDone) ?: continue
             try {
-                val text = LocalSpeech.transcribe(context, pcm.copyOfRange(localDone * 2, cut * 2))
+                val raw = synchronized(pcmLock) { rawCapture.toByteArray() }.copyOfRange(localDone * 2, cut * 2)
+                val text = LocalSpeech.transcribe(context, raw, leveled = pcm.copyOfRange(localDone * 2, cut * 2))
                 synchronized(localText) { localText.append(text).append(' ') }
                 localDone = cut
             } catch (e: Throwable) {
@@ -706,7 +713,9 @@ class DictationController(
         }
         val raw = try {
             val tail = pcm.copyOfRange((fromSample * 2).coerceAtMost(pcm.size), pcm.size)
-            val tailText = if (tail.size < 3_200) "" else withContext(Dispatchers.Default) { LocalSpeech.transcribe(context, tail) }
+            val rawTail = synchronized(pcmLock) { rawCapture.toByteArray() }
+                .let { it.copyOfRange((fromSample * 2).coerceAtMost(it.size), it.size) }
+            val tailText = if (tail.size < 3_200) "" else withContext(Dispatchers.Default) { LocalSpeech.transcribe(context, rawTail, leveled = tail) }
             "$head $tailText".trim()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -950,13 +959,13 @@ class DictationController(
         }.onFailure { Log.w(TAG, "Could not save recording for retranscribe", it) }
     }
 
-    private fun recordPcm(samples: ShortArray) {
+    private fun record(to: java.io.ByteArrayOutputStream, samples: ShortArray) {
         synchronized(pcmLock) {
             // 16-bit LE, capped just past the longest plan's 10-minute take (~19 MB).
-            if (pcmCapture.size() > 16_000 * 2 * 605) return
+            if (to.size() > 16_000 * 2 * 605) return
             for (s in samples) {
-                pcmCapture.write(s.toInt() and 0xFF)
-                pcmCapture.write((s.toInt() shr 8) and 0xFF)
+                to.write(s.toInt() and 0xFF)
+                to.write((s.toInt() shr 8) and 0xFF)
             }
         }
     }

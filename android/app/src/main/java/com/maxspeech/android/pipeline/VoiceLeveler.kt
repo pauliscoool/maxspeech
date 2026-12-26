@@ -7,7 +7,9 @@ import kotlin.math.sign
 import kotlin.math.tanh
 
 /**
- * One steady voice level for every speech model, however far the speaker is from the mic.
+ * One steady voice level however far the speaker is from the mic: for the cloud models, the
+ * recording, the bars and every "did anyone speak" check. The on-device model gets the same
+ * stretch of the untouched mic: it evens out loudness itself, and any gain cost it words.
  * Tracks the room's noise floor and the voice's level, and holds the voice at [TARGET_DB].
  * Nothing is ever muted: between phrases the gain only steps back, so soft words survive.
  * Same rules as desktop `leveler.rs`: change both.
