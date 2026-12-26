@@ -171,13 +171,9 @@ fn decode_piece(r: &OfflineRecognizer, samples: &[f32]) -> String {
     if !text.is_empty() {
         return text;
     }
-    let pcm: Vec<i16> = samples.iter().map(|&s| (s * 32768.0) as i16).collect();
-    if !crate::pipeline::recovery::has_voice(&pcm) {
-        return text;
-    }
     let shifted: Vec<f32> = std::iter::repeat_n(0.0, SAMPLE_RATE * 6 / 100).chain(samples.iter().copied()).collect();
     let text = decode(r, &shifted);
-    log::info!("Local speech: empty piece with voice in it, second try gave {} chars", text.len());
+    log::info!("Local speech: empty piece, second try gave {} chars", text.len());
     text
 }
 
@@ -368,25 +364,30 @@ mod tests {
         let r = create_from(&models, &engine).expect("load");
         let common = crate::pipeline::vocab::common_words();
         let f = |p: &[i16]| p.iter().map(|&s| s as f32 / 32768.0).collect::<Vec<f32>>();
-        let piece = |p: &[i16]| if crate::pipeline::recovery::has_voice(p) { decode_piece(&r, &f(p)) } else { String::new() };
         for path in std::env::var("MAXSPEECH_TEST_WAVS").unwrap().split(';') {
             let wav = std::fs::read(path).unwrap();
             let data = wav.windows(4).position(|w| w == b"data").unwrap() + 8;
-            let pcm: Vec<i16> = wav[data..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+            let raw: Vec<i16> = wav[data..].chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+            let mut leveler = crate::leveler::Leveler::new();
+            let mut pcm = leveler.process(&raw);
+            pcm.extend(leveler.flush());
+            let piece = |a: usize, b: usize| {
+                if crate::pipeline::recovery::has_voice(&pcm[a..b]) { decode_piece(&r, &f(&raw[a..b])) } else { String::new() }
+            };
             let (mut from, mut end, mut cuts, mut text) = (0, 0, 0, String::new());
             // Same growth pattern as live audio: next_cut sees the buffer 20 ms at a time.
             while end < pcm.len() {
                 end = (end + SAMPLE_RATE / 50).min(pcm.len());
                 if let Some(cut) = next_cut(&pcm[..end], from) {
-                    join_piece(&mut text, &piece(&pcm[from..cut]), &common);
+                    join_piece(&mut text, &piece(from, cut), &common);
                     (from, cuts) = (cut, cuts + 1);
                 }
             }
             let t = Instant::now();
-            join_piece(&mut text, &piece(&pcm[from..]), &common);
+            join_piece(&mut text, &piece(from, pcm.len()), &common);
             let tail_ms = t.elapsed().as_millis();
             let t = Instant::now();
-            let whole = decode(&r, &f(&pcm));
+            let whole = decode(&r, &f(&raw));
             println!(
                 "{path}: {:.1}s, {cuts} cuts, tail {:.1}s decoded in {tail_ms} ms (whole take {} ms)\n  pieces: {text}\n  whole:  {whole}\n  pasted: {}",
                 pcm.len() as f64 / 16_000.0,

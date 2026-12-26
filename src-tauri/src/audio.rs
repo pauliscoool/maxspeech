@@ -86,6 +86,7 @@ impl AudioCapture {
     pub fn start(
         &mut self,
         sender: tokio::sync::mpsc::UnboundedSender<Vec<i16>>,
+        raw: Arc<Mutex<Vec<i16>>>,
         app: tauri::AppHandle,
         preferred_device: Option<&str>,
     ) -> Result<(), Box<dyn std::error::Error>> {
@@ -165,6 +166,7 @@ impl AudioCapture {
                             channels,
                             ratio,
                             &resampler_clone,
+                            &raw,
                             &leveler_clone,
                             &buffer_clone,
                             chunk_size,
@@ -188,6 +190,7 @@ impl AudioCapture {
                             channels,
                             ratio,
                             &resampler_clone,
+                            &raw,
                             &leveler_clone,
                             &buffer_clone,
                             chunk_size,
@@ -213,6 +216,7 @@ impl AudioCapture {
                             channels,
                             ratio,
                             &resampler_clone,
+                            &raw,
                             &leveler_clone,
                             &buffer_clone,
                             chunk_size,
@@ -238,6 +242,7 @@ impl AudioCapture {
                             channels,
                             ratio,
                             &resampler_clone,
+                            &raw,
                             &leveler_clone,
                             &buffer_clone,
                             chunk_size,
@@ -400,6 +405,7 @@ fn process_f32(
     channels: u16,
     ratio: f64,
     resampler: &Arc<Mutex<Resampler>>,
+    raw: &Arc<Mutex<Vec<i16>>>,
     leveler: &Arc<Mutex<Leveler>>,
     buffer: &Arc<Mutex<Vec<i16>>>,
     chunk_size: usize,
@@ -421,6 +427,7 @@ fn process_f32(
     } else {
         resampler.lock().unwrap().process(&mono)
     };
+    raw.lock().unwrap().extend_from_slice(&resampled);
     let (leveled, voiced, in_phrase) = {
         let mut l = leveler.lock().unwrap();
         (l.process(&resampled), l.voiced(), l.in_phrase())

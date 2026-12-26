@@ -1,4 +1,6 @@
-//! One steady voice level for every speech model, however far the speaker is from the mic.
+//! One steady voice level however far the speaker is from the mic: for the cloud models, the
+//! recording, the bars and every "did anyone speak" check. The on-device model gets the same
+//! stretch of the untouched mic: it evens out loudness itself, and any gain cost it words.
 //! Tracks the room's noise floor and the voice's level, and holds the voice at `TARGET_DB`.
 //! Nothing is ever muted: between phrases the gain only steps back, so soft words survive.
 //! Same rules as Android `VoiceLeveler.kt`: change both.
@@ -170,6 +172,20 @@ mod tests {
                 ((voice + noise * hiss) * 32767.0) as i16
             })
             .collect()
+    }
+
+    /// The on-device model gets the untouched mic at positions found in the leveled audio.
+    #[test]
+    fn output_lines_up_with_the_mic_sample_for_sample() {
+        let mut mic = vec![0i16; 16_000];
+        for i in [777, 5_000, 15_999] {
+            mic[i] = 300;
+        }
+        let mut l = Leveler::new();
+        let mut out: Vec<i16> = mic.chunks(441).flat_map(|c| l.process(c)).collect();
+        out.extend(l.flush());
+        let spots = |s: &[i16]| s.iter().enumerate().filter(|(_, v)| **v != 0).map(|(i, _)| i).collect::<Vec<_>>();
+        assert_eq!((out.len(), spots(&out)), (mic.len(), spots(&mic)));
     }
 
     fn rms_db(s: &[i16]) -> f32 {

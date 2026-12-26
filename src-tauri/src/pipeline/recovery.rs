@@ -99,9 +99,10 @@ pub async fn retry_transcribe(
 /// On-device mode goes straight to the local model. Otherwise cloud first, and when the cloud
 /// can't be reached (offline, airplane mode) the local model takes over if it covers the language.
 /// `cloud_down`: the live stream never connected, so skip the cloud retries (5-40 s of waiting
-/// on a dead network) and go local at once.
+/// on a dead network) and go local at once. `raw`: `pcm` before leveling, for the local model.
 pub async fn transcribe_cloud_or_local(
     pcm: &[i16],
+    raw: Vec<i16>,
     language: &str,
     language_hints: &[String],
     keyterms: &[String],
@@ -117,7 +118,7 @@ pub async fn transcribe_cloud_or_local(
             other => return other,
         }
     }
-    let text = crate::local_stt::transcribe(pcm.to_vec()).await?;
+    let text = crate::local_stt::transcribe(raw).await?;
     if text.is_empty() {
         Err(NO_SPEECH.into())
     } else {
