@@ -347,7 +347,7 @@
   "mic_silent": "“{1}” is silent. Speak, unmute it in the Windows sound settings, or pick another microphone. Bluetooth headsets can need a moment.",
   "clean_off": "Off keeps your words and only fixes punctuation, hesitations and clear corrections",
   "names_screen": "Read names on screen",
-  "names_screen_sub": "Spells names as they appear near your cursor. Read and used only on this PC.",
+  "names_screen_sub": "Spells names as they appear near your cursor. Read only on this PC; just the spelling goes into your text.",
   "fixes_keep": "Save my corrections",
   "fixes_keep_sub": "Keeps your edits with the recording to test accuracy. Only on this PC.",
   "fixes_kept": "Saved corrections: {1}",

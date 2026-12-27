@@ -347,7 +347,7 @@
   "mic_silent": "«{1}» está en silencio. Habla, activa su sonido en los ajustes de sonido de Windows o elige otro micrófono. Los auriculares Bluetooth pueden tardar un momento.",
   "clean_off": "Desactivado conserva tus palabras y solo corrige la puntuación, las dudas y las correcciones claras",
   "names_screen": "Leer nombres en pantalla",
-  "names_screen_sub": "Escribe los nombres como aparecen cerca del cursor. Se leen y se usan solo en este PC.",
+  "names_screen_sub": "Escribe los nombres como aparecen cerca del cursor. Se leen solo en este PC; a tu texto solo pasa la ortografía.",
   "fixes_keep": "Guardar mis correcciones",
   "fixes_keep_sub": "Guarda tus cambios con la grabación para medir la precisión. Solo en este PC.",
   "fixes_kept": "Correcciones guardadas: {1}",

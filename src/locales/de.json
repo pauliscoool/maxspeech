@@ -347,7 +347,7 @@
   "mic_silent": "„{1}“ ist stumm. Sprich, schalte es in den Windows-Soundeinstellungen ein oder wähle ein anderes Mikrofon. Bluetooth-Headsets brauchen manchmal einen Moment.",
   "clean_off": "Aus behält deine Wörter und korrigiert nur Satzzeichen, Zögern und klare Selbstkorrekturen",
   "names_screen": "Namen auf dem Bildschirm lesen",
-  "names_screen_sub": "Schreibt Namen so, wie sie neben deinem Cursor stehen. Nur auf diesem PC gelesen und verwendet.",
+  "names_screen_sub": "Schreibt Namen so, wie sie neben deinem Cursor stehen. Gelesen wird nur auf diesem PC, in deinen Text kommt nur die Schreibweise.",
   "fixes_keep": "Meine Korrekturen speichern",
   "fixes_keep_sub": "Behält deine Änderungen mit der Aufnahme, um die Genauigkeit zu testen. Nur auf diesem PC.",
   "fixes_kept": "Gespeicherte Korrekturen: {1}",

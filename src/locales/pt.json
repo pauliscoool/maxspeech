@@ -347,7 +347,7 @@
   "mic_silent": "“{1}” está em silêncio. Fale, ative o som nas configurações de som do Windows ou escolha outro microfone. Fones Bluetooth podem precisar de um instante.",
   "clean_off": "Desligado mantém suas palavras e só corrige pontuação, hesitações e correções claras",
   "names_screen": "Ler nomes na tela",
-  "names_screen_sub": "Escreve os nomes como aparecem perto do cursor. Lidos e usados só neste PC.",
+  "names_screen_sub": "Escreve os nomes como aparecem perto do cursor. Lidos só neste PC; no seu texto entra apenas a grafia.",
   "fixes_keep": "Salvar minhas correções",
   "fixes_keep_sub": "Guarda suas edições com a gravação para testar a precisão. Só neste PC.",
   "fixes_kept": "Correções salvas: {1}",

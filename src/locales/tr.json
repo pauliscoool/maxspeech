@@ -347,7 +347,7 @@
   "mic_silent": "“{1}” sessiz. Konuşun, Windows ses ayarlarında sesini açın veya başka bir mikrofon seçin. Bluetooth kulaklıklar biraz zaman isteyebilir.",
   "clean_off": "Kapalıyken kelimeleriniz korunur; yalnızca noktalama, duraksamalar ve açık düzeltmeler düzenlenir",
   "names_screen": "Ekrandaki adları oku",
-  "names_screen_sub": "Adları imlecin yakınında göründüğü gibi yazar. Yalnızca bu PC üzerinde okunur ve kullanılır.",
+  "names_screen_sub": "Adları imlecin yakınında göründüğü gibi yazar. Yalnızca bu PC üzerinde okunur; metninize sadece yazılışı girer.",
   "fixes_keep": "Düzeltmelerimi kaydet",
   "fixes_keep_sub": "Doğruluğu test etmek için düzenlemelerini kayıtla birlikte saklar. Yalnızca bu PC üzerinde.",
   "fixes_kept": "Kaydedilen düzeltmeler: {1}",

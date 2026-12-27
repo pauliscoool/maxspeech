@@ -347,7 +347,7 @@
   "mic_silent": "“{1}” không có âm thanh. Hãy nói, bật tiếng trong cài đặt âm thanh của Windows hoặc chọn micrô khác. Tai nghe Bluetooth có thể cần một chút thời gian.",
   "clean_off": "Khi tắt, lời của bạn được giữ nguyên, chỉ sửa dấu câu, từ ngập ngừng và các chỗ tự sửa rõ ràng",
   "names_screen": "Đọc tên trên màn hình",
-  "names_screen_sub": "Viết tên đúng như hiển thị gần con trỏ. Chỉ đọc và dùng trên PC này.",
+  "names_screen_sub": "Viết tên đúng như hiển thị gần con trỏ. Chỉ đọc trên PC này; văn bản của bạn chỉ nhận cách viết.",
   "fixes_keep": "Lưu các chỗ tôi sửa",
   "fixes_keep_sub": "Giữ nội dung bạn sửa cùng bản ghi âm để kiểm tra độ chính xác. Chỉ trên PC này.",
   "fixes_kept": "Số chỗ sửa đã lưu: {1}",

@@ -347,7 +347,7 @@
   "mic_silent": "“{1}” tidak bersuara. Bicaralah, bunyikan di setelan suara Windows, atau pilih mikrofon lain. Headset Bluetooth kadang perlu waktu sebentar.",
   "clean_off": "Jika mati, kata Anda dipertahankan dan hanya tanda baca, keraguan, serta koreksi yang jelas yang diperbaiki",
   "names_screen": "Baca nama di layar",
-  "names_screen_sub": "Menulis nama seperti yang tampil di dekat kursor. Hanya dibaca dan dipakai di PC ini.",
+  "names_screen_sub": "Menulis nama seperti yang tampil di dekat kursor. Hanya dibaca di PC ini; yang masuk ke teks Anda cuma ejaannya.",
   "fixes_keep": "Simpan koreksi saya",
   "fixes_keep_sub": "Menyimpan perubahan Anda bersama rekamannya untuk menguji akurasi. Hanya di PC ini.",
   "fixes_kept": "Koreksi tersimpan: {1}",

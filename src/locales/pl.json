@@ -347,7 +347,7 @@
   "mic_silent": "„{1}” milczy. Powiedz coś, wyłącz wyciszenie w ustawieniach dźwięku Windows albo wybierz inny mikrofon. Słuchawki Bluetooth czasem potrzebują chwili.",
   "clean_off": "Wyłączone zachowuje Twoje słowa i poprawia tylko interpunkcję, zawahania i wyraźne poprawki",
   "names_screen": "Czytaj imiona z ekranu",
-  "names_screen_sub": "Zapisuje imiona i nazwy tak, jak widać je przy kursorze. Odczyt i użycie tylko na tym PC.",
+  "names_screen_sub": "Zapisuje imiona i nazwy tak, jak widać je przy kursorze. Odczyt tylko na tym PC, do tekstu trafia sama pisownia.",
   "fixes_keep": "Zapisuj moje poprawki",
   "fixes_keep_sub": "Przechowuje Twoje zmiany razem z nagraniem, aby sprawdzać dokładność. Tylko na tym PC.",
   "fixes_kept": "Zapisane poprawki: {1}",

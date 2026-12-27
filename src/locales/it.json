@@ -347,7 +347,7 @@
   "mic_silent": "“{1}” è silenzioso. Parla, riattiva l’audio nelle impostazioni audio di Windows o scegli un altro microfono. Le cuffie Bluetooth a volte richiedono un attimo.",
   "clean_off": "Disattivato mantiene le tue parole e corregge solo punteggiatura, esitazioni e correzioni evidenti",
   "names_screen": "Leggi i nomi sullo schermo",
-  "names_screen_sub": "Scrive i nomi come appaiono vicino al cursore. Letti e usati solo su questo PC.",
+  "names_screen_sub": "Scrive i nomi come appaiono vicino al cursore. Letti solo su questo PC; nel testo entra solo la grafia.",
   "fixes_keep": "Salva le mie correzioni",
   "fixes_keep_sub": "Conserva le tue modifiche con la registrazione per provare la precisione. Solo su questo PC.",
   "fixes_kept": "Correzioni salvate: {1}",
