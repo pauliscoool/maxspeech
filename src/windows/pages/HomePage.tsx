@@ -5,6 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { PageId } from "../Shell";
 import { friendlyAppName } from "../../lib/appNames";
 import { locale, rich, t } from "../../lib/i18n";
+import { windowReady } from "../../lib/windowReady";
 import ConfirmModal from "../../components/ConfirmModal";
 import AppleSpinner from "../../components/AppleSpinner";
 
@@ -266,6 +267,10 @@ export default function HomePage({
       setBulkConfirm(false);
     }
   }, [selectMode]);
+
+  useEffect(() => {
+    if (!loading) windowReady();
+  }, [loading]);
 
   const grouped = useMemo(() => groupByDate(entries), [entries]);
 

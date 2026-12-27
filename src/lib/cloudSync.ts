@@ -6,7 +6,6 @@ import { isOwnerAccount } from "./planAccess";
 
 /** Local settings keys mirrored to Supabase `user_settings.settings`. */
 export const SYNC_SETTING_KEYS = [
-  "show_live_transcript",
   "ai_enhance",
   "cleanup_level",
   "trailing_space",

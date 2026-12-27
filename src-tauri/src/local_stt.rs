@@ -23,11 +23,12 @@ static ENGINE: Mutex<Option<Loaded>> = Mutex::new(None);
 static PINNED: AtomicBool = AtomicBool::new(false);
 
 const SAMPLE_RATE: usize = 16_000;
-/// A take is decoded in pieces while the user talks, each cut at the quietest moment 8-14 s in
-/// (a gap between words). Only the last piece is left after release, so the wait stays ~1-3 s
-/// at any length, and no single decode is long enough to run the model out of memory.
-const PIECE_MIN: usize = 8 * SAMPLE_RATE;
-const PIECE_MAX: usize = 14 * SAMPLE_RATE;
+/// A take is decoded in pieces while the user talks, each cut at the quietest moment 5-9 s in
+/// (a gap between words; no more words wrong than at 8-14 s). Only the last piece is left after
+/// release, so the wait stays short at any length, and no single decode is long enough to run
+/// the model out of memory.
+const PIECE_MIN: usize = 5 * SAMPLE_RATE;
+const PIECE_MAX: usize = 9 * SAMPLE_RATE;
 const QUIET_WINDOW: usize = SAMPLE_RATE / 10;
 /// Sooner than that, a real pause (the leveler keeps the room quiet between phrases) from
 /// 4 s in ends a piece, so release only waits for the words since the last pause.
@@ -41,12 +42,42 @@ const QUIET_RMS: i64 = 220;
 const PIECE_VOICE: usize = 10;
 const VOICE_RMS: i64 = 350;
 
+fn power(w: &[i16]) -> i64 {
+    w.iter().map(|&x| (x as i64) * (x as i64)).sum::<i64>() / w.len().max(1) as i64
+}
+
+fn quiet(w: &[i16]) -> bool {
+    power(w) < QUIET_RMS * QUIET_RMS
+}
+
+/// Where the words after `from` start, less a little room. Seconds of silence at the front cost
+/// seconds of decoding, and the model then often returned nothing for the words behind them.
+pub fn skip_silence(pcm: &[i16], from: usize) -> usize {
+    let silent = pcm[from.min(pcm.len())..].chunks_exact(PAUSE_WINDOW).take_while(|w| quiet(w)).count() * PAUSE_WINDOW;
+    from + silent.saturating_sub(PAUSE)
+}
+
+/// Is `pcm` quiet at its end, for as long as the pause that ends a piece?
+pub fn ends_in_pause(pcm: &[i16]) -> bool {
+    pcm.len() >= PAUSE && pcm[pcm.len() - PAUSE..].chunks(PAUSE_WINDOW).all(quiet)
+}
+
+/// Any word in here? A word stays loud for 100 ms and more; the click of a key does not.
+pub fn has_word(pcm: &[i16]) -> bool {
+    const WINDOW: usize = SAMPLE_RATE / 50;
+    let mut run = 0;
+    pcm.chunks_exact(WINDOW).any(|w| {
+        run = if power(w) > VOICE_RMS * VOICE_RMS { run + 1 } else { 0 };
+        run >= 5
+    })
+}
+
 /// End of the next piece starting at `from`, once a full piece of audio is in.
 pub fn next_cut(pcm: &[i16], from: usize) -> Option<usize> {
     if let Some(cut) = first_pause(pcm, from + PAUSE_PIECE_MIN) {
         let voiced = pcm[from..cut]
             .chunks(QUIET_WINDOW)
-            .filter(|w| w.iter().map(|&x| (x as i64) * (x as i64)).sum::<i64>() > VOICE_RMS * VOICE_RMS * w.len() as i64)
+            .filter(|w| power(w) > VOICE_RMS * VOICE_RMS)
             .count();
         if voiced >= PIECE_VOICE {
             return Some(cut);
@@ -55,7 +86,7 @@ pub fn next_cut(pcm: &[i16], from: usize) -> Option<usize> {
     if pcm.len() < from + PIECE_MAX {
         return None;
     }
-    let energy = |s: usize| pcm[s..s + QUIET_WINDOW].iter().map(|&x| (x as i64) * (x as i64)).sum::<i64>();
+    let energy = |s: usize| power(&pcm[s..s + QUIET_WINDOW]);
     let quietest = (from + PIECE_MIN..=from + PIECE_MAX - QUIET_WINDOW)
         .step_by(QUIET_WINDOW / 2)
         .min_by_key(|&s| energy(s))?;
@@ -64,9 +95,6 @@ pub fn next_cut(pcm: &[i16], from: usize) -> Option<usize> {
 
 /// Middle of the first PAUSE of quiet audio at or after `start`.
 fn first_pause(pcm: &[i16], start: usize) -> Option<usize> {
-    let quiet = |w: &[i16]| {
-        w.iter().map(|&x| (x as i64) * (x as i64)).sum::<i64>() < QUIET_RMS * QUIET_RMS * w.len() as i64
-    };
     let (mut run, mut at) = (0, start);
     while at + PAUSE_WINDOW <= pcm.len() {
         run = if quiet(&pcm[at..at + PAUSE_WINDOW]) { run + PAUSE_WINDOW } else { 0 };
@@ -157,23 +185,68 @@ fn create_from(models: &std::path::Path, engine: &std::path::Path) -> Result<Off
     Ok(recognizer)
 }
 
-fn decode(r: &OfflineRecognizer, samples: &[f32]) -> String {
+/// The text, and when each part of a word was said, in seconds.
+fn decode(r: &OfflineRecognizer, samples: &[f32]) -> (String, Vec<f32>) {
     let stream = r.create_stream();
     stream.accept_waveform(16_000, samples);
     r.decode(&stream);
-    stream.get_result().map(|res| res.text.trim().to_string()).unwrap_or_default()
+    stream.get_result().map(|res| (res.text.trim().to_string(), res.timestamps.unwrap_or_default())).unwrap_or_default()
 }
 
-/// The model now and then returns nothing at all for clear speech (3% of real pieces, whole
-/// sentences lost), depending on where the piece starts. Moving the start by 60 ms brings it back.
+/// Where there is voice, per tenth of a second, against the piece's own voice: this is the
+/// untouched mic, at any distance.
+fn voiced(samples: &[f32]) -> Vec<bool> {
+    let level: Vec<f32> = samples
+        .chunks_exact(SAMPLE_RATE / 10)
+        .map(|w| (w.iter().map(|x| x * x).sum::<f32>() / w.len() as f32).sqrt())
+        .collect();
+    let mut sorted = level.clone();
+    sorted.sort_by(f32::total_cmp);
+    let voice = sorted.get(level.len() * 9 / 10).copied().unwrap_or_default();
+    level.iter().map(|&l| l > voice / 5.0).collect()
+}
+
+/// The longest stretch of voice that got no words, in tenths of a second. `said`: see `decode`.
+fn skipped(samples: &[f32], said: &[f32]) -> usize {
+    let voiced = voiced(samples);
+    let ends = [0.0].into_iter().chain(said.iter().map(|t| t + 0.25));
+    let starts = said.iter().copied().chain([samples.len() as f32 / SAMPLE_RATE as f32]);
+    ends.zip(starts)
+        .filter(|(end, start)| start - end > SKIPPED as f32 / 10.0)
+        .map(|(end, start)| {
+            let stretch = (end * 10.0).ceil() as usize..((start * 10.0) as usize).min(voiced.len());
+            voiced.get(stretch).unwrap_or_default().iter().filter(|&&v| v).count()
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+const SKIPPED: usize = 8;
+
+/// The model now and then skips part of a sentence, or all of it, depending on where the piece
+/// starts. Voice without words gives it away. Of 75 such pieces from real takes, 60 ms of silence
+/// in front brought back 34, and starting right before the voice all but 2 of the rest.
 fn decode_piece(r: &OfflineRecognizer, samples: &[f32]) -> String {
-    let text = decode(r, samples);
-    if !text.is_empty() {
+    let (mut text, said) = decode(r, samples);
+    let mut hole = skipped(samples, &said);
+    if !text.is_empty() && hole < SKIPPED {
         return text;
     }
-    let shifted: Vec<f32> = std::iter::repeat_n(0.0, SAMPLE_RATE * 6 / 100).chain(samples.iter().copied()).collect();
-    let text = decode(r, &shifted);
-    log::info!("Local speech: empty piece, second try gave {} chars", text.len());
+    let voice = voiced(samples).iter().position(|&v| v).unwrap_or(0);
+    let later = voice.saturating_sub(1) * SAMPLE_RATE / 10;
+    let padded: Vec<f32> = std::iter::repeat_n(0.0, SAMPLE_RATE * 6 / 100).chain(samples.iter().copied()).collect();
+    // The last try only for a few words' worth: less is often a cough, and the user may be waiting.
+    for (fine, moved) in [(15, &padded[..]), (SKIPPED, &samples[later..])] {
+        let (again, said) = decode(r, moved);
+        let left = skipped(moved, &said);
+        log::info!("Local speech: {:.1} s of voice without words, {:.1} s on another try", hole as f32 / 10.0, left as f32 / 10.0);
+        if left < hole || text.is_empty() {
+            (text, hole) = (again, hole.min(left));
+        }
+        if hole < fine {
+            break;
+        }
+    }
     text
 }
 
@@ -267,6 +340,42 @@ mod tests {
     }
 
     #[test]
+    fn silence_costs_nothing_and_a_key_click_is_no_word() {
+        let click = |pcm: &mut Vec<i16>, at: usize| pcm[at..at + SAMPLE_RATE * 6 / 100].fill(9_000);
+        let mut pcm = vec![0i16; 6 * SAMPLE_RATE];
+        pcm[5 * SAMPLE_RATE..].fill(8_000);
+        let from = skip_silence(&pcm, SAMPLE_RATE);
+        assert_eq!(5 * SAMPLE_RATE - from, PAUSE, "a little room stays in front of the first word");
+        assert_eq!(skip_silence(&pcm, 5 * SAMPLE_RATE), 5 * SAMPLE_RATE);
+        assert_eq!(skip_silence(&pcm, pcm.len() + 1), pcm.len() + 1);
+
+        assert!(has_word(&pcm[from..]) && !ends_in_pause(&pcm));
+        let mut quiet = vec![0i16; SAMPLE_RATE];
+        assert!(ends_in_pause(&quiet) && !ends_in_pause(&quiet[..PAUSE - 1]));
+        for at in [1_000, 4_000, 9_000] {
+            click(&mut quiet, at);
+        }
+        assert!(!has_word(&quiet), "Ctrl, Shift and Z going up");
+    }
+
+    #[test]
+    fn voice_without_words_shows_that_the_model_skipped_something() {
+        // 6 s from a far mic: talking, 1.5 s of pause, talking.
+        let mut far = vec![0.004f32; 6 * SAMPLE_RATE];
+        far[2 * SAMPLE_RATE..7 * SAMPLE_RATE / 2].fill(0.0002);
+        let said = |from: usize, to: usize| (from..to).map(|i| i as f32 * 0.2);
+        let all: Vec<f32> = said(0, 10).chain(said(18, 30)).collect();
+        assert!(skipped(&far, &all) < SKIPPED, "nobody talks in the pause");
+        let half: Vec<f32> = said(18, 30).collect();
+        assert!(skipped(&far, &half) >= 19, "the first 2 s are missing");
+        assert!(skipped(&far, &[]) >= 40, "no words at all");
+        assert_eq!(skipped(&[], &[]), 0);
+        let mut late = vec![0.0001f32; SAMPLE_RATE];
+        late.extend(vec![0.004f32; SAMPLE_RATE]);
+        assert_eq!(voiced(&late).iter().position(|&v| v), Some(10), "the voice starts after 1 s");
+    }
+
+    #[test]
     fn seams_between_pieces_read_as_one_sentence() {
         let common: HashSet<String> = ["while", "and", "for", "i", "the"].into_iter().map(String::from).collect();
         let join = |pieces: &[&str]| {
@@ -289,10 +398,10 @@ mod tests {
 
     #[test]
     fn pieces_end_in_the_pause_between_words() {
-        let mut pcm = vec![8_000i16; 20 * SAMPLE_RATE];
-        let gap = 11 * SAMPLE_RATE;
+        let mut pcm = vec![8_000i16; 14 * SAMPLE_RATE];
+        let gap = 7 * SAMPLE_RATE;
         pcm[gap..gap + SAMPLE_RATE / 4].fill(0);
-        assert_eq!(next_cut(&pcm[..13 * SAMPLE_RATE], 0), None, "waits for a full piece");
+        assert_eq!(next_cut(&pcm[..8 * SAMPLE_RATE], 0), None, "waits for a full piece");
         let cut = next_cut(&pcm, 0).unwrap();
         assert!((gap..gap + SAMPLE_RATE / 4).contains(&cut), "cut {cut} outside the pause");
         assert_eq!(next_cut(&pcm, cut), None);
@@ -330,25 +439,25 @@ mod tests {
         let t = Instant::now();
         while let Some(cut) = next_cut(&pcm, from) {
             let p = Instant::now();
-            text.push_str(&decode(&r, &f(&pcm[from..cut])));
+            text.push_str(&decode(&r, &f(&pcm[from..cut])).0);
             text.push(' ');
             slowest = slowest.max(p.elapsed().as_millis());
             from = cut;
         }
         let tail = Instant::now();
-        text.push_str(&decode(&r, &f(&pcm[from..])));
+        text.push_str(&decode(&r, &f(&pcm[from..])).0);
         println!(
             "{:.0}s audio, {reps} reps: pieces {} ms total, slowest piece {slowest} ms, tail after release {} ms",
             pcm.len() as f64 / 16_000.0,
             t.elapsed().as_millis(),
             tail.elapsed().as_millis()
         );
-        let key = decode(&r, &f(&clip)).to_lowercase();
+        let key = decode(&r, &f(&clip)).0.to_lowercase();
         let word = key.split_whitespace().max_by_key(|w| w.len()).unwrap().trim_matches(|c: char| !c.is_alphanumeric()).to_string();
         let found = text.to_lowercase().matches(&word).count();
         println!("key word {word:?} found {found}/{reps}");
         let t = Instant::now();
-        let whole = decode(&r, &f(&pcm));
+        let whole = decode(&r, &f(&pcm)).0;
         println!("whole 5-min decode {} ms, {} chars (pieces {} chars)", t.elapsed().as_millis(), whole.len(), text.len());
         assert!(found >= reps - 1, "words lost at piece seams: {found}/{reps}");
     }
@@ -387,7 +496,7 @@ mod tests {
             join_piece(&mut text, &piece(from, pcm.len()), &common);
             let tail_ms = t.elapsed().as_millis();
             let t = Instant::now();
-            let whole = decode(&r, &f(&raw));
+            let whole = decode(&r, &f(&raw)).0;
             println!(
                 "{path}: {:.1}s, {cuts} cuts, tail {:.1}s decoded in {tail_ms} ms (whole take {} ms)\n  pieces: {text}\n  whole:  {whole}\n  pasted: {}",
                 pcm.len() as f64 / 16_000.0,
@@ -414,7 +523,7 @@ mod tests {
         let r = create_from(&models, &engine).expect("load");
         let load_ms = t.elapsed().as_millis();
         let t = Instant::now();
-        let text = decode(&r, &pcm);
+        let text = decode(&r, &pcm).0;
         println!("load {load_ms} ms, {:.1}s audio decoded in {} ms: {text}", pcm.len() as f64 / 16_000.0, t.elapsed().as_millis());
         let lower = text.to_lowercase();
         assert!(lower.contains("wednesday") && lower.contains("mobile app"), "{text}");

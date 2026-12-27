@@ -25,7 +25,7 @@ const AUTO_RETRIES: usize = 3;
 const AUTO_RETRY_DELAY: Duration = Duration::from_secs(5);
 const RETRY_BACKOFF: Duration = Duration::from_millis(1500);
 
-fn rms(window: &[i16]) -> f64 {
+pub(super) fn rms(window: &[i16]) -> f64 {
     if window.is_empty() {
         return 0.0;
     }

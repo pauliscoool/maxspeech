@@ -31,11 +31,7 @@
   --ms-card-hover-shadow: 0 6px 28px rgba(45, 212, 191, 0.1);
   --ms-toggle-off: #2a2a2a;
   --ms-btn-primary-fg: #000000;
-  --ms-nav-active-bg: linear-gradient(
-    90deg,
-    rgba(45, 212, 191, 0.16),
-    rgba(249, 115, 22, 0.07)
-  );
+  --ms-nav-active-bg: rgba(45, 212, 191, 0.14);
   --ms-scrollbar-track: transparent;
   --ms-scrollbar-thumb: rgba(255, 255, 255, 0.12);
   --ms-scrollbar-thumb-hover: rgba(255, 255, 255, 0.2);
@@ -82,11 +78,7 @@
   --ms-card-hover-shadow: 0 6px 26px rgba(45, 212, 191, 0.12);
   --ms-toggle-off: #3a3a3c;
   --ms-btn-primary-fg: #000000;
-  --ms-nav-active-bg: linear-gradient(
-    90deg,
-    rgba(45, 212, 191, 0.2),
-    rgba(251, 146, 60, 0.1)
-  );
+  --ms-nav-active-bg: rgba(45, 212, 191, 0.16);
   --ms-scrollbar-track: transparent;
   --ms-scrollbar-thumb: rgba(255, 255, 255, 0.14);
   --ms-scrollbar-thumb-hover: rgba(255, 255, 255, 0.24);
@@ -121,11 +113,7 @@
   --ms-card-hover-shadow: 0 6px 22px rgba(13, 148, 136, 0.1);
   --ms-toggle-off: #d1d5db;
   --ms-btn-primary-fg: #ffffff;
-  --ms-nav-active-bg: linear-gradient(
-    90deg,
-    rgba(13, 148, 136, 0.14),
-    rgba(234, 88, 12, 0.08)
-  );
+  --ms-nav-active-bg: rgba(13, 148, 136, 0.12);
   --ms-scrollbar-track: transparent;
   --ms-scrollbar-thumb: rgba(15, 23, 42, 0.18);
   --ms-scrollbar-thumb-hover: rgba(15, 23, 42, 0.28);
@@ -583,7 +571,7 @@ html[data-window="shell"] aside > div:first-child {
 
 
 .btn-primary {
-  background: linear-gradient(135deg, var(--ms-turquoise), var(--ms-turquoise-dim));
+  background: var(--ms-turquoise);
   color: var(--ms-btn-primary-fg);
   border: none;
   border-radius: 999px;
@@ -603,7 +591,7 @@ html[data-window="shell"] aside > div:first-child {
 }
 
 .btn-orange {
-  background: linear-gradient(135deg, var(--ms-orange), #ea580c);
+  background: var(--ms-orange);
   color: #fff;
   border: none;
   border-radius: 999px;
@@ -1308,7 +1296,7 @@ aside button:focus {
 }
 
 .toggle-on {
-  background: linear-gradient(135deg, var(--ms-turquoise), var(--ms-turquoise-dim));
+  background: var(--ms-turquoise);
   box-shadow: none;
 }
 
@@ -2435,11 +2423,7 @@ html[data-window="shell"] .flex.h-screen {
 }
 
 [data-theme="dark"] .app-toast {
-  background: linear-gradient(
-    155deg,
-    rgba(24, 24, 24, 0.82) 0%,
-    rgba(0, 0, 0, 0.92) 100%
-  );
+  background: rgba(14, 14, 14, 0.9);
   border-color: rgba(255, 255, 255, 0.1);
   box-shadow:
     0 12px 40px rgba(0, 0, 0, 0.5),
@@ -2447,11 +2431,7 @@ html[data-window="shell"] .flex.h-screen {
 }
 
 [data-theme="gray"] .app-toast {
-  background: linear-gradient(
-    155deg,
-    rgba(58, 58, 62, 0.78) 0%,
-    rgba(28, 28, 30, 0.92) 100%
-  );
+  background: rgba(44, 44, 47, 0.9);
   border-color: rgba(255, 255, 255, 0.12);
   box-shadow:
     0 12px 36px rgba(0, 0, 0, 0.38),
@@ -2459,11 +2439,7 @@ html[data-window="shell"] .flex.h-screen {
 }
 
 [data-theme="light"] .app-toast {
-  background: linear-gradient(
-    155deg,
-    rgba(255, 255, 255, 0.9) 0%,
-    rgba(244, 245, 247, 0.88) 100%
-  );
+  background: rgba(250, 250, 251, 0.9);
   border-color: rgba(15, 23, 42, 0.1);
   box-shadow:
     0 12px 32px rgba(15, 23, 42, 0.12),
@@ -2915,7 +2891,7 @@ html[data-window="enhancer"] #root {
 }
 
 .enh-btn-replace {
-  background: linear-gradient(135deg, var(--ms-turquoise), var(--ms-turquoise-dim));
+  background: var(--ms-turquoise);
   color: var(--ms-btn-primary-fg);
   border-color: var(--enh-hi);
   box-shadow:
@@ -3180,7 +3156,7 @@ html[data-window="autocorrect-chip"] #root {
   flex: 1;
   height: 100%;
 }
-/* A turquoise-to-orange light sweeps the bar whenever the window gains focus. */
+/* A turquoise light sweeps the bar whenever the window gains focus. */
 .titlebar::after {
   content: "";
   position: absolute;
@@ -3188,13 +3164,7 @@ html[data-window="autocorrect-chip"] #root {
   right: 0;
   bottom: 0;
   height: 1px;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    var(--ms-turquoise) 35%,
-    var(--ms-orange) 65%,
-    transparent 100%
-  );
+  background: var(--ms-turquoise);
   opacity: 0;
   transform: translateX(-100%);
   pointer-events: none;

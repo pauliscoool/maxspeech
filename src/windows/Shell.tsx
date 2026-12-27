@@ -2,18 +2,33 @@ import { lazy, startTransition, Suspense, useCallback, useEffect, useLayoutEffec
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-const HomePage = lazy(() => import("./pages/HomePage"));
-const InsightsPage = lazy(() => import("./pages/InsightsPage"));
-const DictionaryPage = lazy(() => import("./pages/DictionaryPage"));
-const AutocorrectPage = lazy(() => import("./pages/AutocorrectPage"));
-const SnippetsPage = lazy(() => import("./pages/SnippetsPage"));
-const StylePage = lazy(() => import("./pages/StylePage"));
-const TransformsPage = lazy(() => import("./pages/TransformsPage"));
-const ScratchpadPage = lazy(() => import("./pages/ScratchpadPage"));
-const TranscriberPage = lazy(() => import("./pages/TranscriberPage"));
-const SettingsPage = lazy(() => import("./pages/SettingsPage"));
-const ProfilePage = lazy(() => import("./pages/ProfilePage"));
-const UsagePage = lazy(() => import("./pages/UsagePage"));
+import HomePage from "./pages/HomePage";
+
+/** Loaded on the first visit, or once the window is idle, so no visit waits for its code. */
+const LATER = {
+  insights: () => import("./pages/InsightsPage"),
+  dictionary: () => import("./pages/DictionaryPage"),
+  autocorrect: () => import("./pages/AutocorrectPage"),
+  snippets: () => import("./pages/SnippetsPage"),
+  style: () => import("./pages/StylePage"),
+  transforms: () => import("./pages/TransformsPage"),
+  scratchpad: () => import("./pages/ScratchpadPage"),
+  transcriber: () => import("./pages/TranscriberPage"),
+  settings: () => import("./pages/SettingsPage"),
+  profile: () => import("./pages/ProfilePage"),
+  usage: () => import("./pages/UsagePage"),
+};
+const InsightsPage = lazy(LATER.insights);
+const DictionaryPage = lazy(LATER.dictionary);
+const AutocorrectPage = lazy(LATER.autocorrect);
+const SnippetsPage = lazy(LATER.snippets);
+const StylePage = lazy(LATER.style);
+const TransformsPage = lazy(LATER.transforms);
+const ScratchpadPage = lazy(LATER.scratchpad);
+const TranscriberPage = lazy(LATER.transcriber);
+const SettingsPage = lazy(LATER.settings);
+const ProfilePage = lazy(LATER.profile);
+const UsagePage = lazy(LATER.usage);
 import PlanModal from "../components/PlanModal";
 import BrandMark from "../components/BrandMark";
 import ThemeWipe from "../components/ThemeWipe";
@@ -37,6 +52,7 @@ import { isOwnerAccount } from "../lib/planAccess";
 import type { AuthUser } from "../lib/auth";
 import { syncAllLocalHistoryIfMax } from "../lib/cloudSync";
 import { t, type TextKey } from "../lib/i18n";
+import { windowReady } from "../lib/windowReady";
 import { formatHotkey as formatHotkeyOs, isMac } from "../lib/platform";
 import {
   PROFILE_CHANGED_EVENT,
@@ -157,6 +173,11 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
     );
   }, [navSel]);
 
+  useEffect(() => {
+    const idle = window.setTimeout(() => Object.values(LATER).forEach((load) => void load()), 1_500);
+    return () => window.clearTimeout(idle);
+  }, []);
+
   function goToPage(next: PageId) {
     if (next !== "home") setSelectDeleteMode(false);
     closeAccountMenu();
@@ -222,7 +243,10 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
     let unlisten: (() => void) | undefined;
     void getCurrentWindow()
       .onFocusChanged(({ payload: focused }) => {
-        if (focused) refresh();
+        if (focused) {
+          windowReady();
+          refresh();
+        }
       })
       .then((fn) => {
         unlisten = fn;

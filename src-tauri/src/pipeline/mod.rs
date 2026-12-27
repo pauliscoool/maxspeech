@@ -2,6 +2,7 @@ pub mod agent_llm;
 pub mod commands;
 pub mod faithful;
 pub mod lists;
+pub mod names;
 pub mod numbers;
 pub mod openai_llm;
 pub mod recovery;
@@ -12,6 +13,7 @@ use crate::audio::AudioCapture;
 use crate::context;
 use crate::inject::{self, LastInsertion};
 use crate::recording::{self, MAX_REMAKE_RECORDINGS, WAV_SAMPLE_RATE};
+use crate::go_first::GoFirst;
 use crate::store::Store;
 use crate::stt::deepgram::{self, DeepgramConfig, TranscriptChunk};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -29,6 +31,10 @@ const AI_MIN_WORDS: usize = 3;
 const TRAIL_MIN_MS: u64 = 120;
 /// Silence after release that means the speaker is finished.
 const TRAIL_QUIET_MS: u64 = 130;
+/// Quiet for this long at the key press: most likely done, so the end is decoded right away.
+const RELEASE_QUIET_MS: u64 = 60;
+/// Longest wait for the last chunks after the mic went off.
+const MIC_DRAIN: Duration = Duration::from_millis(100);
 
 pub struct PipelineState {
     pub active: Mutex<bool>,
@@ -236,6 +242,33 @@ pub(crate) fn is_signed_in(store: &Store) -> bool {
         .unwrap_or(false)
 }
 
+const MIC_CHECK: Duration = Duration::from_secs(30);
+
+/// Keep the chosen mic opened but off, so the first words after a key press are heard: also after
+/// a headset is plugged in or the PC slept.
+pub fn keep_mic_ready(app: &tauri::AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let mut checked = Instant::now();
+        loop {
+            // A PC that slept can drop the mic without telling anyone.
+            let slept = checked.elapsed() > MIC_CHECK * 2;
+            checked = Instant::now();
+            let store = app.state::<Store>();
+            if is_signed_in(&store) {
+                if let Ok(mut capture) = app.state::<PipelineState>().audio_capture.try_lock() {
+                    capture.prepare(mic_preference(&store).as_deref(), slept);
+                }
+            }
+            std::thread::sleep(MIC_CHECK);
+        }
+    });
+}
+
+fn mic_preference(store: &Store) -> Option<String> {
+    store.get_setting("mic_device").ok().flatten().filter(|s| !s.trim().is_empty())
+}
+
 /// Open WASAPI on a worker so overlay WebView2 / UI-thread work cannot delay the mic.
 fn spawn_mic_start(
     app: &tauri::AppHandle,
@@ -332,6 +365,7 @@ pub fn start_dictation(app: &tauri::AppHandle) {
         }
         *active = true;
     }
+    *state.started_at.lock().unwrap() = Some(Instant::now());
 
     // Auth / plan are cheap SQLite reads. Do them before opening the mic, but
     // do NOT paint the overlay yet — a lively pill while WASAPI/WS are down is
@@ -397,7 +431,6 @@ pub fn start_dictation(app: &tauri::AppHandle) {
         *epoch = epoch.wrapping_add(1);
         *epoch
     };
-    *state.started_at.lock().unwrap() = Some(Instant::now());
     *state.released_at.lock().unwrap() = None;
     // Snapshot focus now — enhance/history must not use a later app switch.
     *state.session_fg.lock().unwrap() = context::get_foreground_app();
@@ -420,6 +453,20 @@ pub fn start_dictation(app: &tauri::AppHandle) {
         .into_iter()
         .map(|w| w.word)
         .collect();
+    // Read on the side: the take never waits for another app to answer.
+    let on_screen: Arc<Mutex<Vec<String>>> = Arc::default();
+    #[cfg(windows)]
+    if app.state::<Store>().get_setting("names_on_screen").ok().flatten().as_deref() == Some("true") {
+        let (fg, seen) = (state.session_fg.lock().unwrap().clone(), on_screen.clone());
+        let window = *state.session_hwnd.lock().unwrap();
+        std::thread::spawn(move || {
+            let Some(fg) = fg else { return };
+            let started = Instant::now();
+            let names = crate::field::names_near_cursor(window, &fg.title);
+            log::info!("Names near the cursor: {} in {} ms", names.len(), started.elapsed().as_millis());
+            *seen.lock().unwrap() = names;
+        });
+    }
     let (multilingual, languages) = app
         .try_state::<Store>()
         .map(|store| {
@@ -556,47 +603,20 @@ pub fn start_dictation(app: &tauri::AppHandle) {
     let stt_error_writer = stt_error.clone();
     let stream_complete_writer = stream_complete.clone();
     if local_first {
-        // No cloud stream: pieces are decoded on-device while the user talks, so release
-        // only waits for the last few seconds. Any failure re-decodes the whole take after.
+        // No cloud stream. Any failure re-decodes the whole take after.
         let pcm_src = session_pcm.clone();
         let raw_src = raw_pcm.clone();
         let complete = stream_complete.clone();
+        let app_loop = app.clone();
         let mut audio_rx = audio_rx;
         let mut stop_rx = stop_rx;
         tauri::async_runtime::spawn(async move {
-            let mut done = 0usize;
-            let mut failed = false;
-            // Pieces are joined here and sent once: a seam fix needs the piece before it.
-            let mut text = String::new();
-            let common = vocab::common_words();
-            loop {
-                tokio::select! {
-                    chunk = audio_rx.recv() => if chunk.is_none() { break },
-                    _ = stop_rx.recv() => break,
-                }
-                if failed {
-                    continue;
-                }
-                let piece = pcm_src.lock().ok().and_then(|buf| {
-                    crate::local_stt::next_cut(&buf, done).map(|cut| (cut, buf[done..cut].to_vec()))
-                });
-                if let Some((cut, piece)) = piece {
-                    let raw = raw_src.lock().map(|b| b[done..cut].to_vec()).unwrap_or_default();
-                    match decode_local_piece(&piece, raw).await {
-                        Some(t) => crate::local_stt::join_piece(&mut text, &t, &common),
-                        None => failed = true,
-                    }
-                    done = cut;
-                }
-            }
-            // Let the mic's last queued chunks land in the recording before it is read.
-            tokio::time::sleep(Duration::from_millis(60)).await;
-            let tail = pcm_src.lock().map(|b| b.get(done..).unwrap_or_default().to_vec()).unwrap_or_default();
-            let raw_tail = raw_src.lock().map(|b| b.get(done..).unwrap_or_default().to_vec()).unwrap_or_default();
-            let tail_text = if failed { None } else { decode_local_piece(&tail, raw_tail).await };
-            match tail_text {
-                Some(t) => crate::local_stt::join_piece(&mut text, &t, &common),
-                None => complete.store(false, std::sync::atomic::Ordering::SeqCst),
+            let done_talking = || {
+                !*app_loop.state::<PipelineState>().active.lock().unwrap() && crate::audio::silent_for(RELEASE_QUIET_MS)
+            };
+            let (text, whole) = decode_while_talking(&pcm_src, &raw_src, &mut audio_rx, &mut stop_rx, done_talking).await;
+            if !whole {
+                complete.store(false, std::sync::atomic::Ordering::SeqCst);
             }
             let _ = transcript_tx.send(TranscriptChunk { text, is_final: true });
             drop(transcript_tx);
@@ -624,8 +644,7 @@ pub fn start_dictation(app: &tauri::AppHandle) {
 
     let mic_pref = app
         .try_state::<Store>()
-        .and_then(|store| store.get_setting("mic_device").ok().flatten())
-        .filter(|s| !s.trim().is_empty());
+        .and_then(|store| mic_preference(&store));
     spawn_mic_start(app, session_id, tee_tx, raw_pcm.clone(), mic_pref);
 
     // Cue after mic is spawned so a Bluetooth profile switch cannot precede WASAPI.
@@ -691,10 +710,12 @@ pub fn start_dictation(app: &tauri::AppHandle) {
         stop_dictation(&app_timeout);
     });
 
+    let go_first = GoFirst::new();
     // This session's own buffer: the shared slot may already belong to a newer session.
     let session_pcm_task = session_pcm.clone();
     let app_handle = app.clone();
     tauri::async_runtime::spawn(async move {
+        let go_first = go_first;
         let mut cleanup_system = cleanup_prompt;
         let mut final_text = String::new();
         let mut last_interim = String::new();
@@ -1021,7 +1042,15 @@ pub fn start_dictation(app: &tauri::AppHandle) {
             }
         } else {
             let store = app_handle.state::<Store>();
-            let expanded = faithful::fix_slang(&vocab::expand_macros(&text, &store));
+            let on_screen = on_screen.lock().unwrap().clone();
+            let english = language_for_pipeline.starts_with("en");
+            let expanded = faithful::fix_slang(&vocab::expand_macros(&text, &store, english, &on_screen));
+            // The AI cleanup runs in the cloud: names read from the screen stay out of it.
+            let for_cloud = if on_screen.is_empty() {
+                expanded.clone()
+            } else {
+                faithful::fix_slang(&vocab::expand_macros(&text, &store, english, &[]))
+            };
 
             // Multilingual / non-Latin: skip English-only local heuristics that
             // can chop or mangle code-switched transcripts (e.g. Russian→English).
@@ -1108,6 +1137,7 @@ pub fn start_dictation(app: &tauri::AppHandle) {
             };
 
             // User-facing path is done: park the pill before enhance / history.
+            drop(go_first);
             hide_overlay_if_current(&app_handle, paste_token);
             emit_state_if_current(&app_handle, paste_token, "idle");
 
@@ -1120,7 +1150,7 @@ pub fn start_dictation(app: &tauri::AppHandle) {
             if pasted_ok {
                 if let Some(system) = cleanup_system.take().filter(|_| words >= AI_MIN_WORDS) {
                     let started = Instant::now();
-                    let input = format!("<t>{}</t>", lists::format_lists(expanded.trim()));
+                    let input = format!("<t>{}</t>", lists::format_lists(for_cloud.trim()));
                     match openai_llm::polish(
                         &system,
                         &input,
@@ -1129,9 +1159,12 @@ pub fn start_dictation(app: &tauri::AppHandle) {
                     .await
                     {
                         Ok(reply) => {
-                            let reply = tone::scrub_profanity(
+                            let mut reply = tone::scrub_profanity(
                                 &reply.replace("<t>", "").replace("</t>", "").trim(),
                             );
+                            if english && !on_screen.is_empty() {
+                                reply = vocab::spell_names(&reply, &store, &on_screen);
+                            }
                             if tone::looks_like_edit(&expanded, &reply)
                                 && lists::keeps_numbering(&corrected, &reply)
                             {
@@ -1169,6 +1202,7 @@ pub fn start_dictation(app: &tauri::AppHandle) {
                 app_handle.clone(),
                 paste_token,
                 history_text,
+                pasted_ok.then_some(quick),
                 app_name,
                 session_pcm_task.clone(),
                 recover_full,
@@ -1201,6 +1235,7 @@ fn spawn_persist_history(
     app: tauri::AppHandle,
     paste_token: u64,
     history_text: String,
+    pasted: Option<String>,
     app_name: String,
     session_pcm: Arc<Mutex<Vec<i16>>>,
     recover_full: bool,
@@ -1231,6 +1266,18 @@ fn spawn_persist_history(
                 }
             }
         }
+        #[cfg(windows)]
+        if let Some(pasted) = pasted.filter(|_| crate::corrections::enabled(&store)) {
+            let wav = recording::wav_path_for_history_id(hid).to_string_lossy().into_owned();
+            let (here, kept) = (app.clone(), app.clone());
+            let wanted = move || {
+                let store = kept.state::<Store>();
+                crate::corrections::enabled(&store) && matches!(store.get_history_by_id(hid), Ok(Some(_)))
+            };
+            crate::corrections::watch_field(hid, pasted, app_name.clone(), Some(wav), move || epoch_current(&here, paste_token), wanted);
+        }
+        #[cfg(not(windows))]
+        let _ = pasted;
         let _ = app.emit(
             "history-added",
             serde_json::json!({
@@ -1440,15 +1487,90 @@ fn invalidate_session(state: &PipelineState) {
     *gen = gen.wrapping_add(1);
 }
 
-/// Fold one Deepgram Result into the session transcript.
-///
-/// Nova-3 emits multiple `is_final` segments during a long hold (and a new
-/// utterance after each `speech_final` pause). Each final is a *delta* for that
-/// audio window — append them. Interims replace the in-progress window.
-///
-/// When Deepgram finalizes a *prefix* of the current interim (common ~3s
-/// windows), keep the leftover tail so a dropped follow-up message cannot
-/// wipe the rest of the utterance.
+/// The on-device take, decoded while the user is still talking, so its end only waits for words
+/// nothing has decoded yet. Finished pieces are kept. The unfinished rest is decoded ahead at
+/// every pause and at the key press, and that counts if no word came after it.
+/// False: a piece failed, the text is not the whole take.
+async fn decode_while_talking(
+    pcm: &Mutex<Vec<i16>>,
+    raw: &Mutex<Vec<i16>>,
+    audio_rx: &mut mpsc::UnboundedReceiver<Vec<i16>>,
+    stop_rx: &mut mpsc::Receiver<()>,
+    done_talking: impl Fn() -> bool,
+) -> (String, bool) {
+    use crate::local_stt::{ends_in_pause, has_word, join_piece, next_cut, skip_silence};
+    let stretch = |from: usize, to: Option<usize>| {
+        let of = |b: &Mutex<Vec<i16>>| {
+            b.lock().map(|b| b[from.min(b.len())..to.unwrap_or(b.len()).min(b.len())].to_vec()).unwrap_or_default()
+        };
+        (of(pcm), of(raw))
+    };
+    let common = vocab::common_words();
+    let (mut text, mut done, mut failed) = (String::new(), 0usize, false);
+    // Where the decode-ahead of `done..` ended, and its text.
+    let mut ahead: Option<(usize, tauri::async_runtime::JoinHandle<Option<String>>)> = None;
+    let mut looked_at_release = false;
+    loop {
+        tokio::select! {
+            chunk = audio_rx.recv() => if chunk.is_none() { break },
+            _ = stop_rx.recv() => {
+                // The mic is off; its last chunks are still on their way here.
+                while let Ok(Some(_)) = tokio::time::timeout(MIC_DRAIN, audio_rx.recv()).await {}
+                break;
+            }
+        }
+        if failed {
+            continue;
+        }
+        let at_release = !looked_at_release && done_talking();
+        looked_at_release |= at_release;
+        let (cut, look) = {
+            let Ok(buf) = pcm.lock() else { continue };
+            if ahead.is_none() {
+                done = skip_silence(&buf, done);
+            }
+            let since = ahead.as_ref().map_or(done, |a| a.0);
+            let look = (at_release || ends_in_pause(&buf)) && has_word(&buf[since..]);
+            (next_cut(&buf, done), look.then_some(buf.len()))
+        };
+        if let Some(cut) = cut {
+            let piece = match ahead.take() {
+                // Decoded up to a point in the same pause: the same words.
+                Some((to, job)) if !has_word(&stretch(to.min(cut), Some(to.max(cut))).0) => job.await.ok().flatten(),
+                _ => {
+                    let (leveled, raw) = stretch(done, Some(cut));
+                    decode_local_piece(&leveled, raw).await
+                }
+            };
+            match piece {
+                Some(t) => join_piece(&mut text, &t, &common),
+                None => failed = true,
+            }
+            done = cut;
+        } else if let Some(to) = look.filter(|_| ahead.as_ref().is_none_or(|a| a.1.inner().is_finished())) {
+            let (leveled, raw) = stretch(done, Some(to));
+            ahead = Some((to, tauri::async_runtime::spawn(async move { decode_local_piece(&leveled, raw).await })));
+        }
+    }
+    if failed {
+        return (text, false);
+    }
+    let more = ahead.as_ref().is_none_or(|a| has_word(&stretch(a.0, None).0));
+    let last = match ahead {
+        Some((_, job)) if !more => job.await.ok().flatten(),
+        _ => {
+            let (leveled, raw) = stretch(done, None);
+            decode_local_piece(&leveled, raw).await
+        }
+    };
+    log::info!("Finish timing: the end was {}", if more { "decoded after the key" } else { "decoded ahead" });
+    match last {
+        Some(t) => join_piece(&mut text, &t, &common),
+        None => return (text, false),
+    }
+    (text, true)
+}
+
 /// Decode one piece on-device; None if the model failed. `leveled` tells whether anyone spoke,
 /// `raw` is the same stretch as the mic heard it.
 async fn decode_local_piece(leveled: &[i16], raw: Vec<i16>) -> Option<String> {
@@ -1466,6 +1588,15 @@ async fn decode_local_piece(leveled: &[i16], raw: Vec<i16>) -> Option<String> {
     }
 }
 
+/// Fold one Deepgram Result into the session transcript.
+///
+/// Nova-3 emits multiple `is_final` segments during a long hold (and a new
+/// utterance after each `speech_final` pause). Each final is a *delta* for that
+/// audio window — append them. Interims replace the in-progress window.
+///
+/// When Deepgram finalizes a *prefix* of the current interim (common ~3s
+/// windows), keep the leftover tail so a dropped follow-up message cannot
+/// wipe the rest of the utterance.
 fn apply_transcript_chunk(
     final_text: &mut String,
     last_interim: &mut String,
@@ -1781,7 +1912,7 @@ mod local_step_bench {
             "there are people in the rooms and it failed after seconds so look at the side of the desktop",
         ] {
             println!("STEP EXPAND in : {sample}");
-            println!("STEP EXPAND out: {}", vocab::expand_macros(sample, &store));
+            println!("STEP EXPAND out: {}", vocab::expand_macros(sample, &store, true, &[]));
         }
         // The SQL-filtered lookup must pick exactly what the old load-everything loop picked.
         let reference = |app: &context::ForegroundApp| -> Option<String> {
@@ -1817,7 +1948,7 @@ mod local_step_bench {
         }
         println!("STEP tone lookup matches reference for all sample apps");
         time("expand_macros", &|| {
-            let _ = vocab::expand_macros(text, &store);
+            let _ = vocab::expand_macros(text, &store, true, &[]);
         });
         time("get_tone_for_app", &|| {
             let _ = tone::get_tone_for_app(&app, &store);
@@ -1830,5 +1961,56 @@ mod local_step_bench {
                 let _ = store.get_setting(k);
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod on_device_replay {
+    use super::*;
+
+    const TRAIL: usize = 130 * 16;
+
+    /// Recordings played back in real time through the on-device loop with the installed model:
+    /// how long after the key press the text is there, and what it says.
+    /// MAXSPEECH_TEST_WAVS = `;`-separated 16 kHz takes; MAXSPEECH_TEST_OUT = file for the texts.
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore]
+    async fn real_takes_in_real_time() {
+        let mut out = String::new();
+        crate::local_stt::transcribe(vec![0; 16_000]).await.expect("model");
+        for path in std::env::var("MAXSPEECH_TEST_WAVS").unwrap().split(';') {
+            let wav = recording::read_wav_i16(std::path::Path::new(path)).unwrap();
+            let _first = GoFirst::new();
+            let (pcm, raw) = (Arc::new(Mutex::new(Vec::new())), Arc::new(Mutex::new(Vec::new())));
+            let (audio_tx, mut audio_rx) = mpsc::unbounded_channel();
+            let (stop_tx, mut stop_rx) = mpsc::channel(1);
+            let press = wav.len().saturating_sub(TRAIL);
+            let (p, r, w) = (pcm.clone(), raw.clone(), wav.clone());
+            let start = Instant::now();
+            let mic = std::thread::spawn(move || {
+                for (i, chunk) in w.chunks(800).enumerate() {
+                    let due = Duration::from_millis(50 * (i as u64 + 1));
+                    std::thread::sleep(due.saturating_sub(start.elapsed()));
+                    r.lock().unwrap().extend_from_slice(chunk);
+                    p.lock().unwrap().extend_from_slice(chunk);
+                    let _ = audio_tx.send(chunk.to_vec());
+                }
+                let _ = stop_tx.try_send(());
+            });
+            let done_talking = || {
+                let b = pcm.lock().unwrap();
+                let b: &Vec<i16> = &b;
+                b.len() >= press && b.len() > 960 && recovery::rms(&b[b.len() - 960..]) < 350.0
+            };
+            let (text, _) = decode_while_talking(&pcm, &raw, &mut audio_rx, &mut stop_rx, done_talking).await;
+            let waited = start.elapsed().as_millis() as i64 - press as i64 / 16;
+            mic.join().unwrap();
+            let name = path.rsplit(['/', '\\']).next().unwrap();
+            println!("{name} {:5.1}s text {waited} ms after the key", wav.len() as f64 / 16_000.0);
+            out.push_str(&format!("{name}\tnew\t{waited}\t{text}\n"));
+        }
+        if let Ok(file) = std::env::var("MAXSPEECH_TEST_OUT") {
+            std::fs::write(file, out).unwrap();
+        }
     }
 }

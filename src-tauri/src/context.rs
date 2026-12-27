@@ -24,8 +24,6 @@ pub fn get_foreground_app() -> Option<ForegroundApp> {
     use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
     use windows::Win32::UI::WindowsAndMessaging::GetWindowTextW;
     use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
-    use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_INFORMATION, PROCESS_VM_READ};
-    use windows::Win32::System::ProcessStatus::GetModuleFileNameExW;
 
     unsafe {
         let hwnd = GetForegroundWindow();
@@ -39,24 +37,25 @@ pub fn get_foreground_app() -> Option<ForegroundApp> {
 
         let mut pid = 0u32;
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
-        let exe = if pid != 0 {
-            if let Ok(process) = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, false, pid) {
-                let mut exe_buf = [0u16; 512];
-                let len = GetModuleFileNameExW(Some(process), None, &mut exe_buf);
-                let full_path = String::from_utf16_lossy(&exe_buf[..len as usize]);
-                full_path
-                    .rsplit('\\')
-                    .next()
-                    .unwrap_or(&full_path)
-                    .to_lowercase()
-            } else {
-                String::new()
-            }
-        } else {
-            String::new()
-        };
+        Some(ForegroundApp { exe: exe_of(pid), title })
+    }
+}
 
-        Some(ForegroundApp { exe, title })
+/// File name of a running program in small letters, empty when Windows won't tell.
+#[cfg(windows)]
+pub fn exe_of(pid: u32) -> String {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::ProcessStatus::GetModuleFileNameExW;
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_INFORMATION, PROCESS_VM_READ};
+    unsafe {
+        let Ok(process) = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, false, pid) else {
+            return String::new();
+        };
+        let mut path = [0u16; 512];
+        let len = GetModuleFileNameExW(Some(process), None, &mut path);
+        let _ = CloseHandle(process);
+        let path = String::from_utf16_lossy(&path[..len as usize]);
+        path.rsplit('\\').next().unwrap_or(&path).to_lowercase()
     }
 }
 

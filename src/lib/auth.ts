@@ -29,7 +29,7 @@ function usernameFromEmail(email: string): string {
   return part && part.length > 0 ? part : "user";
 }
 
-function readLocalUser(): AuthUser | null {
+export function savedLocalUser(): AuthUser | null {
   try {
     const raw = localStorage.getItem(LOCAL_SESSION_KEY);
     if (!raw) return null;
@@ -95,7 +95,7 @@ export async function signInLocal(): Promise<AuthUser> {
 
 export async function getSessionUser(): Promise<AuthUser | null> {
   // Local / SQLite session first — never block the window on a network refresh.
-  const local = readLocalUser();
+  const local = savedLocalUser();
   if (local) {
     void unlockDictation(local.email);
     return local;
@@ -322,7 +322,7 @@ export function onAuthChange(cb: (user: AuthUser | null) => void): () => void {
   const { data } = supabase.auth.onAuthStateChange((_event, session) => {
     void (async () => {
       if (!session?.user) {
-        const local = readLocalUser();
+        const local = savedLocalUser();
         if (local) {
           await unlockDictation(local.email);
           cb(local);
@@ -353,7 +353,7 @@ export function onAuthChange(cb: (user: AuthUser | null) => void): () => void {
           planTier: profile.plan_tier,
         });
       } catch {
-        const local = readLocalUser();
+        const local = savedLocalUser();
         if (local) {
           await unlockDictation(local.email);
           cb(local);
