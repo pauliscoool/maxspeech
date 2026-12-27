@@ -97,7 +97,7 @@ export default function HotkeyPage({ s, hotkey, setHotkey, onChanged }: {
       <Section>
         <Row
           title={t("hotkey_shortcut")}
-          desc={<span dir="ltr">{formatHotkey(hotkey)}</span>}
+          desc={<span className="text-[var(--ms-turquoise)] font-medium" dir="ltr">{formatHotkey(hotkey)}</span>}
         >
           <button
             type="button"
@@ -105,8 +105,8 @@ export default function HotkeyPage({ s, hotkey, setHotkey, onChanged }: {
               setMsg({ text: "", error: false });
               setCapturing(true);
             }}
-            className={`px-3.5 py-1.5 text-xs rounded-full font-semibold shrink-0 ${
-              capturing ? "bg-[var(--ms-glass-raised)]" : "btn-primary"
+            className={`px-3.5 py-1.5 text-xs rounded-full font-semibold shrink-0 transition-all ${
+              capturing ? "bg-[var(--ms-orange)] text-black animate-pulse" : "btn-primary"
             }`}
           >
             {capturing ? t("hotkey_press") : t("change")}

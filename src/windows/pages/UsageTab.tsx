@@ -268,7 +268,7 @@ export default function UsageTab({
                       : ""}
                   </div>
                 </div>
-                <div dir="ltr" className="text-xl font-semibold tabular-nums">
+                <div dir="ltr" className="text-xl font-semibold tabular-nums" style={{ color: usageTone(pct, plan.can_dictate) }}>
                   {formatWeeklyUsage(plan)}
                 </div>
               </div>

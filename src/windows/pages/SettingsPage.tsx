@@ -63,7 +63,7 @@ const TITLES: Record<SubPage, TextKey> = {
 };
 
 /** Matches the .settings-pane transition in index.css. */
-const SLIDE_MS = 200;
+const SLIDE_MS = 380;
 
 export default function SettingsPage({ onChanged, onUpdateFound, onNavigate, onEnterSelectDelete }: {
   onChanged: () => void;
@@ -110,8 +110,8 @@ export default function SettingsPage({ onChanged, onUpdateFound, onNavigate, onE
 
   if (!s) return null;
 
-  const row = (id: SubPage, icon: typeof Mic, value?: string) => (
-    <MenuRow id={id} icon={icon} title={t(TITLES[id])} value={value} onClick={() => show(id)} />
+  const row = (id: SubPage, icon: typeof Mic, desc: string) => (
+    <MenuRow id={id} icon={icon} title={t(TITLES[id])} desc={desc} onClick={() => show(id)} />
   );
   const appLanguage = APP_LANGUAGES.find(([code]) => code === s.get("ui_language"))?.[1] ?? t("set_language_windows");
   const speech = parseSttLanguages(s.get("stt_languages"))
@@ -143,25 +143,38 @@ export default function SettingsPage({ onChanged, onUpdateFound, onNavigate, onE
   return (
     <div className={`settings-slide${open ? " is-open" : ""}`}>
       <div ref={menuRef} className="settings-pane settings-pane-menu" inert={open}>
-        <div className="page-shell space-y-4">
-          <h1 className="page-title">{t("tab_settings")}</h1>
+        <div className="page-shell space-y-5">
+          <header>
+            <h1 className="page-title">{t("tab_settings")}</h1>
+            <p className="page-subtitle">{t("set_sub")}</p>
+          </header>
           <Section>
-            <MenuRow id="account" icon={CircleUser} title={t("set_account")} onClick={() => onNavigate("profile")} />
-            {row("general", SlidersHorizontal)}
-            {row("appearance", Palette)}
+            <MenuRow
+              id="account"
+              icon={CircleUser}
+              title={t("set_account")}
+              desc={t("set_account_pc_sub")}
+              onClick={() => onNavigate("profile")}
+            />
+          </Section>
+          <Section>
             {row("language", Languages, appLanguage)}
+            {row("appearance", Palette, t("set_appearance_pc_sub"))}
+            {row("general", SlidersHorizontal, t("set_general_pc_sub"))}
           </Section>
           <Section>
-            {row("dictation", AudioLines)}
+            {row("dictation", AudioLines, t("set_dictation_sub"))}
             {row("speech", Globe, speech)}
-            {row("fast", Zap)}
-            {row("hotkey", Keyboard, formatHotkey(hotkey))}
-            {row("mic", Mic)}
-            {row("sound", Volume2)}
+            {row("fast", Zap, t("set_fast_sub"))}
           </Section>
           <Section>
-            {row("privacy", ShieldCheck)}
-            {row("about", Info)}
+            {row("hotkey", Keyboard, formatHotkey(hotkey))}
+            {row("mic", Mic, t("mic_device"))}
+            {row("sound", Volume2, t("set_sound_pc_sub"))}
+          </Section>
+          <Section>
+            {row("privacy", ShieldCheck, t("set_privacy_pc_sub"))}
+            {row("about", Info, "MaxSpeech")}
           </Section>
         </div>
       </div>

@@ -201,7 +201,7 @@ export function DictationPage({ s, plan }: { s: Settings; plan: PlanStatus | nul
       <CleanupSection s={s} />
       <Section title={t("dict_recording")}>
         <Row title={t("dict_limit")} desc={t("dict_limit_sub", maxTakeMinutes(plan?.tier))}>
-          <span className="text-sm text-[var(--ms-text-dim)] shrink-0">
+          <span className="text-sm text-[var(--ms-turquoise)] font-medium shrink-0">
             {t("minutes", maxTakeMinutes(plan?.tier))}
           </span>
         </Row>
@@ -335,9 +335,7 @@ export function PrivacyPage({ onPickDictations }: { onPickDictations: () => void
             {t("select")}
           </button>
         </Row>
-        <p className="settings-row-desc px-4 pb-4">
-          {t("privacy_recordings")} {t("privacy_sync")}
-        </p>
+        <p className="settings-row-desc px-4 pb-4">{t("privacy_recordings")}</p>
       </Section>
       <Section title={t("privacy_legal")}>
         <Row title={t("about_terms")} desc={t("about_terms_sub")}>
