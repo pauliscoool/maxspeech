@@ -3,6 +3,8 @@
 //! this computer, never uploaded, and never used to learn words.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
@@ -28,8 +30,19 @@ pub fn dir() -> PathBuf {
     PathBuf::from(crate::store::data_dir()).join("corrections")
 }
 
+/// Saving and deleting take turns, so a field still being watched cannot bring back what was
+/// deleted. Never take it while holding the database.
+static TURN: Mutex<()> = Mutex::new(());
+/// Goes up when the user deletes all of them.
+static CLEARED: AtomicUsize = AtomicUsize::new(0);
+
 /// `recording`: copied, because only the newest 10 recordings are kept.
 pub fn save(dir: &Path, id: i64, heard: &str, corrected: &str, app: &str, recording: Option<&str>) -> std::io::Result<()> {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    write(dir, id, heard, corrected, app, recording)
+}
+
+fn write(dir: &Path, id: i64, heard: &str, corrected: &str, app: &str, recording: Option<&str>) -> std::io::Result<()> {
     if heard.trim() == corrected.trim() || corrected.trim().is_empty() {
         return Ok(());
     }
@@ -50,7 +63,7 @@ pub fn save(dir: &Path, id: i64, heard: &str, corrected: &str, app: &str, record
     let mut all = ids(dir);
     all.sort_unstable();
     for old in &all[..all.len().saturating_sub(MAX_KEPT)] {
-        delete(dir, *old);
+        remove(dir, *old);
     }
     Ok(())
 }
@@ -65,6 +78,20 @@ pub fn ids(dir: &Path) -> Vec<i64> {
 }
 
 pub fn delete(dir: &Path, id: i64) {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    remove(dir, id);
+}
+
+pub fn delete_all(dir: &Path) -> std::io::Result<()> {
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    CLEARED.fetch_add(1, Ordering::SeqCst);
+    if dir.exists() {
+        std::fs::remove_dir_all(dir)?;
+    }
+    Ok(())
+}
+
+fn remove(dir: &Path, id: i64) {
     for kind in ["json", "wav"] {
         let _ = std::fs::remove_file(dir.join(format!("{id}.{kind}")));
     }
@@ -106,14 +133,23 @@ pub fn edited(pasted: &str, field: &str) -> Option<String> {
 }
 
 /// Watch the field a dictation was pasted into, until the user moves on, and keep what they
-/// changed in it. `still_here`: false once they dictate again.
+/// changed in it. `still_here`: false once they dictate again. `wanted`: false once the dictation
+/// is deleted or the switch is off.
 #[cfg(windows)]
-pub fn watch_field(id: i64, pasted: String, app: String, exe: String, recording: Option<String>, still_here: impl Fn() -> bool + Send + 'static) {
+pub fn watch_field(
+    id: i64,
+    pasted: String,
+    app: String,
+    recording: Option<String>,
+    still_here: impl Fn() -> bool + Send + 'static,
+    wanted: impl Fn() -> bool + Send + 'static,
+) {
     use std::time::Duration;
     const LOOK_EVERY: Duration = Duration::from_millis(1_000);
     const LOOKS: usize = 90;
+    let cleared = CLEARED.load(Ordering::SeqCst);
     std::thread::spawn(move || {
-        let Some(field) = crate::field::Field::focused(&exe) else { return };
+        let Some(field) = crate::field::Field::focused() else { return };
         let room = pasted.chars().count() as i32 * 2 + 200;
         let (mut last, mut settled) = (None, None);
         for _ in 0..LOOKS {
@@ -129,7 +165,11 @@ pub fn watch_field(id: i64, pasted: String, app: String, exe: String, recording:
             last = now;
         }
         if let Some(corrected) = settled {
-            match save(&dir(), id, &pasted, &corrected, &app, recording.as_deref()) {
+            let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+            if CLEARED.load(Ordering::SeqCst) != cleared || !wanted() {
+                return;
+            }
+            match write(&dir(), id, &pasted, &corrected, &app, recording.as_deref()) {
                 Ok(()) => log::info!("Correction kept for dictation {id}"),
                 Err(e) => log::warn!("Could not keep a correction: {e}"),
             }
@@ -174,7 +214,8 @@ mod tests {
         }
         assert_eq!(ids(&dir).len(), MAX_KEPT);
         assert!(!dir.join("7.wav").exists(), "the oldest made room, with its recording");
-        std::fs::remove_dir_all(&dir).unwrap();
+        delete_all(&dir).unwrap();
+        assert!(ids(&dir).is_empty());
         std::fs::remove_file(&wav).unwrap();
     }
 
@@ -222,7 +263,7 @@ mod tests {
     fn keeps_an_edit_made_in_a_real_field() {
         let (id, dir) = (900_000_001, dir());
         delete(&dir, id);
-        watch_field(id, "Ask Sara to send the report today.".into(), "Test".into(), "test.exe".into(), std::env::var("MAXSPEECH_TEST_WAV").ok(), || true);
+        watch_field(id, "Ask Sara to send the report today.".into(), "Test".into(), std::env::var("MAXSPEECH_TEST_WAV").ok(), || true, || true);
         std::thread::sleep(std::time::Duration::from_secs(12));
         let kept: Correction = serde_json::from_slice(&std::fs::read(dir.join(format!("{id}.json"))).expect("kept")).unwrap();
         println!("{kept:?}");

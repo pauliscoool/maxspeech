@@ -64,6 +64,12 @@ pub fn expand_macros(text: &str, store: &Store, english: bool, on_screen: &[Stri
     }
 }
 
+/// Names from the screen for a text that came back from the cloud, which never gets to see them.
+pub fn spell_names(text: &str, store: &Store, on_screen: &[String]) -> String {
+    let dictionary: Vec<String> = store.get_dictionary().unwrap_or_default().into_iter().map(|w| w.word).collect();
+    super::names::fix_names(text, &[&dictionary, on_screen].concat())
+}
+
 /// Expand `{clipboard}`, `{date}`, `{time}` in snippet templates.
 fn expand_template_vars(expansion: &str) -> String {
     let mut out = expansion.to_string();

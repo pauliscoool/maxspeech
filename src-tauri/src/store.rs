@@ -853,8 +853,7 @@ impl Store {
         if let Some(path) = path {
             crate::recording::delete_recording_file(&path);
         }
-        let conn = self.conn.lock().unwrap();
-        conn.execute("DELETE FROM history WHERE id = ?1", params![id])?;
+        self.conn.lock().unwrap().execute("DELETE FROM history WHERE id = ?1", params![id])?;
         crate::corrections::delete(&crate::corrections::dir(), id);
         Ok(())
     }
@@ -885,8 +884,9 @@ impl Store {
             crate::recording::delete_recording_file(&path);
         }
         conn.execute("DELETE FROM history", [])?;
-        for id in crate::corrections::ids(&crate::corrections::dir()) {
-            crate::corrections::delete(&crate::corrections::dir(), id);
+        drop(conn);
+        if let Err(e) = crate::corrections::delete_all(&crate::corrections::dir()) {
+            log::warn!("Could not delete the saved corrections: {e}");
         }
         Ok(())
     }

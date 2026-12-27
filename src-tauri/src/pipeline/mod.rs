@@ -458,10 +458,11 @@ pub fn start_dictation(app: &tauri::AppHandle) {
     #[cfg(windows)]
     if app.state::<Store>().get_setting("names_on_screen").ok().flatten().as_deref() == Some("true") {
         let (fg, seen) = (state.session_fg.lock().unwrap().clone(), on_screen.clone());
+        let window = *state.session_hwnd.lock().unwrap();
         std::thread::spawn(move || {
             let Some(fg) = fg else { return };
             let started = Instant::now();
-            let names = crate::field::names_near_cursor(&fg.exe, &fg.title);
+            let names = crate::field::names_near_cursor(window, &fg.title);
             log::info!("Names near the cursor: {} in {} ms", names.len(), started.elapsed().as_millis());
             *seen.lock().unwrap() = names;
         });
@@ -1044,6 +1045,12 @@ pub fn start_dictation(app: &tauri::AppHandle) {
             let on_screen = on_screen.lock().unwrap().clone();
             let english = language_for_pipeline.starts_with("en");
             let expanded = faithful::fix_slang(&vocab::expand_macros(&text, &store, english, &on_screen));
+            // The AI cleanup runs in the cloud: names read from the screen stay out of it.
+            let for_cloud = if on_screen.is_empty() {
+                expanded.clone()
+            } else {
+                faithful::fix_slang(&vocab::expand_macros(&text, &store, english, &[]))
+            };
 
             // Multilingual / non-Latin: skip English-only local heuristics that
             // can chop or mangle code-switched transcripts (e.g. Russian→English).
@@ -1143,7 +1150,7 @@ pub fn start_dictation(app: &tauri::AppHandle) {
             if pasted_ok {
                 if let Some(system) = cleanup_system.take().filter(|_| words >= AI_MIN_WORDS) {
                     let started = Instant::now();
-                    let input = format!("<t>{}</t>", lists::format_lists(expanded.trim()));
+                    let input = format!("<t>{}</t>", lists::format_lists(for_cloud.trim()));
                     match openai_llm::polish(
                         &system,
                         &input,
@@ -1152,9 +1159,12 @@ pub fn start_dictation(app: &tauri::AppHandle) {
                     .await
                     {
                         Ok(reply) => {
-                            let reply = tone::scrub_profanity(
+                            let mut reply = tone::scrub_profanity(
                                 &reply.replace("<t>", "").replace("</t>", "").trim(),
                             );
+                            if english && !on_screen.is_empty() {
+                                reply = vocab::spell_names(&reply, &store, &on_screen);
+                            }
                             if tone::looks_like_edit(&expanded, &reply)
                                 && lists::keeps_numbering(&corrected, &reply)
                             {
@@ -1258,10 +1268,13 @@ fn spawn_persist_history(
         }
         #[cfg(windows)]
         if let Some(pasted) = pasted.filter(|_| crate::corrections::enabled(&store)) {
-            let exe = context::get_foreground_app().map(|a| a.exe).unwrap_or_default();
             let wav = recording::wav_path_for_history_id(hid).to_string_lossy().into_owned();
-            let app = app.clone();
-            crate::corrections::watch_field(hid, pasted, app_name.clone(), exe, Some(wav), move || epoch_current(&app, paste_token));
+            let (here, kept) = (app.clone(), app.clone());
+            let wanted = move || {
+                let store = kept.state::<Store>();
+                crate::corrections::enabled(&store) && matches!(store.get_history_by_id(hid), Ok(Some(_)))
+            };
+            crate::corrections::watch_field(hid, pasted, app_name.clone(), Some(wav), move || epoch_current(&here, paste_token), wanted);
         }
         #[cfg(not(windows))]
         let _ = pasted;

@@ -1123,11 +1123,7 @@ fn corrections_count() -> usize {
 
 #[tauri::command]
 fn corrections_delete_all() -> Result<(), String> {
-    let dir = corrections::dir();
-    if dir.exists() {
-        std::fs::remove_dir_all(dir).map_err(|e| e.to_string())?;
-    }
-    Ok(())
+    corrections::delete_all(&corrections::dir()).map_err(|e| e.to_string())
 }
 
 /// Enable launch-at-startup on first run only when the preference was never set.

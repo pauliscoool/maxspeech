@@ -12,6 +12,8 @@ use windows::Win32::UI::Accessibility::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 
+use crate::context::{exe_of, foreground_hwnd, get_foreground_app};
+
 /// An app that doesn't answer is skipped, not waited for.
 const TIMEOUT_MS: u32 = 800;
 /// A browser only starts to describe its page once somebody asks, so the first look finds nothing.
@@ -29,8 +31,8 @@ pub struct Field {
 
 impl Field {
     /// The field the cursor is in. Call from a thread of its own: another app has to answer.
-    pub fn focused(exe: &str) -> Option<Self> {
-        if crate::autocorrect::PASSWORD_APPS.contains(&exe.to_lowercase().as_str()) || in_front_is_us() {
+    pub fn focused() -> Option<Self> {
+        if in_front_is_us() || off_limits(&get_foreground_app()?.exe) {
             return None;
         }
         unsafe {
@@ -39,6 +41,10 @@ impl Field {
             let _ = automation.SetConnectionTimeout(TIMEOUT_MS);
             let _ = automation.SetTransactionTimeout(TIMEOUT_MS);
             let element = automation.GetFocusedElement().ok()?;
+            // Asked of the field itself: the user may have changed windows a moment ago.
+            if off_limits(&exe_of(element.CurrentProcessId().ok()? as u32)) {
+                return None;
+            }
             Self { automation, element }.readable()
         }
     }
@@ -108,6 +114,11 @@ unsafe fn cursor(pattern: &IUIAutomationTextPattern) -> Option<IUIAutomationText
     unsafe { pattern.GetSelection().ok()?.GetElement(0).ok()?.Clone().ok() }
 }
 
+/// A password manager, or a program Windows won't name.
+fn off_limits(exe: &str) -> bool {
+    exe.is_empty() || crate::autocorrect::PASSWORD_APPS.contains(&exe)
+}
+
 fn in_front_is_us() -> bool {
     let mut pid = 0u32;
     unsafe {
@@ -117,13 +128,17 @@ fn in_front_is_us() -> bool {
     pid == std::process::id()
 }
 
-/// Names near the cursor, for spelling what is about to be said. Blocking.
-pub fn names_near_cursor(exe: &str, title: &str) -> Vec<String> {
+/// Names near the cursor in `window`, for spelling what is about to be said. Blocking.
+pub fn names_near_cursor(window: isize, title: &str) -> Vec<String> {
     for look in 0..LOOKS {
         if look > 0 {
             std::thread::sleep(LOOK_AGAIN);
         }
-        let Some(field) = Field::focused(exe) else { continue };
+        let field = Field::focused();
+        if foreground_hwnd() != window {
+            break;
+        }
+        let Some(field) = field else { continue };
         let near = field.around_cursor(1_500, 500).unwrap_or_default();
         let names = crate::pipeline::names::names_in(&format!("{near}\n{title}\n{}", field.page().unwrap_or_default()));
         if !names.is_empty() {
@@ -135,13 +150,21 @@ pub fn names_near_cursor(exe: &str, title: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn password_managers_and_unknown_programs_are_off_limits() {
+        assert!(super::off_limits("keepass.exe") && super::off_limits(""));
+        assert!(!super::off_limits("notepad.exe"));
+        assert_ne!(super::exe_of(std::process::id()), "", "a running program has a name");
+        assert_eq!(super::exe_of(u32::MAX), "");
+    }
+
     /// Prints what is read from the field that is in front now.
     #[test]
     #[ignore]
     fn read_the_field_in_front() {
         let started = std::time::Instant::now();
-        let names = super::names_near_cursor("test.exe", "");
+        let names = super::names_near_cursor(super::foreground_hwnd(), "");
         println!("NAMES {names:?} in {} ms", started.elapsed().as_millis());
-        println!("FIELD {:?}", super::Field::focused("test.exe").and_then(|f| f.around_cursor(80, 80)));
+        println!("FIELD {:?}", super::Field::focused().and_then(|f| f.around_cursor(80, 80)));
     }
 }

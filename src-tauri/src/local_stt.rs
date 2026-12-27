@@ -241,7 +241,7 @@ fn decode_piece(r: &OfflineRecognizer, samples: &[f32]) -> String {
         let left = skipped(moved, &said);
         log::info!("Local speech: {:.1} s of voice without words, {:.1} s on another try", hole as f32 / 10.0, left as f32 / 10.0);
         if left < hole || text.is_empty() {
-            (text, hole) = (again, left);
+            (text, hole) = (again, hole.min(left));
         }
         if hole < fine {
             break;

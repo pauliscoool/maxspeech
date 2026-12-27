@@ -37,8 +37,9 @@ const DIGITAL_SILENCE: f32 = 1e-5;
 /// open but stopped: it is off, records nothing, and a key press hears sound within ~50 ms.
 /// Headsets in call mode run below this, and holding one open could keep music in call quality.
 const KEEP_OPEN_MIN_RATE: u32 = 44_100;
-/// A kept mic that says nothing for this long is gone (unplugged, PC slept): open it afresh.
-const REUSE_WAIT: Duration = Duration::from_millis(300);
+/// A kept mic that says nothing for this long is gone (unplugged, PC slept): open it afresh. A
+/// busy PC needs more than 300 ms to wake it, and opening one takes longer than this.
+const REUSE_WAIT: Duration = Duration::from_millis(700);
 
 /// Ms since `VOICE_EPOCH` (+1, so 0 = never) of the last sound of someone talking.
 static LAST_VOICE_MS: AtomicU64 = AtomicU64::new(0);
@@ -255,6 +256,11 @@ impl AudioCapture {
                 return Ok(());
             }
             log::warn!("Audio: {label:?} no longer answers, opening it again");
+            // It may have woken up just now: nothing of it may mix with the new one.
+            if let Some(late) = mic.take.lock().unwrap().take() {
+                late.finish();
+            }
+            FRAME.store(0, Ordering::Relaxed);
         }
 
         let mic = Mic::open(&device, label)?;
@@ -280,13 +286,10 @@ impl AudioCapture {
         } else {
             drop(mic);
         }
-        let Some(mut take) = slot.lock().unwrap().take() else { return };
-        take.pending.extend(take.leveler.flush());
+        let Some(take) = slot.lock().unwrap().take() else { return };
         self.room_db = take.leveler.room_db().or(self.room_db);
         log::info!("Voice level: {:.0} dB at the mic, room {:.0} dB", take.leveler.speech_db(), take.leveler.noise_db());
-        if !take.pending.is_empty() {
-            let _ = take.sender.send(take.pending);
-        }
+        take.finish();
     }
 }
 
@@ -433,6 +436,14 @@ fn pick_input_config(device: &Device) -> Result<SupportedStreamConfig, Box<dyn s
 }
 
 impl Take {
+    /// Send what the leveler still holds, so the leveled audio ends where the untouched one does.
+    fn finish(mut self) {
+        self.pending.extend(self.leveler.flush());
+        if !self.pending.is_empty() {
+            let _ = self.sender.send(self.pending);
+        }
+    }
+
     fn hear(&mut self, data: &[f32], channels: u16) {
         let mono = to_mono(data, channels);
         if mono.is_empty() {
