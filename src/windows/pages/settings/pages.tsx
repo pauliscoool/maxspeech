@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import ConfirmModal from "../../../components/ConfirmModal";
 import { scheduleCloudSettingsPush } from "../../../lib/cloudSync";
 import { APP_LANGUAGES, locale, t } from "../../../lib/i18n";
+import { isMac } from "../../../lib/platform";
 import { maxTakeMinutes, type PlanStatus } from "../../../lib/plan";
 import { THEME_OPTIONS, normalizeTheme, persistTheme, type UiTheme } from "../../../lib/theme";
 import { checkForUpdate, getAppVersion, type UpdateInfo } from "../../../lib/updater";
@@ -198,9 +200,8 @@ export function DictationPage({ s, plan }: { s: Settings; plan: PlanStatus | nul
     <>
       <CleanupSection s={s} />
       <Section title={t("dict_recording")}>
-        <SavedToggle s={s} name="show_live_transcript" fallback title={t("dict_live")} desc={t("dict_live_sub")} />
         <Row title={t("dict_limit")} desc={t("dict_limit_sub", maxTakeMinutes(plan?.tier))}>
-          <span className="text-sm text-[var(--ms-turquoise)] font-medium shrink-0">
+          <span className="text-sm text-[var(--ms-text-dim)] shrink-0">
             {t("minutes", maxTakeMinutes(plan?.tier))}
           </span>
         </Row>
@@ -214,8 +215,59 @@ export function DictationPage({ s, plan }: { s: Settings; plan: PlanStatus | nul
           title={t("dict_clipboard")}
           desc={t("dict_clipboard_sub")}
         />
+        {isMac ? null : (
+          <SavedToggle
+            s={s}
+            name="names_on_screen"
+            fallback={false}
+            title={t("names_screen")}
+            desc={t("names_screen_sub")}
+          />
+        )}
       </Section>
+      <CorrectionsSection s={s} />
     </>
+  );
+}
+
+function CorrectionsSection({ s }: { s: Settings }) {
+  const [kept, setKept] = useState(0);
+  const [asking, setAsking] = useState(false);
+  const [error, setError] = useState("");
+  const count = () => void invoke<number>("corrections_count").then(setKept).catch(() => {});
+  useEffect(count, []);
+
+  async function deleteAll() {
+    setAsking(false);
+    setError("");
+    try {
+      await invoke("corrections_delete_all");
+    } catch (e) {
+      setError(String(e));
+    }
+    count();
+  }
+
+  return (
+    <Section>
+      <SavedToggle s={s} name="keep_corrections" fallback={false} title={t("fixes_keep")} desc={t("fixes_keep_sub")} />
+      {kept > 0 ? (
+        <Row title={t("fixes_kept", kept)} desc={<Note text={error} error />}>
+          <button type="button" className="btn-danger-soft px-4 py-2 text-xs shrink-0" onClick={() => setAsking(true)}>
+            {t("delete")}
+          </button>
+        </Row>
+      ) : null}
+      <ConfirmModal
+        open={asking}
+        title={t("fixes_kept", kept)}
+        description={t("home_no_undo")}
+        confirmLabel={t("delete")}
+        destructive
+        onCancel={() => setAsking(false)}
+        onConfirm={() => void deleteAll()}
+      />
+    </Section>
   );
 }
 
@@ -283,7 +335,9 @@ export function PrivacyPage({ onPickDictations }: { onPickDictations: () => void
             {t("select")}
           </button>
         </Row>
-        <p className="settings-row-desc px-4 pb-4">{t("privacy_recordings")}</p>
+        <p className="settings-row-desc px-4 pb-4">
+          {t("privacy_recordings")} {t("privacy_sync")}
+        </p>
       </Section>
       <Section title={t("privacy_legal")}>
         <Row title={t("about_terms")} desc={t("about_terms_sub")}>

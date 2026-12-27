@@ -9,7 +9,6 @@ import type { Settings } from "./parts";
 const SAVED_KEYS = [
   "ui_language",
   "open_window_on_launch",
-  "show_live_transcript",
   "ai_enhance",
   "cleanup_level",
   "sound_cue",
@@ -17,6 +16,8 @@ const SAVED_KEYS = [
   "sound_cue_follow_system",
   "trailing_space",
   "restore_clipboard",
+  "names_on_screen",
+  "keep_corrections",
   "mouse_hotkey",
   "stt_multilingual",
   "stt_languages",

@@ -3,7 +3,11 @@
 mod audio;
 mod autocorrect;
 mod context;
+mod corrections;
 mod enhancer;
+#[cfg(windows)]
+mod field;
+mod go_first;
 mod hotkey;
 mod i18n;
 mod inject;
@@ -107,6 +111,40 @@ fn append_session_log(event: &str) {
     let stamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S");
     append_log_file("session.log", &format!("[{stamp}] {event}\n"));
     log::info!("SESSION: {event}");
+}
+
+/// When the user asked for the window, and how, until its page is on screen.
+static WINDOW_ASKED: std::sync::Mutex<Option<(std::time::Instant, &str)>> = std::sync::Mutex::new(None);
+/// A page that never reports must not hold up the speech model.
+const WINDOW_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// The pill and the speech model wait while the window opens.
+fn window_opening() -> bool {
+    WINDOW_ASKED.lock().unwrap().is_some_and(|(asked, _)| asked.elapsed() < WINDOW_WAIT)
+}
+
+/// Starts the clock, unless one is running: a slow start stays "app start".
+fn window_asked(how: &'static str) {
+    WINDOW_ASKED.lock().unwrap().get_or_insert((std::time::Instant::now(), how));
+}
+
+/// The web engine gives a hidden page the lowest priority. Ours loads while hidden, and on a busy
+/// PC that took 4 to 40 seconds instead of 1.5.
+#[cfg(windows)]
+fn keep_hidden_pages_running() {
+    const VAR: &str = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS";
+    const FLAG: &str = "--disable-renderer-backgrounding";
+    let set = std::env::var(VAR).unwrap_or_default();
+    if !set.contains(FLAG) {
+        std::env::set_var(VAR, format!("{set} {FLAG}"));
+    }
+}
+
+#[tauri::command]
+fn window_ready() {
+    if let Some((asked, how)) = WINDOW_ASKED.lock().unwrap().take() {
+        log::info!("Menu timing: {how}, ready after {} ms", asked.elapsed().as_millis());
+    }
 }
 
 fn append_crash_log(text: &str) {
@@ -687,8 +725,11 @@ async fn transcribe_file(
     app: tauri::AppHandle,
     path: String,
 ) -> Result<stt::batch::TranscriptionResult, String> {
-    let (language, hints) = stt_language_from_store(&app.state::<Store>());
-    stt::batch::transcribe_with_language_and_keyterms(&path, &language, &hints, &[])
+    let store = app.state::<Store>();
+    let (language, hints) = stt_language_from_store(&store);
+    let saved = store.get_dictionary().unwrap_or_default().into_iter().map(|w| w.word).collect();
+    let keyterms = stt::deepgram::merge_keyterms(saved);
+    stt::batch::transcribe_with_language_and_keyterms(&path, &language, &hints, &keyterms)
         .await
         .map_err(|e| e.to_string())
 }
@@ -950,7 +991,7 @@ async fn remake_core(
         return Err(i18n::t("retry_no_words"));
     }
 
-    let expanded = pipeline::vocab::expand_macros(&text, &store);
+    let expanded = pipeline::vocab::expand_macros(&text, &store, language.starts_with("en"), &[]);
 
     let ai_enhance = store
         .get_setting("ai_enhance")
@@ -1058,7 +1099,7 @@ async fn update_history_text(
     text: String,
 ) -> Result<String, String> {
     let store = app.state::<Store>();
-    store
+    let entry = store
         .get_history_by_id(id)
         .map_err(|e| e.to_string())?
         .ok_or_else(|| i18n::t("retry_missing"))?;
@@ -1066,7 +1107,27 @@ async fn update_history_text(
     store
         .update_history_text(id, &cleaned)
         .map_err(|e| e.to_string())?;
+    if corrections::enabled(&store) && entry.status.is_none() {
+        let recording = entry.recording_path.as_deref();
+        if let Err(e) = corrections::save(&corrections::dir(), id, &entry.text, &cleaned, &entry.app_name, recording) {
+            log::warn!("Could not keep a correction: {e}");
+        }
+    }
     Ok(cleaned)
+}
+
+#[tauri::command]
+fn corrections_count() -> usize {
+    corrections::ids(&corrections::dir()).len()
+}
+
+#[tauri::command]
+fn corrections_delete_all() -> Result<(), String> {
+    let dir = corrections::dir();
+    if dir.exists() {
+        std::fs::remove_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 /// Enable launch-at-startup on first run only when the preference was never set.
@@ -1104,6 +1165,11 @@ fn main() {
         std::process::id()
     ));
     ensure_logs_dir();
+    if !std::env::args().any(|a| a == "--autostart") {
+        window_asked("app start");
+    }
+    #[cfg(windows)]
+    keep_hidden_pages_running();
     // Must run before WebView2 / single-instance — the helper is a renamed
     // copy of this exe and must not open the tray app.
     win_update::run_if_reinstaller();
@@ -1241,6 +1307,7 @@ fn main() {
             adjust_usage,
             set_words_used,
             open_settings_page,
+            window_ready,
             open_plans_modal,
             set_overlay_pill_clip,
             park_overlay_idle,
@@ -1251,6 +1318,8 @@ fn main() {
             win_update::install_update,
             remake_dictation,
             update_history_text,
+            corrections_count,
+            corrections_delete_all,
             enhancer::enhancer_session,
             enhancer::enhancer_run,
             enhancer::enhancer_stop,
@@ -1396,22 +1465,27 @@ fn main() {
             hotkey::register_hotkeys(&handle);
 
             // Warm Deepgram TLS/DNS and the overlay WebView2 off the hotkey path.
-            // Queue overlay on the next UI tick (after this setup returns) so the
-            // first press does not create a WebView2 while opening WASAPI.
+            // The pill's page is loaded ahead so the first press does not create a
+            // WebView2 while opening WASAPI.
             tauri::async_runtime::spawn(async move {
                 stt::deepgram::prewarm().await;
             });
-            let warm_ui = handle.clone();
-            let _ = handle.run_on_main_thread(move || {
-                ensure_overlay_window(&warm_ui);
-            });
-
             // Local mode: load the speech model now, not on the first dictation (6-13 s).
-            if local_models::installed()
-                && handle.state::<Store>().get_setting("use_local_model").ok().flatten().as_deref() == Some("true")
-            {
-                local_stt::set_pinned(true);
-            }
+            let load_model = local_models::installed()
+                && handle.state::<Store>().get_setting("use_local_model").ok().flatten().as_deref() == Some("true");
+            // Both need the processor the window is waiting for, so they come after it.
+            let warm_ui = handle.clone();
+            std::thread::spawn(move || {
+                while window_opening() {
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+                let app = warm_ui.clone();
+                let _ = warm_ui.run_on_main_thread(move || ensure_overlay_window(&app));
+                if load_model {
+                    local_stt::set_pinned(true);
+                }
+            });
+            pipeline::keep_mic_ready(&handle);
             append_session_log("App ready (hotkeys + tray + overlay warming)");
             Ok(())
         })
@@ -1520,6 +1594,9 @@ fn tray_menu(app: &tauri::AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 }
 
 fn open_window(app: &tauri::AppHandle, label: &str, title: &str, width: u32, height: u32) {
+    if label == "settings" {
+        window_asked("reopened");
+    }
     if let Some(w) = app.get_webview_window(label) {
         if label != "overlay" {
             let _ = w.set_background_color(Some(tauri::window::Color(0, 0, 0, 255)));

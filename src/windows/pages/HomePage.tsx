@@ -5,6 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { PageId } from "../Shell";
 import { friendlyAppName } from "../../lib/appNames";
 import { locale, rich, t } from "../../lib/i18n";
+import { windowReady } from "../../lib/windowReady";
 import ConfirmModal from "../../components/ConfirmModal";
 import AppleSpinner from "../../components/AppleSpinner";
 
@@ -267,6 +268,10 @@ export default function HomePage({
     }
   }, [selectMode]);
 
+  useEffect(() => {
+    if (!loading) windowReady();
+  }, [loading]);
+
   const grouped = useMemo(() => groupByDate(entries), [entries]);
 
   async function copyText(id: number, text: string) {
@@ -403,7 +408,7 @@ export default function HomePage({
       <div className="home-layout">
       <div className="home-main space-y-5">
       <h1 className="page-title">
-        {rich("home_welcome", <span className="accent-gradient-text">{name}</span>)}
+        {rich("home_welcome", name)}
       </h1>
 
       <div className="relative overflow-hidden rounded-2xl bg-[var(--ms-surface)]">
@@ -429,7 +434,7 @@ export default function HomePage({
       </div>
 
       <div className="flex items-center gap-3">
-        <span className="text-[11px] tracking-wider text-[var(--ms-text-dim)] uppercase shrink-0">
+        <span className="text-xs text-[var(--ms-text-dim)] shrink-0">
           {t(selectMode ? "home_select_delete" : "home_activity")}
         </span>
         <div className="h-px flex-1" style={{ background: "var(--ms-hairline)" }} />
@@ -522,7 +527,7 @@ export default function HomePage({
           {Object.entries(grouped).map(([date, items]) => (
             <section key={date} className="space-y-2.5">
               <div className="flex items-center gap-3">
-                <span className="text-[11px] tracking-wider text-[var(--ms-text-dim)] uppercase shrink-0">
+                <span className="text-xs text-[var(--ms-text-dim)] shrink-0">
                   {date}
                 </span>
                 <div className="h-px flex-1" style={{ background: "var(--ms-hairline)" }} />
@@ -593,9 +598,7 @@ export default function HomePage({
                             {entry.app_name ? (
                               <>
                                 {" · "}
-                                <span className="text-[var(--ms-turquoise)]">
-                                  {friendlyAppName(entry.app_name)}
-                                </span>
+                                {friendlyAppName(entry.app_name)}
                               </>
                             ) : null}
                           </div>
@@ -719,25 +722,21 @@ export default function HomePage({
           title={t("insights_words")}
           value={stats ? formatHomeStat(stats.total_words) : "—"}
           hint={t("insights_words_hint")}
-          accent="teal"
         />
         <HomeStat
           title={t("insights_count")}
           value={stats ? String(stats.total_entries) : "—"}
           hint={t("insights_count_hint")}
-          accent="orange"
         />
         <HomeStat
           title={t("insights_days")}
           value={stats ? String(stats.days_active) : "—"}
           hint={t("insights_days_hint")}
-          accent="teal"
         />
         <HomeStat
           title={t("stat_wpm")}
           value={stats && stats.avg_wpm > 0 ? String(stats.avg_wpm) : "—"}
           hint={t("stat_wpm_hint")}
-          accent="orange"
         />
       </aside>
       </div>
@@ -786,19 +785,15 @@ function HomeStat({
   title,
   value,
   hint,
-  accent,
 }: {
   title: string;
   value: string;
   hint: string;
-  accent: "teal" | "orange";
 }) {
   return (
     <div className="home-stat">
       <div className="home-stat-label">{title}</div>
-      <div className={`home-stat-value ${accent === "orange" ? "is-orange" : "is-teal"}`}>
-        {value}
-      </div>
+      <div className="home-stat-value">{value}</div>
       <div className="home-stat-hint">{hint}</div>
     </div>
   );

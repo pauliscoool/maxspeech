@@ -257,9 +257,7 @@ export default function StylePage() {
                     onClick={() => updateTone(g, id)}
                     className={`text-xs px-3 py-1.5 rounded-full transition-colors ${
                       g.tone === id
-                        ? id === "formal" || id === "prose"
-                          ? "bg-[var(--ms-orange-glow)] text-[var(--ms-orange)]"
-                          : "bg-[var(--ms-turquoise-glow)] text-[var(--ms-turquoise)]"
+                        ? "bg-[var(--ms-turquoise-glow)] text-[var(--ms-turquoise)]"
                         : "text-[var(--ms-text-dim)] hover:text-[var(--ms-hover-fg)]"
                     }`}
                     style={

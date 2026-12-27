@@ -32,16 +32,15 @@ const SILENT_MIC_CHECK_MS: u64 = 2_500;
 
 /// Under a third of a 16-bit step: the driver is sending zeros, not sound.
 const DIGITAL_SILENCE: f32 = 1e-5;
-/// Some laptop mics (Intel SST) swallow the first 500 ms each time they are opened, so the first
-/// words of every take were lost. Such a mic stays open between takes, stopped: it records
-/// nothing, and the next take hears sound within ~20 ms.
-const SLOW_WAKE_MS: usize = 100;
+/// Opening a mic takes 0.5-1 s, and some laptop mics (Intel SST) swallow the first 500 ms after
+/// it, so the first words were lost. On Windows the mic is opened ahead and between takes stays
+/// open but stopped: it is off, records nothing, and a key press hears sound within ~50 ms.
 /// Headsets in call mode run below this, and holding one open could keep music in call quality.
 const KEEP_OPEN_MIN_RATE: u32 = 44_100;
 /// A kept mic that says nothing for this long is gone (unplugged, PC slept): open it afresh.
 const REUSE_WAIT: Duration = Duration::from_millis(300);
 
-/// Ms since `VOICE_EPOCH` (+1, so 0 = never) of the last frame the leveler heard as speech.
+/// Ms since `VOICE_EPOCH` (+1, so 0 = never) of the last sound of someone talking.
 static LAST_VOICE_MS: AtomicU64 = AtomicU64::new(0);
 /// Throttle overlay meter emits (~30 Hz) so WASAPI callbacks don't flood the WebView.
 static LAST_LEVEL_EMIT_MS: AtomicU64 = AtomicU64::new(0);
@@ -54,6 +53,8 @@ fn voice_clock_ms() -> u64 {
 
 /// True once the mic has been quiet for `ms` (or no speech was heard this take).
 /// Lets the hotkey-release trail end as soon as the speaker has actually stopped.
+///
+/// The keys that end a take are as loud as a voice but over in 10-40 ms; they don't count.
 pub fn silent_for(ms: u64) -> bool {
     let last = LAST_VOICE_MS.load(Ordering::Relaxed);
     last == 0 || voice_clock_ms().saturating_sub(last) >= ms
@@ -82,9 +83,38 @@ struct Take {
     pending: Vec<i16>,
     sender: tokio::sync::mpsc::UnboundedSender<Vec<i16>>,
     app: tauri::AppHandle,
-    /// Zeros the driver sent before the first real sound, in mic samples.
-    silent: usize,
+    /// Real sound has arrived, not the zeros of a driver still waking up.
     live: bool,
+    talk: Talk,
+}
+
+/// Tells talking from the click of a key: a voice stays loud for `TALK_MS`, a click does not.
+/// Once someone talks, the soft end of the phrase counts too.
+#[derive(Default)]
+struct Talk {
+    loud_ms: usize,
+    talking: bool,
+}
+
+const TALK_MS: usize = 60;
+const TALK_BELOW_VOICE_DB: f32 = 15.0;
+
+impl Talk {
+    /// `voiced` and `voice_db` are the leveler's view of the same 16 kHz audio.
+    fn hear(&mut self, pcm: &[i16], voiced: bool, voice_db: f32) -> bool {
+        const FRAME: usize = TARGET_RATE as usize / 100;
+        for frame in pcm.chunks(FRAME) {
+            let power = frame.iter().map(|&s| (s as f32 / 32768.0).powi(2)).sum::<f32>() / frame.len() as f32;
+            if 10.0 * power.max(1e-12).log10() > voice_db - TALK_BELOW_VOICE_DB {
+                self.loud_ms += frame.len() * 1000 / TARGET_RATE as usize;
+            } else {
+                self.loud_ms = 0;
+            }
+            self.talking |= voiced && self.loud_ms >= TALK_MS;
+        }
+        self.talking &= voiced;
+        self.talking
+    }
 }
 
 struct Mic {
@@ -94,7 +124,40 @@ struct Mic {
     /// The dictation being recorded; audio that arrives without one is dropped.
     take: Arc<Mutex<Option<Take>>>,
     failed: Arc<AtomicBool>,
-    slow_wake: bool,
+}
+
+impl Mic {
+    fn open(device: &Device, label: String) -> Result<Self, Box<dyn std::error::Error>> {
+        let supported = pick_input_config(device)?;
+        let rate = supported.sample_rate().0;
+        let channels = supported.channels();
+        let sample_format = supported.sample_format();
+        #[allow(unused_mut)]
+        let mut config: cpal::StreamConfig = supported.into();
+        #[cfg(windows)]
+        {
+            // The default is the smallest buffer Windows allows: with the on-device model filling
+            // the CPU, whole seconds of a long take were overwritten before they were read.
+            // Audio still arrives every ~10 ms; 2 s only adds room for a late read.
+            config.buffer_size = cpal::BufferSize::Fixed(rate * 2);
+        }
+        log::info!("Audio: {label:?} @ {rate}Hz {channels}ch {sample_format:?}");
+
+        let take = Arc::new(Mutex::new(None));
+        let failed = Arc::new(AtomicBool::new(false));
+        let stream = match sample_format {
+            SampleFormat::F32 => open_stream(device, &config, &take, &failed, |s: f32| s),
+            SampleFormat::I16 => open_stream(device, &config, &take, &failed, |s: i16| s as f32 / 32768.0),
+            SampleFormat::U16 => open_stream(device, &config, &take, &failed, |s: u16| s as f32 / 32768.0 - 1.0),
+            SampleFormat::I32 => open_stream(device, &config, &take, &failed, |s: i32| s as f32 / 2147483648.0),
+            other => return Err(format!("Unsupported sample format: {other:?}").into()),
+        }?;
+        Ok(Self { stream, label, rate, take, failed })
+    }
+
+    fn may_stay_open(rate: u32) -> bool {
+        cfg!(windows) && rate >= KEEP_OPEN_MIN_RATE
+    }
 }
 
 pub struct AudioCapture {
@@ -109,6 +172,27 @@ unsafe impl Sync for AudioCapture {}
 impl AudioCapture {
     pub fn new() -> Self {
         Self { mic: None, room_db: None }
+    }
+
+    /// Open the chosen mic without starting it, ready for the next key press. `afresh` replaces
+    /// one that may have died unnoticed. Never touches a take in progress.
+    pub fn prepare(&mut self, preferred_device: Option<&str>, afresh: bool) {
+        if self.mic.as_ref().is_some_and(|m| m.take.lock().unwrap().is_some()) {
+            return;
+        }
+        let Ok((device, label)) = resolve_input_device(preferred_device) else { return };
+        let ready = |m: &Mic| !afresh && m.label == label && !m.failed.load(Ordering::SeqCst);
+        if self.mic.as_ref().is_some_and(ready) {
+            return;
+        }
+        self.mic = None;
+        if !pick_input_config(&device).is_ok_and(|c| Mic::may_stay_open(c.sample_rate().0)) {
+            return;
+        }
+        match Mic::open(&device, label) {
+            Ok(mic) => self.mic = Some(mic),
+            Err(e) => log::warn!("Audio: could not prepare the mic: {e}"),
+        }
     }
 
     pub fn start(
@@ -153,8 +237,8 @@ impl AudioCapture {
                 pending: Vec::with_capacity(CHUNK),
                 sender: sender.clone(),
                 app: app.clone(),
-                silent: 0,
                 live: false,
+                talk: Talk::default(),
             }
         };
 
@@ -166,56 +250,32 @@ impl AudioCapture {
                 std::thread::sleep(Duration::from_millis(5));
             }
             if FRAME.load(Ordering::Relaxed) > 0 {
-                log::info!("Audio: {label:?} @ {}Hz, still open from the last take", mic.rate);
+                log::info!("Audio: {label:?} @ {}Hz, already open", mic.rate);
                 self.mic = Some(mic);
                 return Ok(());
             }
             log::warn!("Audio: {label:?} no longer answers, opening it again");
         }
 
-        let supported = pick_input_config(&device)?;
-        let rate = supported.sample_rate().0;
-        let channels = supported.channels();
-        let sample_format = supported.sample_format();
-        #[allow(unused_mut)]
-        let mut config: cpal::StreamConfig = supported.into();
-        #[cfg(windows)]
-        {
-            // The default is the smallest buffer Windows allows: with the on-device model filling
-            // the CPU, whole seconds of a long take were overwritten before they were read.
-            // Audio still arrives every ~10 ms; 2 s only adds room for a late read.
-            config.buffer_size = cpal::BufferSize::Fixed(rate * 2);
-        }
-        log::info!("Audio: {label:?} @ {rate}Hz {channels}ch {sample_format:?} (preferred={preferred_device:?})");
-
-        let slot = Arc::new(Mutex::new(Some(new_take(rate))));
-        let failed = Arc::new(AtomicBool::new(false));
-        let stream = match sample_format {
-            SampleFormat::F32 => open_stream(&device, &config, &slot, &failed, |s: f32| s),
-            SampleFormat::I16 => open_stream(&device, &config, &slot, &failed, |s: i16| s as f32 / 32768.0),
-            SampleFormat::U16 => open_stream(&device, &config, &slot, &failed, |s: u16| s as f32 / 32768.0 - 1.0),
-            SampleFormat::I32 => open_stream(&device, &config, &slot, &failed, |s: i32| s as f32 / 2147483648.0),
-            other => return Err(format!("Unsupported sample format: {other:?}").into()),
-        }?;
-        stream.play()?;
-        self.mic = Some(Mic { stream, label, rate, take: slot, failed, slow_wake: false });
+        let mic = Mic::open(&device, label)?;
+        *mic.take.lock().unwrap() = Some(new_take(mic.rate));
+        mic.stream.play()?;
+        self.mic = Some(mic);
         Ok(())
     }
 
     pub fn stop(&mut self) {
-        let Some(mut mic) = self.mic.take() else { return };
-        let silent = mic.take.lock().unwrap().as_ref().map(|t| if t.live { t.silent } else { 0 });
-        let Some(silent) = silent else {
+        let Some(mic) = self.mic.take() else { return };
+        if mic.take.lock().unwrap().is_none() {
             // Already stopped, waiting for the next take.
             self.mic = Some(mic);
             return;
-        };
+        }
         TAKE.fetch_add(1, Ordering::SeqCst);
         // Stop the callback first, then flush any leftover < CHUNK samples
         // so the last ~50ms of speech still reaches Deepgram.
         let slot = mic.take.clone();
-        mic.slow_wake |= cfg!(windows) && mic.rate >= KEEP_OPEN_MIN_RATE && silent * 1000 >= SLOW_WAKE_MS * mic.rate as usize;
-        if mic.slow_wake && !mic.failed.load(Ordering::SeqCst) && mic.stream.pause().is_ok() {
+        if Mic::may_stay_open(mic.rate) && !mic.failed.load(Ordering::SeqCst) && mic.stream.pause().is_ok() {
             self.mic = Some(mic);
         } else {
             drop(mic);
@@ -382,13 +442,9 @@ impl Take {
         if raw_peak > f32::from_bits(RAW_PEAK_BITS.load(Ordering::Relaxed)) {
             RAW_PEAK_BITS.store(raw_peak.to_bits(), Ordering::Relaxed);
         }
-        if !self.live {
-            let sound = mono.iter().position(|s| s.abs() > DIGITAL_SILENCE);
-            self.silent += sound.unwrap_or(mono.len());
-            if sound.is_some() {
-                self.live = true;
-                log::info!("Start timing: first sound {} ms after start", crate::pipeline::since_start_ms(&self.app));
-            }
+        if !self.live && raw_peak > DIGITAL_SILENCE {
+            self.live = true;
+            log::info!("Start timing: first sound {} ms after start", crate::pipeline::since_start_ms(&self.app));
         }
 
         let resampled: Vec<i16> = match &mut self.resampler {
@@ -397,7 +453,7 @@ impl Take {
         };
         self.raw.lock().unwrap().extend_from_slice(&resampled);
         let leveled = self.leveler.process(&resampled);
-        if self.leveler.voiced() {
+        if self.talk.hear(&resampled, self.leveler.voiced(), self.leveler.speech_db()) {
             LAST_VOICE_MS.store(voice_clock_ms(), Ordering::Relaxed);
         }
 
@@ -866,5 +922,38 @@ mod resample_tests {
                 new.as_secs_f64() / secs * 100.0,
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Leveler, Talk};
+
+    #[test]
+    fn a_key_click_is_not_talking_but_the_soft_end_of_a_word_is() {
+        let tone = |db: f32| -> Vec<i16> {
+            let peak = 32768.0 * 10f32.powf(db / 20.0) * std::f32::consts::SQRT_2;
+            (0..160).map(|i| (peak * (i as f32 * 0.4).sin()) as i16).collect()
+        };
+        let (mut talk, mut leveler) = (Talk::default(), Leveler::new());
+        // Levels in dB, one frame is 10 ms.
+        let mut hear = |db: f32, frames: usize| -> Vec<bool> {
+            (0..frames)
+                .map(|_| {
+                    let pcm = tone(db);
+                    leveler.process(&pcm);
+                    talk.hear(&pcm, leveler.voiced(), leveler.speech_db())
+                })
+                .collect()
+        };
+        hear(-65.0, 50);
+        assert_eq!(hear(-25.0, 60).last(), Some(&true), "a voice");
+        assert!(hear(-46.0, 5).iter().all(|&t| t), "its soft end");
+        hear(-65.0, 80);
+        let mut keys = hear(-22.0, 3);
+        keys.extend(hear(-65.0, 8));
+        keys.extend(hear(-20.0, 4));
+        keys.extend(hear(-65.0, 20));
+        assert!(keys.iter().all(|&t| !t), "two keys going up");
     }
 }

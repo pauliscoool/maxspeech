@@ -54,6 +54,8 @@ pub struct Status {
     pub note: String,
 }
 
+pub(crate) const PASSWORD_APPS: &[&str] = &["1password.exe", "keepass.exe", "keepassxc.exe", "bitwarden.exe"];
+
 /// Apps where rewriting typed text is unsafe or unwanted: terminals, code editors,
 /// password managers, remote desktops.
 pub const DEFAULT_EXCLUDED: &[&str] = &[
@@ -72,8 +74,8 @@ pub fn excluded_apps(store: &Store) -> HashSet<String> {
 }
 
 // SymSpell word lists (MIT, see data/autocorrect/SYMSPELL-LICENSE.txt).
-const FREQ_EN: &str = include_str!("../../data/autocorrect/freq_en.txt");
-const BIGRAM_EN: &str = include_str!("../../data/autocorrect/bigram_en.txt");
+pub(crate) const FREQ_EN: &str = include_str!("../../data/autocorrect/freq_en.txt");
+pub(crate) const BIGRAM_EN: &str = include_str!("../../data/autocorrect/bigram_en.txt");
 const MAX_WORDS: usize = 60_000;
 
 /// Build the English engine from the bundled lists. Takes a moment, so call it off the UI thread.

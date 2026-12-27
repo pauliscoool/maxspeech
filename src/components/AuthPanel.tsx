@@ -59,7 +59,7 @@ export default function AuthPanel({
             draggable={false}
           />
         </div>
-        <h1 className="text-3xl font-bold accent-gradient-text">
+        <h1 className="text-3xl font-bold">
           {t(mode === "login" ? "auth_sign_in" : "auth_create")}
         </h1>
         <p className="text-sm text-[var(--ms-text-dim)]">

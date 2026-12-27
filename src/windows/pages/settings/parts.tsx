@@ -10,20 +10,19 @@ export type Settings = {
   set: (key: string, value: string) => Promise<boolean>;
 };
 
-export function MenuRow({ icon: Icon, title, desc, id, onClick }: {
+/** `value`: what is set now, if the row stands for one choice. */
+export function MenuRow({ icon: Icon, title, value, id, onClick }: {
   icon: LucideIcon;
   title: string;
-  desc: string;
+  value?: string;
   id: string;
   onClick: () => void;
 }) {
   return (
     <button type="button" className="menu-row" data-menu={id} onClick={onClick}>
-      <Icon size={19} strokeWidth={1.9} className="menu-row-icon" aria-hidden />
-      <span className="settings-row-text">
-        <span className="settings-row-title block">{title}</span>
-        <span className="settings-row-desc block truncate">{desc}</span>
-      </span>
+      <Icon size={20} className="menu-row-icon" aria-hidden />
+      <span className="menu-row-title">{title}</span>
+      {value ? <span className="menu-row-value">{value}</span> : null}
       <ChevronRight size={16} className="menu-row-arrow" aria-hidden />
     </button>
   );

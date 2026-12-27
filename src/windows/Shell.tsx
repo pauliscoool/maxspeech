@@ -1,19 +1,35 @@
-import { lazy, startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-const HomePage = lazy(() => import("./pages/HomePage"));
-const InsightsPage = lazy(() => import("./pages/InsightsPage"));
-const DictionaryPage = lazy(() => import("./pages/DictionaryPage"));
-const AutocorrectPage = lazy(() => import("./pages/AutocorrectPage"));
-const SnippetsPage = lazy(() => import("./pages/SnippetsPage"));
-const StylePage = lazy(() => import("./pages/StylePage"));
-const TransformsPage = lazy(() => import("./pages/TransformsPage"));
-const ScratchpadPage = lazy(() => import("./pages/ScratchpadPage"));
-const TranscriberPage = lazy(() => import("./pages/TranscriberPage"));
-const SettingsPage = lazy(() => import("./pages/SettingsPage"));
-const ProfilePage = lazy(() => import("./pages/ProfilePage"));
-const UsagePage = lazy(() => import("./pages/UsagePage"));
+import { ChevronsUpDown, CircleUser, Settings } from "lucide-react";
+import HomePage from "./pages/HomePage";
+
+/** Loaded on the first visit, or once the window is idle, so no visit waits for its code. */
+const LATER = {
+  insights: () => import("./pages/InsightsPage"),
+  dictionary: () => import("./pages/DictionaryPage"),
+  autocorrect: () => import("./pages/AutocorrectPage"),
+  snippets: () => import("./pages/SnippetsPage"),
+  style: () => import("./pages/StylePage"),
+  transforms: () => import("./pages/TransformsPage"),
+  scratchpad: () => import("./pages/ScratchpadPage"),
+  transcriber: () => import("./pages/TranscriberPage"),
+  settings: () => import("./pages/SettingsPage"),
+  profile: () => import("./pages/ProfilePage"),
+  usage: () => import("./pages/UsagePage"),
+};
+const InsightsPage = lazy(LATER.insights);
+const DictionaryPage = lazy(LATER.dictionary);
+const AutocorrectPage = lazy(LATER.autocorrect);
+const SnippetsPage = lazy(LATER.snippets);
+const StylePage = lazy(LATER.style);
+const TransformsPage = lazy(LATER.transforms);
+const ScratchpadPage = lazy(LATER.scratchpad);
+const TranscriberPage = lazy(LATER.transcriber);
+const SettingsPage = lazy(LATER.settings);
+const ProfilePage = lazy(LATER.profile);
+const UsagePage = lazy(LATER.usage);
 import PlanModal from "../components/PlanModal";
 import BrandMark from "../components/BrandMark";
 import ThemeWipe from "../components/ThemeWipe";
@@ -27,16 +43,14 @@ import {
   type UpdateInfo,
 } from "../lib/updater";
 import {
-  formatWeeklyUsage,
   usageTone,
-  usageMeterTitle,
   weeklyUsagePct,
   type PlanStatus,
 } from "../lib/plan";
-import { isOwnerAccount } from "../lib/planAccess";
 import type { AuthUser } from "../lib/auth";
 import { syncAllLocalHistoryIfMax } from "../lib/cloudSync";
 import { t, type TextKey } from "../lib/i18n";
+import { windowReady } from "../lib/windowReady";
 import { formatHotkey as formatHotkeyOs, isMac } from "../lib/platform";
 import {
   PROFILE_CHANGED_EVENT,
@@ -60,17 +74,17 @@ export type PageId =
   | "profile"
   | "usage";
 
-const ALL_PAGES: { id: PageId; label: TextKey; icon: (active: boolean) => ReactNode }[] = [
-  { id: "home", label: "tab_home", icon: (a) => <IconHome active={a} /> },
-  { id: "insights", label: "tool_insights", icon: (a) => <IconChart active={a} /> },
-  { id: "dictionary", label: "style_dictionary", icon: (a) => <IconBook active={a} /> },
-  { id: "autocorrect", label: "nav_autocorrect", icon: (a) => <IconAutocorrect active={a} /> },
-  { id: "snippets", label: "style_snippets", icon: (a) => <IconSnippets active={a} /> },
-  { id: "style", label: "tab_style", icon: (a) => <IconSpark active={a} /> },
-  { id: "transforms", label: "tool_commands", icon: (a) => <IconRefresh active={a} /> },
-  { id: "scratchpad", label: "tool_scratchpad", icon: (a) => <IconPen active={a} /> },
-  { id: "transcriber", label: "nav_transcriber", icon: (a) => <IconWave active={a} /> },
-];
+const ALL_PAGES = [
+  { id: "home", label: "tab_home", Icon: IconHome },
+  { id: "insights", label: "tool_insights", Icon: IconChart },
+  { id: "dictionary", label: "style_dictionary", Icon: IconBook },
+  { id: "autocorrect", label: "nav_autocorrect", Icon: IconAutocorrect },
+  { id: "snippets", label: "style_snippets", Icon: IconSnippets },
+  { id: "style", label: "tab_style", Icon: IconSpark },
+  { id: "transforms", label: "tool_commands", Icon: IconRefresh },
+  { id: "scratchpad", label: "tool_scratchpad", Icon: IconPen },
+  { id: "transcriber", label: "nav_transcriber", Icon: IconWave },
+] satisfies { id: PageId; label: TextKey; Icon: () => React.ReactNode }[];
 // Typing autocorrect listens to the Windows keyboard; there is no Mac version yet.
 const NAV = ALL_PAGES.filter((p) => p.id !== "autocorrect" || !isMac);
 
@@ -103,7 +117,7 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
       setAccountMenu(false);
       setAccountMenuOut(false);
       accountMenuTimer.current = null;
-    }, 220);
+    }, 160);
   }
 
   function toggleAccountMenu() {
@@ -121,41 +135,20 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
   const [navSel, setNavSel] = useState<PageId>(page);
   const navRef = useRef<HTMLElement>(null);
   const navPillRef = useRef<HTMLDivElement>(null);
-  const navPillTop = useRef<number | null>(null);
 
-  // One pill glides between nav rows, stretching toward where it's headed (down or up).
+  // One pane of glass glides to the picked row.
   useLayoutEffect(() => {
-    const nav = navRef.current;
     const pill = navPillRef.current;
-    if (!nav || !pill) return;
-    const row = nav.querySelector<HTMLElement>(`[data-nav="${navSel}"]`);
-    if (!row) {
-      pill.style.opacity = "0";
-      navPillTop.current = null;
-      return;
-    }
-    const to = row.offsetTop;
-    const h = row.offsetHeight;
-    const running = pill.getAnimations();
-    // Mid-glide click: start from where the pill is right now, not where it was headed.
-    const from = navPillTop.current == null ? null : running.length ? pill.offsetTop : navPillTop.current;
-    running.forEach((a) => a.cancel());
-    navPillTop.current = to;
-    pill.style.top = `${to}px`;
-    pill.style.height = `${h}px`;
-    pill.style.opacity = "1";
-    if (from == null || from === to || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const d = Math.abs(to - from);
-    const midTop = to > from ? from + d * 0.3 : from - d * 0.8;
-    pill.animate(
-      [
-        { top: `${from}px`, height: `${h}px` },
-        { top: `${midTop}px`, height: `${h + d * 0.5}px`, offset: 0.45 },
-        { top: `${to}px`, height: `${h}px` },
-      ],
-      { duration: 420, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
-    );
+    if (!pill) return;
+    const row = navRef.current?.querySelector<HTMLElement>(`[data-nav="${navSel}"]`);
+    pill.style.opacity = row ? "1" : "0";
+    if (row) pill.style.transform = `translateY(${row.offsetTop}px)`;
   }, [navSel]);
+
+  useEffect(() => {
+    const idle = window.setTimeout(() => Object.values(LATER).forEach((load) => void load()), 1_500);
+    return () => window.clearTimeout(idle);
+  }, []);
 
   function goToPage(next: PageId) {
     if (next !== "home") setSelectDeleteMode(false);
@@ -222,7 +215,10 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
     let unlisten: (() => void) | undefined;
     void getCurrentWindow()
       .onFocusChanged(({ payload: focused }) => {
-        if (focused) refresh();
+        if (focused) {
+          windowReady();
+          refresh();
+        }
       })
       .then((fn) => {
         unlisten = fn;
@@ -320,13 +316,10 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
   }, []);
 
   const refresh = useCallback(async () => {
-    window.dispatchEvent(new CustomEvent("ms-busy", { detail: true }));
     try {
       setPlan(await invoke<PlanStatus>("get_plan_status"));
     } catch {
       setPlan(null);
-    } finally {
-      window.dispatchEvent(new CustomEvent("ms-busy", { detail: false }));
     }
   }, []);
 
@@ -360,94 +353,52 @@ export default function Shell({ authUser }: { authUser: AuthUser | null }) {
         }}
       />
       <div className="flex flex-1 min-h-0 overflow-hidden">
-      <aside
-        className="w-[168px] shrink-0 bg-[var(--ms-bg-soft)] flex flex-col min-h-0 h-full relative overflow-visible"
-        style={{ borderInlineEnd: "1px solid var(--ms-hairline)" }}
-      >
+      <aside className="sidebar">
         <div className="sidebar-drag" data-tauri-drag-region />
-        <div className="px-3 pt-2 pb-3">
-          <div
-            className={`brand flex items-center gap-2${brandHover ? " is-hover" : ""}`}
-            onMouseEnter={() => setBrandHover(true)}
-            onMouseLeave={() => setBrandHover(false)}
-          >
-            <BrandMark size={40} compact playing={brandHover} />
-            <div className="min-w-0">
-              <div
-                className="brand-word text-sm font-semibold tracking-tight leading-tight truncate"
-                aria-label="MaxSpeech"
-                dir="ltr"
-              >
-                {[..."MaxSpeech"].map((ch, i) => (
-                  <span key={i} aria-hidden style={{ transitionDelay: `${i * 28}ms`, animationDelay: `${i * 45}ms` }}>
-                    {ch}
-                  </span>
-                ))}
-              </div>
-              <div className="text-[10px] text-[var(--ms-text-dim)] flex items-center gap-1">
-                {isOwnerAccount(authUser?.email) ? (
-                  <span className="owner-tag owner-tag--quiet">{t("owner")}</span>
-                ) : authUser?.local ? (
-                  t("session_local")
-                ) : (
-                  t("session_cloud")
-                )}
-              </div>
-            </div>
+        <div
+          className={`brand flex items-center gap-2 px-3 pb-4${brandHover ? " is-hover" : ""}`}
+          onMouseEnter={() => setBrandHover(true)}
+          onMouseLeave={() => setBrandHover(false)}
+        >
+          <BrandMark size={32} compact playing={brandHover} />
+          <div className="brand-word text-sm font-semibold" aria-label="MaxSpeech" dir="ltr">
+            {[..."MaxSpeech"].map((ch, i) => (
+              <span key={i} aria-hidden style={{ transitionDelay: `${i * 28}ms`, animationDelay: `${i * 45}ms` }}>
+                {ch}
+              </span>
+            ))}
           </div>
         </div>
 
-        <nav ref={navRef} className="relative flex-1 px-2 space-y-0.5 overflow-y-auto pb-[76px]">
-          {NAV.map((item) => {
-            const active = navSel === item.id;
-            return (
-              <button
-                key={item.id}
-                data-nav={item.id}
-                onClick={() => goToPage(item.id)}
-                aria-current={active ? "page" : undefined}
-                className={`nav-item relative z-[1] w-full flex items-center gap-2.5 px-2.5 py-2 rounded-full text-[13px] transition-colors duration-200 ${
-                  active
-                    ? "nav-current"
-                    : "text-[var(--ms-text-dim)] hover:text-[var(--ms-hover-fg)] hover:bg-[var(--ms-surface)]"
-                }`}
-              >
-                <span className={`nav-icon shrink-0 ${active ? "nav-icon-active" : ""}`}>
-                  {item.icon(active)}
-                </span>
-                <span className="truncate text-start">{t(item.label)}</span>
-              </button>
-            );
-          })}
+        <nav ref={navRef} className="sidebar-nav">
           <div ref={navPillRef} className="nav-pill" aria-hidden />
+          {NAV.map(({ id, label, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              data-nav={id}
+              onClick={() => goToPage(id)}
+              aria-current={navSel === id ? "page" : undefined}
+              className={`nav-item${navSel === id ? " is-active" : ""}`}
+            >
+              <span className="nav-icon">
+                <Icon />
+              </span>
+              <span className="truncate">{t(label)}</span>
+            </button>
+          ))}
         </nav>
 
-        <div
-          ref={accountMenuRef}
-          className="absolute bottom-0 left-0 right-0 px-2 pt-1.5 pb-2 z-20"
-          style={{
-            borderTop: "1px solid var(--ms-hairline)",
-            background: "var(--ms-bg-soft)",
-          }}
-        >
-          <div className="relative">
-            {accountMenu && (
-              <AccountMenu
-                plan={plan}
-                activePage={page}
-                leaving={accountMenuOut}
-                onPick={(next) => goToPage(next)}
-              />
-            )}
-            <ProfileNavButton
-              identity={identity}
-              email={authUser?.email ?? ""}
-              username={authUser?.username}
-              active={page === "settings" || page === "profile" || page === "usage"}
-              expanded={accountMenu && !accountMenuOut}
-              onOpen={toggleAccountMenu}
-            />
-          </div>
+        <div ref={accountMenuRef} className="account-bar">
+          {accountMenu && (
+            <AccountMenu plan={plan} activePage={page} leaving={accountMenuOut} onPick={goToPage} />
+          )}
+          <AccountButton
+            identity={identity}
+            username={authUser?.username}
+            expanded={accountMenu && !accountMenuOut}
+            onOpen={toggleAccountMenu}
+          />
         </div>
       </aside>
 
@@ -582,190 +533,87 @@ function AccountMenu({
 }) {
   const pct = plan ? weeklyUsagePct(plan) : null;
   const meter = plan && (plan.weekly_limit != null || plan.daily_seconds_limit != null);
+  const item = (page: PageId, icon: React.ReactNode, label: string, extra?: React.ReactNode) => (
+    <button
+      type="button"
+      role="menuitem"
+      className={`account-pop-item${activePage === page ? " is-active" : ""}`}
+      onClick={() => onPick(page)}
+    >
+      {icon}
+      <span className="truncate">{label}</span>
+      {extra}
+    </button>
+  );
 
   return (
-    <div
-      className={`account-pop${leaving ? " is-out" : ""}`}
-      role="menu"
-      aria-label={t("set_account")}
-    >
-      {meter && plan ? (
-        <button
-          type="button"
-          className="account-pop-meter"
-          onClick={() => onPick("usage")}
-        >
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="truncate">{usageMeterTitle(plan)}</span>
-            <span dir="ltr" className="tabular-nums shrink-0" style={{ color: usageTone(pct, plan.can_dictate) }}>
-              {formatWeeklyUsage(plan)}
+    <div className={`account-pop${leaving ? " is-out" : ""}`} role="menu" aria-label={t("set_account")}>
+      {item(
+        "usage",
+        <IconChart />,
+        t("nav_usage"),
+        meter ? (
+          <>
+            <span className="account-pop-amount" dir="ltr">{pct ?? 0}%</span>
+            <span className="account-pop-track">
+              <span
+                className="account-pop-fill block"
+                style={{ width: `${pct ?? 0}%`, background: usageTone(pct, plan.can_dictate) }}
+              />
             </span>
-          </div>
-          <div
-            className="account-pop-track"
-            style={{ background: "var(--ms-fill-track)" }}
-          >
-            <div
-              className="account-pop-fill"
-              style={{ width: `${pct ?? 0}%`, background: usageTone(pct, plan.can_dictate) }}
-            />
-          </div>
-        </button>
-      ) : null}
-      <button
-        type="button"
-        role="menuitem"
-        className={`account-pop-item${activePage === "usage" ? " is-active" : ""}`}
-        onClick={() => onPick("usage")}
-      >
-        <IconChart active={activePage === "usage"} />
-        {t("nav_usage")}
-      </button>
-      <button
-        type="button"
-        role="menuitem"
-        className={`account-pop-item${activePage === "profile" ? " is-active" : ""}`}
-        onClick={() => onPick("profile")}
-      >
-        <IconUser />
-        {t("nav_profile")}
-      </button>
-      <button
-        type="button"
-        role="menuitem"
-        className={`account-pop-item${activePage === "settings" ? " is-active" : ""}`}
-        onClick={() => onPick("settings")}
-      >
-        <IconGear />
-        {t("tab_settings")}
-      </button>
+          </>
+        ) : null,
+      )}
+      {item("profile", <CircleUser aria-hidden />, t("nav_profile"))}
+      {item("settings", <Settings aria-hidden />, t("tab_settings"))}
     </div>
   );
 }
 
-function ProfileNavButton({
+function AccountButton({
   identity,
-  email,
   username,
-  active,
   expanded,
   onOpen,
 }: {
   identity: ProfileIdentity | null;
-  email: string;
   username?: string;
-  active: boolean;
   expanded: boolean;
   onOpen: () => void;
 }) {
   const first = identity?.firstName ?? "";
   const last = identity?.lastName ?? "";
   const fullName = formatFullName(first, last) || username || t("set_account");
-  const mail = (identity?.email || email).trim();
   const avatar = identity?.avatarDataUrl;
   const [avatarBroken, setAvatarBroken] = useState(false);
-  const showAvatar = avatar && !avatarBroken;
 
   return (
     <button
       type="button"
       onClick={onOpen}
-      aria-current={active ? "page" : undefined}
-      className={`nav-item nav-item--account w-full flex items-center gap-2 px-1.5 py-1.5 rounded-2xl text-start ${
-        active
-          ? "nav-active"
-          : ""
-      }`}
+      className="nav-item nav-item--account"
       aria-expanded={expanded}
       aria-haspopup="menu"
       aria-label={t("account_menu")}
     >
-      {showAvatar ? (
+      {avatar && !avatarBroken ? (
         <img
           src={avatar}
           alt=""
-          className="w-8 h-8 rounded-full object-cover shrink-0"
+          className="w-7 h-7 rounded-full object-cover shrink-0"
           onError={() => setAvatarBroken(true)}
         />
       ) : (
-        <div
-          className="w-8 h-8 rounded-full shrink-0 flex items-center justify-center text-[10px] font-semibold text-[var(--ms-turquoise)]"
-          style={{ background: "var(--ms-surface-2)" }}
-        >
-          {profileInitials(first || fullName, last)}
-        </div>
+        <span className="account-initials">{profileInitials(first || fullName, last)}</span>
       )}
-      <div className="min-w-0 flex-1">
-        <div className="text-[12px] font-medium truncate leading-tight">
-          {fullName}
-        </div>
-        {mail ? (
-          <div className="profile-email truncate leading-tight mt-0.5">
-            {mail}
-          </div>
-        ) : null}
-      </div>
-      <svg
-        className="profile-gear shrink-0"
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden
-      >
-        <circle cx="12" cy="12" r="3" />
-        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-      </svg>
+      <span className="flex-1 truncate">{fullName}</span>
+      <ChevronsUpDown size={16} className="shrink-0 text-[var(--ms-text-dim)]" aria-hidden />
     </button>
   );
 }
 
 export function formatHotkey(raw: string) {
   return formatHotkeyOs(raw);
-}
-
-function IconGear() {
-  return (
-    <svg
-      className="ico ico-gear"
-      width="15"
-      height="15"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-    </svg>
-  );
-}
-
-function IconUser() {
-  return (
-    <svg
-      className="ico ico-user"
-      width="15"
-      height="15"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-      <circle className="ico-user-head" cx="12" cy="7" r="4" />
-    </svg>
-  );
 }
 
 function iconProps() {
@@ -781,7 +629,7 @@ function iconProps() {
   };
 }
 
-function IconHome({ active: _a }: { active: boolean }) {
+function IconHome() {
   return (
     <svg {...iconProps()} className="ico ico-home">
       <path className="ico-home-roof" d="M3 10.5 12 3l9 7.5" />
@@ -791,7 +639,7 @@ function IconHome({ active: _a }: { active: boolean }) {
   );
 }
 
-function IconChart({ active: _a }: { active: boolean }) {
+function IconChart() {
   return (
     <svg {...iconProps()} className="ico ico-chart">
       <line className="ico-bar ico-bar-1" x1="6" x2="6" y1="20" y2="14" />
@@ -801,7 +649,7 @@ function IconChart({ active: _a }: { active: boolean }) {
   );
 }
 
-function IconBook({ active: _a }: { active: boolean }) {
+function IconBook() {
   return (
     <svg {...iconProps()} className="ico ico-book">
       <g className="ico-book-body">
@@ -813,7 +661,7 @@ function IconBook({ active: _a }: { active: boolean }) {
   );
 }
 
-function IconAutocorrect({ active: _a }: { active: boolean }) {
+function IconAutocorrect() {
   return (
     <svg {...iconProps()} className="ico ico-autocorrect">
       <path className="ico-ac-line ico-ac-1" d="M4 7h16" />
@@ -824,7 +672,7 @@ function IconAutocorrect({ active: _a }: { active: boolean }) {
   );
 }
 
-function IconSnippets({ active: _a }: { active: boolean }) {
+function IconSnippets() {
   return (
     <svg {...iconProps()} className="ico ico-snippets">
       <path className="ico-snip-line ico-snip-1" d="M8 6h13" />
@@ -837,7 +685,7 @@ function IconSnippets({ active: _a }: { active: boolean }) {
   );
 }
 
-function IconSpark({ active: _a }: { active: boolean }) {
+function IconSpark() {
   return (
     <svg {...iconProps()} className="ico ico-spark">
       <path className="ico-spark-star" d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3z" />
@@ -847,7 +695,7 @@ function IconSpark({ active: _a }: { active: boolean }) {
   );
 }
 
-function IconRefresh({ active: _a }: { active: boolean }) {
+function IconRefresh() {
   return (
     <svg {...iconProps()} className="ico ico-refresh">
       <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
@@ -858,7 +706,7 @@ function IconRefresh({ active: _a }: { active: boolean }) {
   );
 }
 
-function IconPen({ active: _a }: { active: boolean }) {
+function IconPen() {
   return (
     <svg {...iconProps()} className="ico ico-pad">
       <path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3z" />
@@ -869,7 +717,7 @@ function IconPen({ active: _a }: { active: boolean }) {
   );
 }
 
-function IconWave({ active: _a }: { active: boolean }) {
+function IconWave() {
   return (
     <svg {...iconProps()} className="ico ico-wave">
       <path className="ico-eq ico-eq-1" d="M2 10v4" />

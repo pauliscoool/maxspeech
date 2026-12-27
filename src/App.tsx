@@ -8,9 +8,10 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import AppleSpinner from "./components/AppleSpinner";
 import WindowFrame from "./components/TitleBar";
 import { loadAndApplyTheme } from "./lib/theme";
-import { getSessionUser, onAuthChange, type AuthUser } from "./lib/auth";
+import { getSessionUser, onAuthChange, savedLocalUser, type AuthUser } from "./lib/auth";
 import { pullCloudSettings } from "./lib/cloudSync";
 import { useLanguage } from "./lib/i18n";
+import { windowReady } from "./lib/windowReady";
 
 /** Keep Rust hotkey gate in sync with the login screen. */
 async function syncDictationAuth(user: AuthUser | null) {
@@ -44,8 +45,9 @@ export default function App() {
 
 function AppInner() {
   const [view, setView] = useState<View>(initialView);
-  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
-  const [authReady, setAuthReady] = useState(false);
+  // The on-device account is known at once: the first paint is the app, not a spinner.
+  const [authUser, setAuthUser] = useState<AuthUser | null>(savedLocalUser);
+  const [authReady, setAuthReady] = useState(authUser != null);
 
   useEffect(() => {
     let label = "";
@@ -105,6 +107,11 @@ function AppInner() {
       unsub();
     };
   }, []);
+
+  // Home reports itself once it has loaded.
+  useEffect(() => {
+    if (authReady && (!authUser || view === "onboarding")) windowReady();
+  }, [authReady, authUser, view]);
 
   if (!authReady) {
     return (

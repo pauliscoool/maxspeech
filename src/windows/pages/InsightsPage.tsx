@@ -47,11 +47,7 @@ export default function InsightsPage() {
                   : usageResetHint(plan)}
               </div>
             </div>
-            <div
-              dir="ltr"
-              className="text-3xl font-semibold tabular-nums tracking-tight"
-              style={{ color: usageTone(pct, plan.can_dictate), transition: "color 0.3s ease" }}
-            >
+            <div dir="ltr" className="text-3xl font-semibold tabular-nums tracking-tight">
               {formatWeeklyUsage(plan)}
             </div>
           </div>
@@ -72,25 +68,21 @@ export default function InsightsPage() {
           title={t("insights_words")}
           value={stats ? format(stats.total_words) : "—"}
           hint={t("insights_words_hint")}
-          accent="turquoise"
         />
         <InsightCard
           title={t("insights_count")}
           value={stats ? String(stats.total_entries) : "—"}
           hint={t("insights_count_hint")}
-          accent="orange"
         />
         <InsightCard
           title={t("insights_days")}
           value={stats ? String(stats.days_active) : "—"}
           hint={t("insights_days_hint")}
-          accent="turquoise"
         />
         <InsightCard
           title={t("stat_wpm")}
           value={stats && stats.avg_wpm > 0 ? String(stats.avg_wpm) : "—"}
           hint={t("stat_wpm_hint")}
-          accent="orange"
         />
       </div>
 
@@ -108,23 +100,15 @@ function InsightCard({
   title,
   value,
   hint,
-  accent,
 }: {
   title: string;
   value: string;
   hint: string;
-  accent: "turquoise" | "orange";
 }) {
   return (
     <div className="surface-card p-4">
       <div className="text-xs text-[var(--ms-text-dim)] mb-1.5">{title}</div>
-      <div
-        className={`text-2xl sm:text-3xl font-semibold tracking-tight ${
-          accent === "orange" ? "text-[var(--ms-orange)]" : "text-[var(--ms-turquoise)]"
-        }`}
-      >
-        {value}
-      </div>
+      <div className="text-2xl sm:text-3xl font-semibold tracking-tight">{value}</div>
       <div className="text-[11px] text-[var(--ms-text-dim)] mt-1.5">{hint}</div>
     </div>
   );

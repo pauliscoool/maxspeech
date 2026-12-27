@@ -855,6 +855,7 @@ impl Store {
         }
         let conn = self.conn.lock().unwrap();
         conn.execute("DELETE FROM history WHERE id = ?1", params![id])?;
+        crate::corrections::delete(&crate::corrections::dir(), id);
         Ok(())
     }
 
@@ -884,6 +885,9 @@ impl Store {
             crate::recording::delete_recording_file(&path);
         }
         conn.execute("DELETE FROM history", [])?;
+        for id in crate::corrections::ids(&crate::corrections::dir()) {
+            crate::corrections::delete(&crate::corrections::dir(), id);
+        }
         Ok(())
     }
 
@@ -957,6 +961,10 @@ fn dirs_data_dir() -> String {
 }
 
 pub fn data_dir() -> String {
+    // A second copy under test must not write into the user's own history.
+    if let Some(dir) = std::env::var_os("MAXSPEECH_DATA_DIR") {
+        return dir.to_string_lossy().into_owned();
+    }
     // Prefer the OS app-data location (dirs::data_dir):
     // Windows: %APPDATA%\MaxSpeech (Roaming)
     // macOS: ~/Library/Application Support/MaxSpeech

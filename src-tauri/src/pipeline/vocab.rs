@@ -41,7 +41,9 @@ pub fn purge_learned_junk(store: &Store) {
     let _ = store.set_setting(PURGE_KEY, "done");
 }
 
-pub fn expand_macros(text: &str, store: &Store) -> String {
+/// Snippets, then the user's names. `on_screen`: names near the cursor, if they allow reading them.
+/// Names are matched by English sound, so other languages only get exact spelling and capitals.
+pub fn expand_macros(text: &str, store: &Store, english: bool, on_screen: &[String]) -> String {
     let snippets: Vec<(String, String)> = store
         .get_macros()
         .unwrap_or_default()
@@ -54,7 +56,12 @@ pub fn expand_macros(text: &str, store: &Store) -> String {
         .into_iter()
         .map(|w| w.word)
         .collect();
-    super::faithful::expand_explicit(text, &dictionary, &snippets)
+    let text = super::faithful::expand_explicit(text, &dictionary, &snippets);
+    if english {
+        super::names::fix_names(&text, &[&dictionary, on_screen].concat())
+    } else {
+        text
+    }
 }
 
 /// Expand `{clipboard}`, `{date}`, `{time}` in snippet templates.
