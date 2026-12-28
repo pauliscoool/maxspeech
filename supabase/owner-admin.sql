@@ -1,5 +1,5 @@
 -- Owner admin: let pauldimov5@gmail.com list and update every profile / settings row.
--- Apply in the MaxSpeech Supabase SQL editor if the Usage tab only shows your own account.
+-- Applied to the live MaxSpeech project on 2026-12-27. Without it the Usage tab says "No account with that user ID."
 
 alter table public.profiles enable row level security;
 alter table public.user_settings enable row level security;

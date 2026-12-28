@@ -1,5 +1,5 @@
 -- Only payments (service role) and the owner may change a plan. Everyone else keeps the plan they have, even
--- when an older app sends its own copy. Apply in the MaxSpeech Supabase SQL editor before selling subscriptions.
+-- when an older app sends its own copy. Applied to the live MaxSpeech project on 2026-12-27.
 create or replace function public.keep_plan_tier() returns trigger
 language plpgsql set search_path = '' as $$
 begin
