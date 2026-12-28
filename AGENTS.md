@@ -141,7 +141,7 @@ Android facts:
 5. **Hotkeys (Windows):** Low-level hook for modifier combos like Ctrl+Win; ignore injected keys; keep modifiers reconciled so Ctrl does not get stuck.
 6. **Mic:** Fuzzy device name matching; Bluetooth-friendly tests; live level events.
 6a. **Voice level:** One leveler (desktop `src-tauri/src/leveler.rs`, Android `VoiceLeveler.kt`; same constants, mirrored tests: change both) feeds the cloud models, the saved recording, the bars and every voice check. The on-device model gets the same stretch of the untouched mic (`raw_pcm` / `rawCapture`, same sample positions): any gain costs it words (8.7% word errors leveled, 6.2% untouched). It holds the voice at about -20 dBFS at any distance. Never mute quiet audio: the old near-field gate zeroed far speech and quadrupled the word errors. `has_voice`, `next_cut` and Android `heardVoice` expect leveled audio. The desktop mic keeps a 2 s buffer and a time-critical thread, because a busy CPU used to drop seconds of a take. Digital zeros are not a quiet room: the noise floor skips them, and the last take's room counts for the first 0.5 s, because a take can open mid-word.
-7. **Updates:** Prefer signed Tauri `latest.json` on GitHub Releases; fallback to `https://maxspeech.vercel.app/updates/latest.json` + Releases API. The website download must point at the real current EXE (no stale GitHub redirect).
+7. **Updates:** Installed apps read our own server, https://maxspeech.maximus-dev.com (repo `maxspeech-site`, runbook in its AGENTS.md). Desktop: Tauri updater endpoint `/api/update` (30 min checks + banner in `Shell.tsx`, below the title bar); `win_update::install_update` downloads, the plugin verifies the signature (key `src-tauri/keys/maxspeech.key`, gitignored, no password), then the reinstaller swaps the app. Never add an unsigned fallback. Android: `data/Updater.kt` + `ui/UpdateBar.kt` use `/api/releases` and `/download/android`.
 8. **Secrets:** Never commit `.env`, signing private keys, or API keys. `.env.example` is the template; add any new env key there.
 9. **No user API keys in product UI:** MaxSpeech is a paid SaaS. Do **not** expose Deepgram/LLM key fields in Settings on Android or desktop. Speech/enhance use **Maximus Dev company keys** only. Free tier shows a persistent **Upgrade now** banner at the top of every main page.
 10. **Free plan:** 2 minutes of recording every rolling 24 hours. Paid tiers keep weekly word caps.
@@ -177,7 +177,7 @@ We ship **Android beta** builds (sideload / website APK), not the Play Store yet
 
 **Agent reminder:** When Android `versionName` reaches **`5.0-beta`** (or you are about to ship past it), **stop and remind Paul** to plan the store release starting at **0.1**.
 
-`website/android.html` and `website/downloads/MaxSpeech.apk` must match the shipped beta `versionName` on every Android ship + Vercel prod deploy.
+The Android download on the site comes from the release uploaded to the update server, so its version always matches.
 
 **Auto-release:** Pushes to `master` that change the app (`src/`, `src-tauri/`, package manifests, or the release workflow) run `.github/workflows/release.yml`: patch bump via `scripts/bump-patch-version.mjs`, commit with `[skip ci]`, then build and publish a GitHub Release + signed updater `latest.json`. Manual `vX.Y.Z` tags and **workflow_dispatch** still work. Needs Actions billing + `TAURI_SIGNING_PRIVATE_KEY`.
 
