@@ -14,12 +14,12 @@ Publish MaxSpeech through the **Microsoft Store**. Store packages are re-signed 
    npm run tauri build -- --bundles msi
    ```
    Prefer packaging as MSIX when your Tauri/Windows toolchain supports Store targets; otherwise submit the Win32 installer per Partner Center “EXE/MSI” product type (Store still wraps distribution).
-3. In Partner Center: create the MaxSpeech app listing, upload the package, fill Store listing (description, screenshots, age rating, privacy policy URL: `https://maxspeech.vercel.app/privacy.html`).
+3. In Partner Center: create the MaxSpeech app listing, upload the package, fill Store listing (description, screenshots, age rating, privacy policy URL: `https://maxspeech.maximus-dev.com/privacy`).
 4. Submit for certification. After approval, users install from the Store with no SmartScreen prompt.
 
 ### Until Store is live
 
-- Keep distributing `MaxSpeech_*_x64-setup.exe` from https://maxspeech.vercel.app
+- Keep distributing `MaxSpeech_*_x64-setup.exe` from https://maxspeech.maximus-dev.com
 - Tell users: SmartScreen → **More info** → **Run anyway**
 - If Defender falsely flags the file, submit it at https://www.microsoft.com/wdsi/filesubmission
 

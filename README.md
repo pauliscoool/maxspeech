@@ -26,12 +26,11 @@ After install, create an account / sign in. Accounts and settings sync to the de
 
 The app checks for updates on launch (and periodically) using:
 
-1. **Signed Tauri updater** — `https://github.com/pauliscoool/maxspeech/releases/latest/download/latest.json` (needs GitHub Actions + signing key)
-2. **Fallback manifest** — `https://maxspeech.vercel.app/updates/latest.json` (platform URLs under `platforms`) and the GitHub Releases API
+1. **Signed Tauri updater** — `https://maxspeech.maximus-dev.com/api/update`
 
 When a newer version is found, a banner appears in the app. Signed releases install in-app; otherwise Download opens the installer for the current OS (Windows `.exe`, Mac `.dmg`, or Linux AppImage).
 
-> **Note:** If GitHub Actions is locked by a billing issue, tag pushes won't auto-publish. Build locally (`scripts/build-installer.ps1` / `scripts/build-mac.sh` / Linux scripts), copy into `website/downloads/`, update `website/updates/latest.json`, and optionally `gh release upload`.
+> **Note:** Build locally (`scripts/build-installer.ps1` / `scripts/build-mac.sh` / Linux scripts), then upload the release to our server (runbook: AGENTS.md of the `maxspeech-site` repo).
 
 ## Develop
 

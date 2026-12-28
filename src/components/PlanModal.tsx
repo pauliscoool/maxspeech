@@ -20,7 +20,6 @@ import {
   pushCloudSettings,
   syncAllLocalHistoryIfMax,
 } from "../lib/cloudSync";
-import { supabase } from "../lib/supabase";
 
 export default function PlanModal({
   open,
@@ -76,15 +75,8 @@ export default function PlanModal({
   async function selectTier(tier: PlanTier) {
     if (settingTier || localPlan?.tier === tier) return;
     if (tier !== "free" && !canSelectTierWithoutPayment(authUser?.email, tier)) {
-      // The access token travels in the URL fragment, so it never reaches a server log.
-      const { data } = await supabase.auth.getSession();
-      const token = data.session?.access_token;
-      if (!token) {
-        setPlanMsg(t("plan_signin_again"));
-        return;
-      }
       try {
-        await openUrl(`https://maxspeech.vercel.app/checkout?tier=${tier}#at=${token}`);
+        await openUrl("https://maxspeech.maximus-dev.com/account");
         setPlanMsg(t("plan_checkout_open"));
       } catch (e) {
         setPlanMsg(t("plan_checkout_failed", String(e)));

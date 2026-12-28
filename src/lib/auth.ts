@@ -194,7 +194,7 @@ export async function signUp(
     password,
     options: {
       data: { username: cleanUser },
-      emailRedirectTo: "https://maxspeech.vercel.app/reset",
+      emailRedirectTo: "https://maxspeech.maximus-dev.com/account",
     },
   });
   if (error) throw new Error(authErrorText(error, "auth_err_create"));

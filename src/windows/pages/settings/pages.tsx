@@ -339,12 +339,12 @@ export function PrivacyPage({ onPickDictations }: { onPickDictations: () => void
       </Section>
       <Section title={t("privacy_legal")}>
         <Row title={t("about_terms")} desc={t("about_terms_sub")}>
-          <button type="button" className={quietButton} onClick={() => void openUrl("https://maxspeech.vercel.app/terms.html")}>
+          <button type="button" className={quietButton} onClick={() => void openUrl("https://maxspeech.maximus-dev.com/terms")}>
             {t("open_website")}
           </button>
         </Row>
         <Row title={t("about_privacy")} desc={t("about_privacy_sub")}>
-          <button type="button" className={quietButton} onClick={() => void openUrl("https://maxspeech.vercel.app/privacy.html")}>
+          <button type="button" className={quietButton} onClick={() => void openUrl("https://maxspeech.maximus-dev.com/privacy")}>
             {t("open_website")}
           </button>
         </Row>
