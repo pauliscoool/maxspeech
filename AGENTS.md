@@ -6,7 +6,7 @@ Guidance for AI coding agents (Claude Code, Cursor, Windsurf, Copilot Chat, etc.
 
 **MaxSpeech** is a cross-platform dictation app: a desktop app (Tauri v2 + React + Rust) and a native Android app (Kotlin + Compose). Hold a hotkey (or the floating mic on Android), speak, and text is transcribed, cleaned up, then pasted into the focused app.
 
-- Product site / Windows installer: https://maxspeech.vercel.app
+- Product site, downloads and updates: https://maxspeech.maximus-dev.com (repo `maxspeech-site`). Vercel is disconnected since 2026-12-28: never deploy there. `website/` is the old site.
 - GitHub: https://github.com/pauliscoool/maxspeech
 - Cloud auth/settings: dedicated Supabase project **MaxSpeech** (`eqvmjmejcwkrylqyglfm`) — not Maximus-Dev
 
@@ -20,6 +20,16 @@ Guidance for AI coding agents (Claude Code, Cursor, Windsurf, Copilot Chat, etc.
 6. **Report honestly.** Say what was built, what was verified, what was not. Never claim a device check you did not do.
 7. **Git hygiene.** Commit only when asked or when the batch is done per "Ship" below; never force-push, never skip hooks, never commit `.env`, keystores or API keys. Do not touch uncommitted work you did not make; use a separate `git worktree` for side investigations.
 8. **Keep this file accurate.** When behaviour, branches, versions or rules change, update this file in the same batch.
+
+## New work, new PR (strict)
+
+Paul does not want everything on one PR. This is not optional, and nobody has to ask for it.
+
+1. **New branch and new PR** for every new feature, every separate fix, and every new day. Work from yesterday that goes on today also gets a new branch and PR.
+2. **Check before the first edit:** `git status -sb`, `gh pr list` and today's date. If the current PR is about something else, or was opened on an earlier day, switch to a new branch first.
+3. **The only exception:** a same-day correction of the same work (a bug in it, a review comment, a failed check) stays on its PR. If in doubt, make a new PR.
+4. **Start from the newest branch**, not from `master`, while the open PRs are still stacked, and name the PR it builds on in the description.
+5. **Never merge without Paul's yes.** End every task with the link to its PR.
 
 ## Stack
 
@@ -66,13 +76,6 @@ Android (from `android/`; on Windows use PowerShell, `--no-daemon` avoids a loop
 ```powershell
 .\gradlew.bat assembleRelease -q --no-daemon
 adb install -r app\build\outputs\apk\release\app-release.apk
-```
-
-Website deploy (from `website/`):
-
-```bash
-vercel deploy --prod -y
-vercel alias set <deployment-url> maxspeech.vercel.app
 ```
 
 ## Android source of truth (READ THIS)
@@ -153,7 +156,7 @@ After app changes are complete and no further sub-work is in flight:
 2. Desktop: build the installer (`scripts/build-installer.ps1`), silent-install on this machine, confirm the app launches and the binary is the new one.
 3. Android: build the release APK **from the newest-lineage branch**, `adb install -r`, re-check the accessibility service is not "Crashed", grant mic + overlay, take a screenshot, confirm the floating mic shows over the keyboard.
 4. Commit and push (never giant EXEs; never force-push).
-5. **Always deploy `website/` to Vercel production** (`vercel deploy --prod -y`) and alias `maxspeech.vercel.app` so `website/updates/latest.json`, the installer and the APK download are live. Preview-only deploys are not enough, even for "app-only" changes.
+5. Uploading a release to the update server (runbook: AGENTS.md of `maxspeech-site`) needs Paul's yes.
 
 ## Env
 
