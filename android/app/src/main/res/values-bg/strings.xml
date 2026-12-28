@@ -116,7 +116,7 @@
     <string name="plan_title">План и плащане</string>
     <string name="plan_plans">Планове</string>
     <string name="plan_manage">Управление на абонамента</string>
-    <string name="plan_payments">Плащанията се обработват сигурно от Stripe на maxspeech.vercel.app. Планът ви се обновява тук автоматично след плащането.</string>
+    <string name="plan_payments">Плащанията се обработват сигурно от Stripe на maxspeech.maximus-dev.com. Планът ви се обновява тук автоматично след плащането.</string>
     <string name="plan_week">продиктувани тази седмица</string>
     <string name="plan_usage">%1$s от %2$s · нулира се в понеделник</string>
     <string name="plan_current">Текущ</string>

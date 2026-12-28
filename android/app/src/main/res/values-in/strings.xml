@@ -116,7 +116,7 @@
     <string name="plan_title">Paket dan tagihan</string>
     <string name="plan_plans">Paket</string>
     <string name="plan_manage">Kelola langganan</string>
-    <string name="plan_payments">Pembayaran diproses dengan aman oleh Stripe di maxspeech.vercel.app. Paket Anda diperbarui otomatis di sini setelah pembayaran.</string>
+    <string name="plan_payments">Pembayaran diproses dengan aman oleh Stripe di maxspeech.maximus-dev.com. Paket Anda diperbarui otomatis di sini setelah pembayaran.</string>
     <string name="plan_week">didikte minggu ini</string>
     <string name="plan_usage">%1$s dari %2$s · direset hari Senin</string>
     <string name="plan_current">Saat ini</string>

@@ -116,7 +116,7 @@
     <string name="plan_title">प्लान और बिलिंग</string>
     <string name="plan_plans">प्लान</string>
     <string name="plan_manage">सदस्यता प्रबंधित करें</string>
-    <string name="plan_payments">भुगतान maxspeech.vercel.app पर Stripe सुरक्षित रूप से संभालता है। भुगतान के बाद आपका प्लान यहाँ अपने-आप अपडेट हो जाता है।</string>
+    <string name="plan_payments">भुगतान maxspeech.maximus-dev.com पर Stripe सुरक्षित रूप से संभालता है। भुगतान के बाद आपका प्लान यहाँ अपने-आप अपडेट हो जाता है।</string>
     <string name="plan_week">इस हफ़्ते बोले गए</string>
     <string name="plan_usage">%2$s में से %1$s · सोमवार को रीसेट</string>
     <string name="plan_current">मौजूदा</string>

@@ -42,4 +42,4 @@ Target size is well under 100 MB (cloud STT, no on-device model).
 
 ## Install
 
-See https://maxspeech.vercel.app/android
+See https://maxspeech.maximus-dev.com/android

@@ -116,7 +116,7 @@
     <string name="plan_title">Forfait et facturation</string>
     <string name="plan_plans">Forfaits</string>
     <string name="plan_manage">Gérer l’abonnement</string>
-    <string name="plan_payments">Les paiements sont traités en toute sécurité par Stripe sur maxspeech.vercel.app. Votre forfait se met à jour ici automatiquement après le paiement.</string>
+    <string name="plan_payments">Les paiements sont traités en toute sécurité par Stripe sur maxspeech.maximus-dev.com. Votre forfait se met à jour ici automatiquement après le paiement.</string>
     <string name="plan_week">dictés cette semaine</string>
     <string name="plan_usage">%1$s sur %2$s · remise à zéro lundi</string>
     <string name="plan_current">Actuel</string>

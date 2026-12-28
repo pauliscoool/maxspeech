@@ -116,7 +116,7 @@
     <string name="plan_title">套餐与付款</string>
     <string name="plan_plans">套餐</string>
     <string name="plan_manage">管理订阅</string>
-    <string name="plan_payments">付款由 Stripe 在 maxspeech.vercel.app 上安全处理。付款后，此处的套餐会自动更新。</string>
+    <string name="plan_payments">付款由 Stripe 在 maxspeech.maximus-dev.com 上安全处理。付款后，此处的套餐会自动更新。</string>
     <string name="plan_week">本周已听写</string>
     <string name="plan_usage">%1$s / %2$s · 周一重置</string>
     <string name="plan_current">当前</string>

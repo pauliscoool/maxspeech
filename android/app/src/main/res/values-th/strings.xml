@@ -116,7 +116,7 @@
     <string name="plan_title">แพ็กเกจและการชำระเงิน</string>
     <string name="plan_plans">แพ็กเกจ</string>
     <string name="plan_manage">จัดการการสมัครใช้บริการ</string>
-    <string name="plan_payments">Stripe ดำเนินการชำระเงินอย่างปลอดภัยที่ maxspeech.vercel.app แพ็กเกจของคุณจะอัปเดตที่นี่โดยอัตโนมัติหลังชำระเงิน</string>
+    <string name="plan_payments">Stripe ดำเนินการชำระเงินอย่างปลอดภัยที่ maxspeech.maximus-dev.com แพ็กเกจของคุณจะอัปเดตที่นี่โดยอัตโนมัติหลังชำระเงิน</string>
     <string name="plan_week">ที่พูดในสัปดาห์นี้</string>
     <string name="plan_usage">%1$s จาก %2$s · เริ่มใหม่วันจันทร์</string>
     <string name="plan_current">ปัจจุบัน</string>

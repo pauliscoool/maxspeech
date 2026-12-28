@@ -116,7 +116,7 @@
     <string name="plan_title">Gói và thanh toán</string>
     <string name="plan_plans">Các gói</string>
     <string name="plan_manage">Quản lý gói đăng ký</string>
-    <string name="plan_payments">Stripe xử lý thanh toán an toàn trên maxspeech.vercel.app. Gói của bạn tự cập nhật tại đây sau khi thanh toán.</string>
+    <string name="plan_payments">Stripe xử lý thanh toán an toàn trên maxspeech.maximus-dev.com. Gói của bạn tự cập nhật tại đây sau khi thanh toán.</string>
     <string name="plan_week">đã đọc tuần này</string>
     <string name="plan_usage">%1$s / %2$s · đặt lại vào thứ Hai</string>
     <string name="plan_current">Hiện tại</string>

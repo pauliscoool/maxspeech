@@ -116,7 +116,7 @@
     <string name="plan_title">Piano e pagamenti</string>
     <string name="plan_plans">Piani</string>
     <string name="plan_manage">Gestisci abbonamento</string>
-    <string name="plan_payments">I pagamenti sono gestiti in sicurezza da Stripe su maxspeech.vercel.app. Il tuo piano si aggiorna qui automaticamente dopo il pagamento.</string>
+    <string name="plan_payments">I pagamenti sono gestiti in sicurezza da Stripe su maxspeech.maximus-dev.com. Il tuo piano si aggiorna qui automaticamente dopo il pagamento.</string>
     <string name="plan_week">dettate questa settimana</string>
     <string name="plan_usage">%1$s di %2$s · si azzera lunedì</string>
     <string name="plan_current">Attuale</string>

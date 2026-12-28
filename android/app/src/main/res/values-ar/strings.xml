@@ -116,7 +116,7 @@
     <string name="plan_title">الباقة والدفع</string>
     <string name="plan_plans">الباقات</string>
     <string name="plan_manage">إدارة الاشتراك</string>
-    <string name="plan_payments">تعالج Stripe المدفوعات بأمان على maxspeech.vercel.app. تتحدّث باقتك هنا تلقائيًا بعد الدفع.</string>
+    <string name="plan_payments">تعالج Stripe المدفوعات بأمان على maxspeech.maximus-dev.com. تتحدّث باقتك هنا تلقائيًا بعد الدفع.</string>
     <string name="plan_week">كلمات هذا الأسبوع</string>
     <string name="plan_usage">%1$s من %2$s · يُعاد الضبط يوم الاثنين</string>
     <string name="plan_current">الحالية</string>

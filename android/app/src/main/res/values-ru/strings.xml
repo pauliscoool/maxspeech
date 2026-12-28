@@ -116,7 +116,7 @@
     <string name="plan_title">Тариф и оплата</string>
     <string name="plan_plans">Тарифы</string>
     <string name="plan_manage">Управлять подпиской</string>
-    <string name="plan_payments">Платежи безопасно обрабатывает Stripe на maxspeech.vercel.app. После оплаты тариф обновится здесь автоматически.</string>
+    <string name="plan_payments">Платежи безопасно обрабатывает Stripe на maxspeech.maximus-dev.com. После оплаты тариф обновится здесь автоматически.</string>
     <string name="plan_week">надиктовано за неделю</string>
     <string name="plan_usage">%1$s из %2$s · обновится в понедельник</string>
     <string name="plan_current">Текущий</string>
