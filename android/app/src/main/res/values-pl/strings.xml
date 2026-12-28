@@ -116,7 +116,7 @@
     <string name="plan_title">Plan i płatności</string>
     <string name="plan_plans">Plany</string>
     <string name="plan_manage">Zarządzaj subskrypcją</string>
-    <string name="plan_payments">Płatności bezpiecznie obsługuje Stripe na maxspeech.vercel.app. Po zapłaceniu plan zaktualizuje się tutaj automatycznie.</string>
+    <string name="plan_payments">Płatności bezpiecznie obsługuje Stripe na maxspeech.maximus-dev.com. Po zapłaceniu plan zaktualizuje się tutaj automatycznie.</string>
     <string name="plan_week">podyktowane w tym tygodniu</string>
     <string name="plan_usage">%1$s z %2$s · odnowienie w poniedziałek</string>
     <string name="plan_current">Obecny</string>

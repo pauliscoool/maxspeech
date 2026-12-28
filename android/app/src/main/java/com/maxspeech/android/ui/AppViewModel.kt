@@ -58,7 +58,7 @@ data class UiState(
     val ready: Boolean = false,
 )
 
-private const val BILLING_URL = "https://maxspeech.vercel.app/checkout"
+private const val BILLING_URL = "https://maxspeech.maximus-dev.com/account"
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val ms = getApplication<MaxSpeechApp>()
@@ -407,15 +407,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Pull the latest plan_tier (e.g. right after a Stripe checkout). */
     fun refreshPlan() = viewModelScope.launch { runCatching { ms.auth.refreshProfile() } }
 
-    /**
-     * Open Stripe checkout (or the billing portal when [tier] is null) on the website.
-     * The session token rides in the URL fragment, which browsers never send to servers.
-     */
-    fun openBilling(tier: PlanTier?) = viewModelScope.launch {
-        val token = runCatching { ms.auth.freshToken() }.getOrNull()
-        val query = if (tier == null) "portal=1" else "tier=${tier.key}"
-        val url = "$BILLING_URL?$query" + (token?.let { "#at=$it" } ?: "")
-        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+    /** Plans are chosen and managed on the website, signed in there. */
+    fun openBilling() {
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(BILLING_URL))
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { getApplication<MaxSpeechApp>().startActivity(intent) }
     }

@@ -330,8 +330,8 @@ fun MaxSpeechRoot(vm: AppViewModel, openedFromOtherApp: Boolean = false) {
                                         Tab.Plan -> com.maxspeech.android.ui.plan.PlanScreen(
                                             plan = state.plan,
                                             onBack = { tab = Tab.Home },
-                                            onUpgrade = { vm.openBilling(it) },
-                                            onManage = { vm.openBilling(null) },
+                                            onUpgrade = { vm.openBilling() },
+                                            onManage = { vm.openBilling() },
                                             onRefresh = vm::refreshPlan,
                                         )
                                         Tab.Settings -> SettingsScreen(

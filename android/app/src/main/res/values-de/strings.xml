@@ -116,7 +116,7 @@
     <string name="plan_title">Tarif und Zahlung</string>
     <string name="plan_plans">Tarife</string>
     <string name="plan_manage">Abo verwalten</string>
-    <string name="plan_payments">Zahlungen laufen sicher über Stripe auf maxspeech.vercel.app. Dein Tarif wird hier nach dem Bezahlen automatisch aktualisiert.</string>
+    <string name="plan_payments">Zahlungen laufen sicher über Stripe auf maxspeech.maximus-dev.com. Dein Tarif wird hier nach dem Bezahlen automatisch aktualisiert.</string>
     <string name="plan_week">diese Woche diktiert</string>
     <string name="plan_usage">%1$s von %2$s · neu ab Montag</string>
     <string name="plan_current">Aktuell</string>

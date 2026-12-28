@@ -116,7 +116,7 @@
     <string name="plan_title">Plan ve ödeme</string>
     <string name="plan_plans">Planlar</string>
     <string name="plan_manage">Aboneliği yönet</string>
-    <string name="plan_payments">Ödemeler maxspeech.vercel.app üzerinde Stripe ile güvenle alınır. Ödemeden sonra planınız burada otomatik güncellenir.</string>
+    <string name="plan_payments">Ödemeler maxspeech.maximus-dev.com üzerinde Stripe ile güvenle alınır. Ödemeden sonra planınız burada otomatik güncellenir.</string>
     <string name="plan_week">bu hafta dikte edildi</string>
     <string name="plan_usage">%1$s / %2$s · pazartesi sıfırlanır</string>
     <string name="plan_current">Geçerli</string>

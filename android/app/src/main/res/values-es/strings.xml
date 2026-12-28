@@ -116,7 +116,7 @@
     <string name="plan_title">Plan y facturación</string>
     <string name="plan_plans">Planes</string>
     <string name="plan_manage">Gestionar suscripción</string>
-    <string name="plan_payments">Stripe procesa los pagos de forma segura en maxspeech.vercel.app. Tu plan se actualiza aquí automáticamente después del pago.</string>
+    <string name="plan_payments">Stripe procesa los pagos de forma segura en maxspeech.maximus-dev.com. Tu plan se actualiza aquí automáticamente después del pago.</string>
     <string name="plan_week">dictadas esta semana</string>
     <string name="plan_usage">%1$s de %2$s · se reinicia el lunes</string>
     <string name="plan_current">Actual</string>

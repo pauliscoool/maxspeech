@@ -116,7 +116,7 @@
     <string name="plan_title">요금제 및 결제</string>
     <string name="plan_plans">요금제</string>
     <string name="plan_manage">구독 관리</string>
-    <string name="plan_payments">결제는 maxspeech.vercel.app에서 Stripe가 안전하게 처리합니다. 결제 후 여기의 요금제가 자동으로 바뀝니다.</string>
+    <string name="plan_payments">결제는 maxspeech.maximus-dev.com에서 Stripe가 안전하게 처리합니다. 결제 후 여기의 요금제가 자동으로 바뀝니다.</string>
     <string name="plan_week">이번 주에 받아쓴 단어</string>
     <string name="plan_usage">%1$s / %2$s · 월요일에 초기화</string>
     <string name="plan_current">사용 중</string>

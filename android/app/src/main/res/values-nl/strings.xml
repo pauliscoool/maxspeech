@@ -116,7 +116,7 @@
     <string name="plan_title">Abonnement en betaling</string>
     <string name="plan_plans">Abonnementen</string>
     <string name="plan_manage">Abonnement beheren</string>
-    <string name="plan_payments">Betalingen verlopen veilig via Stripe op maxspeech.vercel.app. Je abonnement wordt hier na het betalen automatisch bijgewerkt.</string>
+    <string name="plan_payments">Betalingen verlopen veilig via Stripe op maxspeech.maximus-dev.com. Je abonnement wordt hier na het betalen automatisch bijgewerkt.</string>
     <string name="plan_week">gedicteerd deze week</string>
     <string name="plan_usage">%1$s van %2$s · opnieuw vanaf maandag</string>
     <string name="plan_current">Huidig</string>
