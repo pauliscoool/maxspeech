@@ -21,6 +21,16 @@ Guidance for AI coding agents (Claude Code, Cursor, Windsurf, Copilot Chat, etc.
 7. **Git hygiene.** Commit only when asked or when the batch is done per "Ship" below; never force-push, never skip hooks, never commit `.env`, keystores or API keys. Do not touch uncommitted work you did not make; use a separate `git worktree` for side investigations.
 8. **Keep this file accurate.** When behaviour, branches, versions or rules change, update this file in the same batch.
 
+## New work, new PR (strict)
+
+Paul does not want everything on one PR. This is not optional, and nobody has to ask for it.
+
+1. **New branch and new PR** for every new feature, every separate fix, and every new day. Work from yesterday that goes on today also gets a new branch and PR.
+2. **Check before the first edit:** `git status -sb`, `gh pr list` and today's date. If the current PR is about something else, or was opened on an earlier day, switch to a new branch first.
+3. **The only exception:** a same-day correction of the same work (a bug in it, a review comment, a failed check) stays on its PR. If in doubt, make a new PR.
+4. **Start from the newest branch**, not from `master`, while the open PRs are still stacked, and name the PR it builds on in the description.
+5. **Never merge without Paul's yes.** End every task with the link to its PR.
+
 ## Stack
 
 | Layer | Tech |
