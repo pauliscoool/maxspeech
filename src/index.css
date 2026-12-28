@@ -31,7 +31,11 @@
   --ms-card-hover-shadow: 0 6px 28px rgba(45, 212, 191, 0.1);
   --ms-toggle-off: #2a2a2a;
   --ms-btn-primary-fg: #000000;
-  --ms-nav-active-bg: rgba(45, 212, 191, 0.14);
+  --ms-nav-active-bg: linear-gradient(
+    90deg,
+    rgba(45, 212, 191, 0.16),
+    rgba(249, 115, 22, 0.07)
+  );
   --ms-scrollbar-track: transparent;
   --ms-scrollbar-thumb: rgba(255, 255, 255, 0.12);
   --ms-scrollbar-thumb-hover: rgba(255, 255, 255, 0.2);
@@ -78,7 +82,11 @@
   --ms-card-hover-shadow: 0 6px 26px rgba(45, 212, 191, 0.12);
   --ms-toggle-off: #3a3a3c;
   --ms-btn-primary-fg: #000000;
-  --ms-nav-active-bg: rgba(45, 212, 191, 0.16);
+  --ms-nav-active-bg: linear-gradient(
+    90deg,
+    rgba(45, 212, 191, 0.2),
+    rgba(251, 146, 60, 0.1)
+  );
   --ms-scrollbar-track: transparent;
   --ms-scrollbar-thumb: rgba(255, 255, 255, 0.14);
   --ms-scrollbar-thumb-hover: rgba(255, 255, 255, 0.24);
@@ -113,7 +121,11 @@
   --ms-card-hover-shadow: 0 6px 22px rgba(13, 148, 136, 0.1);
   --ms-toggle-off: #d1d5db;
   --ms-btn-primary-fg: #ffffff;
-  --ms-nav-active-bg: rgba(13, 148, 136, 0.12);
+  --ms-nav-active-bg: linear-gradient(
+    90deg,
+    rgba(13, 148, 136, 0.14),
+    rgba(234, 88, 12, 0.08)
+  );
   --ms-scrollbar-track: transparent;
   --ms-scrollbar-thumb: rgba(15, 23, 42, 0.18);
   --ms-scrollbar-thumb-hover: rgba(15, 23, 42, 0.28);
@@ -3156,7 +3168,7 @@ html[data-window="autocorrect-chip"] #root {
   flex: 1;
   height: 100%;
 }
-/* A turquoise light sweeps the bar whenever the window gains focus. */
+/* A turquoise-to-orange light sweeps the bar whenever the window gains focus. */
 .titlebar::after {
   content: "";
   position: absolute;
@@ -3164,7 +3176,13 @@ html[data-window="autocorrect-chip"] #root {
   right: 0;
   bottom: 0;
   height: 1px;
-  background: var(--ms-turquoise);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--ms-turquoise) 35%,
+    var(--ms-orange) 65%,
+    transparent 100%
+  );
   opacity: 0;
   transform: translateX(-100%);
   pointer-events: none;
