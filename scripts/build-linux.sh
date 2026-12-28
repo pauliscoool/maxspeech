@@ -77,4 +77,4 @@ echo "Linux packages ready:"
 ls -lh "$APPIMAGE_VER" "$APPIMAGE_STABLE" "$DEB_VER" "$DEB_STABLE" 2>/dev/null || \
   ls -lh "$ROOT/website/downloads/"*AppImage "$ROOT/website/downloads/"*.deb 2>/dev/null
 echo ""
-echo "Next: deploy website/ (vercel deploy --prod -y && alias maxspeech.vercel.app)."
+echo "Next: upload it to maxspeech.maximus-dev.com (runbook: AGENTS.md of maxspeech-site)."

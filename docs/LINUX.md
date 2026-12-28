@@ -37,7 +37,7 @@ This builds AppImage + `.deb` for the current version, copies them to
 - `MaxSpeech_amd64.AppImage` / `MaxSpeech_<ver>_amd64.AppImage`
 - `maxspeech_amd64.deb` / `maxspeech_<ver>_amd64.deb`
 
-Then deploy `website/` to Vercel.
+Then upload them to our server (runbook: AGENTS.md of `maxspeech-site`).
 
 Native build (WSL/Ubuntu):
 

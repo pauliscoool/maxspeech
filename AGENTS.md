@@ -6,7 +6,7 @@ Guidance for AI coding agents (Claude Code, Cursor, Windsurf, Copilot Chat, etc.
 
 **MaxSpeech** is a cross-platform dictation app: a desktop app (Tauri v2 + React + Rust) and a native Android app (Kotlin + Compose). Hold a hotkey (or the floating mic on Android), speak, and text is transcribed, cleaned up, then pasted into the focused app.
 
-- Product site / Windows installer: https://maxspeech.vercel.app
+- Product site, downloads and updates: https://maxspeech.maximus-dev.com (repo `maxspeech-site`). Vercel is disconnected since 2026-12-28: never deploy there. `website/` is the old site.
 - GitHub: https://github.com/pauliscoool/maxspeech
 - Cloud auth/settings: dedicated Supabase project **MaxSpeech** (`eqvmjmejcwkrylqyglfm`) — not Maximus-Dev
 
@@ -70,13 +70,6 @@ Android (from `android/`; on Windows use PowerShell, `--no-daemon` avoids a loop
 adb install -r app\build\outputs\apk\release\app-release.apk
 ```
 
-Website deploy (from `website/`):
-
-```bash
-vercel deploy --prod -y
-vercel alias set <deployment-url> maxspeech.vercel.app
-```
-
 ## Android source of truth (READ THIS)
 
 The **newest Android app** (0.5-beta lineage: new theme, plan screen, mic-look settings, keyboard dock bar, floating mic controller, Home/Dictionary/Snippets/Style/Settings tabs, cloud sign-in) lives on the GitHub branch **`fix/android-dictation-button`**. Local worktree: `../max-speech-android-newest` on branch `android-newest` (tracks it).
@@ -120,7 +113,7 @@ Android facts:
 4. **App tones:** Style profiles match foreground exe + optional window title; title-specific rules beat bare-exe. Seed is insert-if-missing (never overwrite user tone/enabled).
 5. **Hotkeys (Windows):** Low-level hook for modifier combos like Ctrl+Win; ignore injected keys; keep modifiers reconciled so Ctrl does not get stuck.
 6. **Mic:** Fuzzy device name matching; Bluetooth-friendly tests; live level events.
-7. **Updates:** Installed apps read our own server, https://maxspeech.maximus-dev.com (repo `maxspeech-site`, runbook in its AGENTS.md). Desktop: Tauri updater endpoint `/api/update` (30 min checks + banner in `Shell.tsx`, below the title bar); `win_update::install_update` downloads, the plugin verifies the signature (key `src-tauri/keys/maxspeech.key`, gitignored, no password), then the reinstaller swaps the app. Never add an unsigned fallback. Android: `data/Updater.kt` + `ui/UpdateBar.kt` use `/api/releases` and `/download/android`. 0.5.27 and older desktop builds still read `https://maxspeech.vercel.app/updates/latest.json`, so keep deploying `website/` too.
+7. **Updates:** Installed apps read our own server, https://maxspeech.maximus-dev.com (repo `maxspeech-site`, runbook in its AGENTS.md). Desktop: Tauri updater endpoint `/api/update` (30 min checks + banner in `Shell.tsx`, below the title bar); `win_update::install_update` downloads, the plugin verifies the signature (key `src-tauri/keys/maxspeech.key`, gitignored, no password), then the reinstaller swaps the app. Never add an unsigned fallback. Android: `data/Updater.kt` + `ui/UpdateBar.kt` use `/api/releases` and `/download/android`.
 8. **Secrets:** Never commit `.env`, signing private keys, or API keys. `.env.example` is the template; add any new env key there.
 9. **No user API keys in product UI:** MaxSpeech is a paid SaaS. Do **not** expose Deepgram/LLM key fields in Settings on Android or desktop. Speech/enhance use **Maximus Dev company keys** only. Free tier shows a persistent **Upgrade now** banner at the top of every main page.
 10. **Free plan:** 2 minutes of recording every rolling 24 hours. Paid tiers keep weekly word caps.
@@ -152,7 +145,7 @@ After app changes are complete and no further sub-work is in flight:
 2. Desktop: build the installer (`scripts/build-installer.ps1`), silent-install on this machine, confirm the app launches and the binary is the new one.
 3. Android: build the release APK **from the newest-lineage branch**, `adb install -r`, re-check the accessibility service is not "Crashed", grant mic + overlay, take a screenshot, confirm the floating mic shows over the keyboard.
 4. Commit and push (never giant EXEs; never force-push).
-5. **Always deploy `website/` to Vercel production** (`vercel deploy --prod -y`) and alias `maxspeech.vercel.app` so `website/updates/latest.json`, the installer and the APK download are live. Preview-only deploys are not enough, even for "app-only" changes.
+5. Uploading a release to the update server (runbook: AGENTS.md of `maxspeech-site`) needs Paul's yes.
 
 ## Env
 
@@ -160,7 +153,7 @@ Copy `.env.example` → `.env`: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`. A
 
 ## Version / release
 
-Bump together: `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, and website download filenames / `website/updates/latest.json`.
+Bump together: `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`.
 
 ### Android beta versioning (current track)
 
@@ -172,8 +165,6 @@ We ship **Android beta** builds (sideload / website APK), not the Play Store yet
 | **Full / store (later)** | Restart at **`0.1`** | After the last **5.0 beta**, the first public store release is **0.1** (no `-beta`). |
 
 **Agent reminder:** When Android `versionName` reaches **`5.0-beta`** (or you are about to ship past it), **stop and remind Paul** to plan the store release starting at **0.1**.
-
-`website/android.html` and `website/downloads/MaxSpeech.apk` must match the shipped beta `versionName` on every Android ship + Vercel prod deploy.
 
 **Auto-release:** Pushes to `master` that change the app (`src/`, `src-tauri/`, package manifests, or the release workflow) run `.github/workflows/release.yml`: patch bump via `scripts/bump-patch-version.mjs`, commit with `[skip ci]`, then build and publish a GitHub Release + signed updater `latest.json`. Manual `vX.Y.Z` tags and **workflow_dispatch** still work. Needs Actions billing + `TAURI_SIGNING_PRIVATE_KEY`.
 

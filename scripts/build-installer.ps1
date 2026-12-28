@@ -20,54 +20,13 @@ $env:TAURI_SIGNING_PRIVATE_KEY = $null
 if ($tauriExit -ne 0) { Write-Error "tauri build failed (exit=$tauriExit)" }
 
 $nsis = Join-Path $root "src-tauri\target\release\bundle\nsis\MaxSpeech_${ver}_x64-setup.exe"
-$webDl = Join-Path $root "website\downloads\MaxSpeech_${ver}_x64-setup.exe"
-# Stable, version-less filename - windows.html and latest.json always point here so
-# every old link (and the update button) resolves to whatever was built last, never
-# a stale pinned version.
-$webDlStable = Join-Path $root "website\downloads\MaxSpeech_x64-setup.exe"
 if (-not (Test-Path $nsis)) {
   Write-Error "Installer not found at $nsis (tauri exit=$tauriExit)"
 }
-New-Item -ItemType Directory -Force -Path (Split-Path $webDl) | Out-Null
-Copy-Item -Force $nsis $webDl
-Copy-Item -Force $nsis $webDlStable
-
-$sha256 = (Get-FileHash -Algorithm SHA256 -Path $webDlStable).Hash.ToLowerInvariant()
-$sizeBytes = (Get-Item $webDlStable).Length
-
-$stableUrl = "https://maxspeech.vercel.app/downloads/MaxSpeech_x64-setup.exe"
-$manifest = @{
-  version = $ver
-  notes   = "MaxSpeech $ver - Windows installer (downloads WebView2 only if missing)"
-  # Always advertise the stable EXE — versioned URLs 307-redirect and break
-  # some browser download= / in-app updater flows.
-  url     = $stableUrl
-  download = $stableUrl
-  filename = "MaxSpeech_${ver}_x64-setup.exe"
-  sha256  = $sha256
-  size    = $sizeBytes
-  github  = "https://github.com/pauliscoool/maxspeech/releases/latest"
-  platforms = @{
-    windows = $stableUrl
-    macos   = "https://maxspeech.vercel.app/mac"
-    linux   = "https://maxspeech.vercel.app/downloads/MaxSpeech_0.1.1_amd64.AppImage"
-    android = "https://maxspeech.vercel.app/android"
-  }
-} | ConvertTo-Json
-$manifestDir = Join-Path $root "website\updates"
-New-Item -ItemType Directory -Force -Path $manifestDir | Out-Null
-# UTF-8 without BOM — PowerShell's Set-Content -Encoding utf8 writes a BOM that
-# breaks some JSON consumers (including updater / CDN edge cases).
-$latestPath = Join-Path $manifestDir "latest.json"
-$utf8NoBom = New-Object System.Text.UTF8Encoding $false
-[System.IO.File]::WriteAllText($latestPath, $manifest, $utf8NoBom)
 
 Write-Host ""
 Write-Host "Installer ready:" -ForegroundColor Green
 Write-Host "  $nsis"
-Write-Host "  $webDl (versioned - windows.html download name)"
-Write-Host "  $webDlStable (canonical stable - redirects / updater)"
-Write-Host "  size=$sizeBytes sha256=$sha256"
-Write-Host "  website\updates\latest.json"
+Write-Host "  size=$((Get-Item $nsis).Length) sha256=$((Get-FileHash -Algorithm SHA256 -Path $nsis).Hash.ToLowerInvariant())"
 Write-Host ""
-Write-Host "Next: from website/, run 'vercel deploy --prod -y' then 'vercel alias set <url> maxspeech.vercel.app'." -ForegroundColor Cyan
+Write-Host "Next: upload it to maxspeech.maximus-dev.com (runbook: AGENTS.md of maxspeech-site)." -ForegroundColor Cyan
